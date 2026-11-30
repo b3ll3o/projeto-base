@@ -15,7 +15,8 @@
 
 ### Corrigido
 
-- Nada ainda — a próxima versão a ser fechada entra aqui.
+- O `@testing-library/user-event` (dev do web) subiu de `14.6.8` para `14.6.13` — a última da linha 14 (MEDIDO 2026-11-30, `npm view @testing-library/user-event dist-tags --json` → `latest: 14.6.13`). As cinco correções da linha são `submit form on Enter in a single number input` (14.6.13), `maxlength on tel inputs` (14.6.12), `track value of inputs and textareas in shadow DOM` (14.6.11), `match browser spec for form implicit submission` (14.6.10) e `keep the string value of valid numbers in number inputs` (14.6.9). Nenhuma delas muda o comportamento do app: o web não tem nenhum input `type="number"` (MEDIDO 2026-11-30, `grep -rn 'type="number"' apps/web --include=*.tsx` → 0 resultado) e a suíte unit do web passa na versão nova (`pnpm --filter @projeto/web test:unit` → `Test Files 46 passed (46)`, `Tests 522 passed (522)`).
+- O registro das majors disponíveis ([`dependencias-major-disponiveis.json`](./.tooling/scripts/ci/dependencias-major-disponiveis.json)) foi regerado (`pnpm deps:major-scan`): desde a medição de 2026-11-24 o `@fastify/static` publicou a `11.0.0` (MEDIDO 2026-11-30, `npm view @fastify/static dist-tags --json` → `latest: 11.0.0`), e o gate [`check-dependency-freshness`](./.tooling/scripts/ci/check-dependency-freshness.ts) reprova major que existe no registro e não está declarada com dono e motivo. A major 11 do `@fastify/static` entra em [`dependencias-major-pendentes.json`](./.tooling/scripts/ci/dependencias-major-pendentes.json) — a dependência é órfã (MEDIDO 2026-11-30, `grep -rn 'fastify/static' apps/ --include=*.ts` → 0 resultado fora de `apps/api/package.json`), e a remoção do órfão é a decisão do PR que a faz subir.
 
 ### Quebras de compatibilidade
 

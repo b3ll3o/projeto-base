@@ -1,7 +1,7 @@
 {
   "_nota": "As majors que existem no registro e NAO sobem agora. Cada uma tem motivo. O gate check-dependency-freshness le este arquivo e reprova quando uma pendencia envelhece (o pacote saiu do workspace, ou a faixa ja permite a major).",
-  "medidoEm": "2026-11-24",
-  "total": 17,
+  "medidoEm": "2026-11-30",
+  "total": 18,
   "pendencias": [
     {
       "pacote": "@eslint/js",
@@ -10,6 +10,14 @@
       "majorNova": 10,
       "motivo": "flat-config breaking: acompanha o eslint 10",
       "declaradaEm": "2026-11-09"
+    },
+    {
+      "pacote": "@fastify/static",
+      "faixaAtual": "^10.1.11",
+      "majorAtual": 10,
+      "majorNova": 11,
+      "motivo": "a major 11 do plugin de arquivos estaticos existe no registro (MEDIDO 2026-11-30, `npm view @fastify/static dist-tags --json` -> `latest: 11.0.0`; a linha 10 continua na 10.1.12) e a dependencia e ORFA: nenhum import no codigo (MEDIDO 2026-11-30, `grep -rn 'fastify/static' apps/ --include=*.ts` -> 0 resultado fora de `apps/api/package.json`). A remocao do orfao e a decisao do PR que faz a major 11 subir",
+      "declaradaEm": "2026-11-30"
     },
     {
       "pacote": "@prisma/client",
