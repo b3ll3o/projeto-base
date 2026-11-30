@@ -158,7 +158,7 @@ result:
     pillar: 5
     items: [12, 13, 14]
     measures:
-      - { item: 12, doc: "docs/runbooks/*.md", measured: "runbooks com §1", value: "4 de 4" }
+      - { item: 12, doc: "docs/runbooks/*.md", measured: "runbooks com §1", value: "5 de 5" }
       - { item: 13, doc: "docs/post-mortems/README.md", measured: "seções do template", value: "4 de 4" }
       - { item: 14, doc: "CHANGELOG.md", measured: "seções mínimas", value: "4 de 4" }
       - { item: 14, doc: "CHANGELOG.md", measured: "versão declarada vs footers", value: "1.30.0 vs 1.29.0" }

@@ -1,7 +1,7 @@
 # Como rodar o projeto — índice, ambiente local e troubleshooting
 
-Mapa completo por ambiente (dev, Docker, observabilidade, e2e, CI). O índice e o **Ambiente 1** (dev local
-com pnpm nativo) ficam aqui; os outros cinco são irmãos.
+Mapa completo por ambiente (dev, Docker, observabilidade, e2e, CI, VPS). O índice e o **Ambiente 1** (dev local
+com pnpm nativo) ficam aqui; os outros seis são irmãos.
 
 > **Revisto em 2026-11-05** (o preflight do ambiente local, §1.4). Cada afirmação
 > medida carrega a data em que foi medida — as de 2026-10-16 são da primeira redação
@@ -21,6 +21,7 @@ com pnpm nativo) ficam aqui; os outros cinco são irmãos.
 | 5 | E2E local (Playwright) | [`docs/runbooks/e2e-e-ci.md`](./runbooks/e2e-e-ci.md) | rodar a suíte de navegador |
 | 6 | CI (GitHub Actions) | [`docs/runbooks/e2e-e-ci.md`](./runbooks/e2e-e-ci.md) | o que o CI roda, job por job |
 | 7 | Borda Cloudflare da publicação | [`docs/runbooks/cloudflare-edge.md`](./runbooks/cloudflare-edge.md) | verificar e corrigir TLS, WAF, rate limiting, DNSSEC, MFA e tokens da conta |
+| 8 | VPS de produção (deploy) | [`docs/runbooks/deploy-vps.md`](./runbooks/deploy-vps.md) | deployar a aplicação a partir do push em `main` |
 
 O **runbook canônico** é este arquivo: §2 (variáveis) e §3 (scripts `pnpm`) moram aqui, e é o que o gate
 [`check-runbook-drift`](../.tooling/scripts/ci/check-runbook-drift.ts) mede — os irmãos não são lidos por ele.
@@ -41,9 +42,8 @@ aqui que não existe mais; uma chave da tabela §2 que sumiu dos `.env.example` 
 POR CÉLULA**); e o nome do container do banco local (§1.1) diferente do que o app e o tooling usam.
 
 O que o gate **não** mede — precisa do olho de quem mudou: script novo → §3; `.env.example` alterado → §2 +
-o passo que copia; porta trocada → §1.5 e §4; ambiente novo → §0 + [`docs/runbooks/`](./runbooks/); defeito de
-boot → a seção dele, trocando 📖 por ✅ e a data. Regra prática: **quem mudou o comando escreve a linha nova
-no mesmo commit**.
+o passo que copia; porta trocada → §1.5 e §4; ambiente novo → §0 + [`docs/runbooks/`](./runbooks/); defeito de boot
+→ a seção dele, trocando 📖 por ✅ e a data. Regra prática: **quem mudou o comando escreve a linha nova no mesmo commit**.
 
 ---
 
