@@ -102,7 +102,7 @@ maintainer: stack-code-reviewer
 O hook filtra por extensão. São dois blocos independentes:
 
 ```sh
-# Bloco 1 — se houver staged casando com \.(ts|tsx|json|yaml|yml)$
+# Bloco 1 — se houver staged casando com \.(ts|tsx|json|yaml|yml|css|js|mjs)$
 pnpm exec lint-staged || exit 1
 
 # Bloco 2 — se houver staged casando com \.(ts|tsx|prisma)$
@@ -110,7 +110,7 @@ pnpm tsx tooling/scripts/stack-code-reviewer.ts --files="$changed" --mode=pre-co
 pnpm tsx tooling/scripts/doc-sync.ts --files="$changed" --mode=incremental || exit 1
 ```
 
-**Consequência prática:** um commit que mexa só em `.md` ou `Dockerfile` **não passa por nenhum dos dois** (`.yml`/`.yaml` passam pelo Bloco 1, mas só como `prettier --write`). O gate que poderia ver esses arquivos (`checkDocRefs`) não roda no `pre-commit`: roda no `pre-push` e no job `preflight` do CI, e desde a correção do escopo (§F2-T2) ele cobre **todo `.md` versionado** (`git ls-files '*.md'`).
+**Consequência prática:** um commit que mexa só em `.md` ou `Dockerfile` **não passa por nenhum dos dois** (`.yml`/`.yaml`/`.css`/`.js`/`.mjs` passam pelo Bloco 1, mas só como `prettier --write`). O gate que poderia ver esses arquivos (`checkDocRefs`) não roda no `pre-commit`: roda no `pre-push` e no job `preflight` do CI, e desde a correção do escopo (§F2-T2) ele cobre **todo `.md` versionado** (`git ls-files '*.md'`).
 
 ### 3.2 Detalhe do pre-push
 
@@ -229,7 +229,7 @@ Derivado do framework de Rojas (*vetorial = similaridade, grafo = relação mult
 |---------|-----------|--------|
 | `pnpm ci:preflight` | checks estruturais de drift; aborta com exit 1 | A + B |
 | `pnpm ci:local` | `ci:preflight` + `turbo run lint typecheck test:unit test:coverage test:integration test:e2e --filter=@projeto/api --filter=@projeto/web --filter=@projeto/shared-types` + `pnpm tooling:test` + `ci:boot` — o tempo **envelhece**: re-meça, não cite (n=3 em 2026-10-08, antes do 3º filtro e do tooling, deu 69,5 s / 69,6 s / 74,1 s) | manual (não está em hook) — mas a etapa `ci:boot` **é** rodada pelo `pre-push` |
-| `pnpm format:check` | Prettier em modo check sobre ts/tsx/json/yaml/yml | B |
+| `pnpm format:check` | Prettier em modo check sobre ts/tsx/json/yaml/yml/css/js/mjs — o `.html` de `docs/flows/**` é artefato gerado e fica no `.prettierignore` | B |
 | `pnpm stack:review` | `stack-code-reviewer` standalone (mesmo gate do pre-commit e do CI) | A + B |
 | `pnpm docs:sync` | `doc-sync` standalone — aborta (`exit 1`) só quando um doc de referência mapeado está ausente | A + B |
 | `pnpm review:lint` | Valida a matriz `review-routing.md` (YAML, LOC, reviewer refs) | A + B |
@@ -296,5 +296,5 @@ Derivado do framework de Rojas (*vetorial = similaridade, grafo = relação mult
 
 **Mantido por:** projeto-base contributors
 **Licença:** MIT
-**Versão do documento:** 1.5.0
-**Última atualização:** 2026-11-05
+**Versão do documento:** 1.5.1
+**Última atualização:** 2026-11-30

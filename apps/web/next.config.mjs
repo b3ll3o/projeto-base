@@ -31,10 +31,7 @@ const nextConfig = {
   // `next/dist/build/collect-build-traces.js`:
   //   const { outputFileTracingIncludes = {} } = config;
   outputFileTracingIncludes: {
-    '/**': [
-      './node_modules/@opentelemetry/**/*',
-      './node_modules/web-vitals/**/*',
-    ],
+    '/**': ['./node_modules/@opentelemetry/**/*', './node_modules/web-vitals/**/*'],
   },
 };
 
