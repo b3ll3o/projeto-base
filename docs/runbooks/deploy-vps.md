@@ -29,44 +29,84 @@ fora que roda com os segredos do job.
 | Secret | O que é |
 |---|---|
 | `VPS_SSH_KEY` | a chave privada ed25519 da conta `deployer` na VPS |
-| `VPS_KNOWN_HOSTS` | a chave pública do **host** da VPS (`/etc/ssh/ssh_host_ed25519_key.pub`) |
-| `VPS_HOST` | `187.77.204.108` |
+| `VPS_KNOWN_HOSTS` | a chave pública do **host** da VPS, **com o prefixo de host** |
+| `VPS_HOST` | o IP da VPS |
 | `VPS_USER` | `deployer` |
 
 `StrictHostKeyChecking=yes` **fica ligado**: sem ele, o job aceitaria qualquer
 host que respondesse no lugar da VPS. `VPS_KNOWN_HOSTS` é uma chave pública —
 o segredo é a *verificação*, não o material.
 
+⚠️ A linha do `known_hosts` **precisa** do prefixo de host:
+`187.77.204.108 ssh-ed25519 AAAA...`. O conteúdo de
+`/etc/ssh/ssh_host_ed25519_key.pub` (que **não** tem prefixo) não casa com
+nenhum host — e o resultado seria `Host key verification failed` em todo
+deploy, com a tentação de desligar a verificação. ✅ MEDIDO 2026-11-30:
+`ssh-keygen -F <host> -f <arquivo>` devolve `Host not found` com o arquivo sem
+prefixo, e casa com o prefixo.
+
+O secret se grava com:
+
+```bash
+gh secret set VPS_KNOWN_HOSTS --repo <repo> < <(echo "<host> $(cat /etc/ssh/ssh_host_ed25519_key.pub)")
+```
+
 ### §1.2 A chave é de uso único
 
-A chave de CI **não é** a chave pessoal do root. É uma chave dedicada, com
-`command="/usr/local/bin/deploy-projeto-base"` no `authorized_keys`:
+A chave de CI **não** é a chave pessoal do root. É uma chave dedicada, com
+`command="sudo -n /usr/local/bin/deploy-projeto-base"` no `authorized_keys`:
 
 ```
-command="/usr/local/bin/deploy-projeto-base",no-port-forwarding,no-agent-forwarding,no-X11-forwarding,no-pty ssh-ed25519 AAAA... ci-deploy-projeto-base
+command="sudo -n /usr/local/bin/deploy-projeto-base",no-port-forwarding,no-agent-forwarding,no-X11-forwarding,no-pty ssh-ed25519 AAAA... ci-deploy-projeto-base
 ```
 
 O `command="..."` faz o SSH **ignorar** o que vier depois do host e rodar o
-script. Se a chave vazar, o atacante consegue no máximo pedir um deploy de
-`main` — não ganha shell na VPS, não pode abrir porta, não pode tunelar.
+script. ✅ MEDIDO 2026-11-30: `ssh deployer@vps "id"` devolveu a saída do
+deploy — o `id` não foi executado. A chave não abre shell, não abre porta, não
+tunela.
+
+**O que a chave NÃO dá:** shell, e nem o grupo `docker`. O `deployer` **não**
+está no grupo `docker` — acesso ao socket do Docker é root por equivalência, e
+um `deployer` no grupo `docker` seria root na VPS com a chave. O `sudoers` dele
+permite **uma** linha, sem senha:
+
+```
+deployer ALL=(root) NOPASSWD: /usr/local/bin/deploy-projeto-base
+```
+
+O script de deploy é `root:root`, `755` — o `deployer` o executa, mas não o
+escreve. O `.env.production` é `root:root`, `600`: só o script (root) o lê.
+
+**O que a chave DEIXA:** pedir um deploy de `main`. Quem tiver a chave pode
+empurrar o estado do `main` para a aplicação — e o código do `main` roda na
+VPS. Isso é a natureza de um deploy, não uma falha do desenho; o que o
+desenho fecha é o resto.
 
 ### §1.3 O script de deploy
 
-`/usr/local/bin/deploy-projeto-base`, na VPS:
+`/usr/local/bin/deploy-projeto-base`, na VPS, `root:root`:
 
-1. `git fetch origin main` e resolve o SHA alvo (o que veio em
-   `SSH_ORIGINAL_COMMAND`; sem ele, `origin/main`).
-2. `git checkout --detach <sha>` + `git reset --hard`.
-3. `docker compose build api web` — **as duas imagens de produção**.
-4. `docker compose up -d --remove-orphans`.
-5. Aguarda o health de api e web (`/api/v1/health` e `/api/health`). Deploy
+1. Valida o SHA que veio em `SSH_ORIGINAL_COMMAND`: só hex de 40 passa; o
+   resto aborta. O script **não** executa o que veio no comando.
+2. `git fetch origin main` e resolve o SHA alvo.
+3. `git checkout --detach <sha>` + `git reset --hard`.
+4. `docker compose build api web` — **as duas imagens de produção**.
+5. `docker compose up -d --remove-orphans`.
+6. Aguarda o health de api e web (`/api/v1/health` e `/api/health`). Deploy
    "verde" com o app no ar é o que o job mede; sem a espera, o job reportaria
    sucesso com a stack ainda subindo.
 
-### §1.4 O `--env-file .env.production` é obrigatório
+### §1.4 O `--env-file` e o override são obrigatórios
 
-O script chama `docker compose --env-file .env.production`. **Sem ele, a
-stack não sobe** — e a causa não é óbvia:
+O script chama o compose com **dois** arquivos e o `--env-file`:
+
+```bash
+docker compose --env-file .env.production \
+  -f docker-compose.yml -f /etc/projeto-base/docker-compose.vps.yml \
+  build api web
+```
+
+Sem o `--env-file`, a stack não sobe — e a causa não é óbvia:
 
 > O `docker-compose.yml` declara `ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:-http://localhost:3001}`
 > no bloco `environment:` do serviço `api`. A interpolação do Compose roda
@@ -83,6 +123,11 @@ stack não sobe** — e a causa não é óbvia:
 > `environment:` para o `env_file` decidir. O `--env-file` é o contorno
 > equivalente, e ele **também** faz a interpolação do `POSTGRES_USER` e do
 > `POSTGRES_DB` vir do arquivo de produção.
+
+Sem o `-f /etc/projeto-base/docker-compose.vps.yml`, o compose versionado
+publica `3000:3000` e `3001:3001` em `0.0.0.0` — a API exposta na internet e
+em colisão com as portas do vhost do apex. O override move as duas para o
+loopback (§1.5). Ele usa `!override`, que exige **Compose ≥ 2.24**.
 
 ### §1.5 A stack escuta no loopback
 
@@ -123,7 +168,7 @@ Criar o registro **A** na zona da Hostinger:
 
 | Nome | Tipo | Valor |
 |---|---|---|
-| `base` | A | `187.77.204.108` |
+| `base` | A | o IP da VPS |
 
 Sem esse registro, `base.andreazzi.tech` não resolve e o vhost não é
 alcançável — o `curl` com `Host:` manual funciona, o nome não.
@@ -155,8 +200,9 @@ curl -s  https://base.andreazzi.tech/api/health        # {"status":"ok",...}
 | Job verde, app fora do ar | o health do container delay — o job mede o health **de dentro** do container | `docker logs projeto-base-api --tail 40` |
 | `Bootstrap falhou: ALLOWED_ORIGINS` | o compose rodou **sem** `--env-file` | ver §1.4 |
 | `Permission denied (publickey)` | a chave do secret não é a de `ci-deploy-projeto-base` | `ssh-keygen -lf ~/.ssh/ci_deploy_vps.pub` e compare com o `authorized_keys` |
-| `Host key verification failed` | o host da VPS foi recriado e a chave mudou | `gh secret set VPS_KNOWN_HOSTS --repo <repo>` com a chave nova |
+| `Host key verification failed` | a linha do `known_hosts` está sem o prefixo de host, ou o host foi recriado | ver §1.1 |
 | `deploy: commit <sha> nao encontrado` | o SHA não está no `origin` baixado | o workflow passa `github.sha` do push — se a branch foi reescrita, o SHA sumiu |
+| `sudo: a password is required` | o `sudoers` não tem a linha, ou o script mudou de caminho | `/etc/sudoers.d/deploy-projeto-base` — o caminho tem que bater com o do `command=` |
 
 ---
 
@@ -167,10 +213,11 @@ O que o deploy espera encontrar na máquina, e quem configura:
 | Caminho | Papel | Dono |
 |---|---|---|
 | `/srv/projeto-base` | clone do repo, na branch de deploy | o script de deploy (`git fetch`) |
-| `/srv/projeto-base/.env.production` | os 17 segredos e URLs da produção | **fora do repo** — `chmod 600`, `deployer:deployer` |
+| `/srv/projeto-base/.env.production` | os 17 segredos e URLs da produção | **fora do repo** — `root:root`, `600` |
 | `/etc/projeto-base/docker-compose.vps.yml` | override de portas (loopback) | VPS |
-| `/etc/projeto-base/nginx-base.andreazzi.tech.conf` | vhost do subdomínio | VPS (nginx) |
-| `/usr/local/bin/deploy-projeto-base` | o script que o `command=` chama | VPS |
+| `/etc/nginx/sites-available/base.andreazzi.tech` | vhost do subdomínio | VPS (nginx) |
+| `/usr/local/bin/deploy-projeto-base` | o script que o `command=` chama | VPS — `root:root`, `755` |
+| `/etc/sudoers.d/deploy-projeto-base` | a **uma** linha que o `deployer` pode rodar | VPS |
 | `/home/deployer/.ssh/authorized_keys` | a chave de CI, com `command=` | VPS |
 
 O `.env.production` **nunca** é versionado: o `.gitignore` da raiz fecha a
