@@ -14,6 +14,7 @@
 |---|---|
 | `citada` | a regra **já está escrita** num arquivo versionado. A coluna `âncora` é um trecho **verbatim** que continua existindo lá. |
 | `gate` | a regra é mecânica e determinística, e um gate versionado a mede. |
+| `known-hosts-precisa-do-prefixo-de-host` | `citada` | `docs/runbooks/deploy-vps.md` | `em todo deploy` |
 | `recusada` | não é regra reutilizável — é registro de estado, resultado ou progresso de campanha. A memória fica, sem virar convenção. |
 | `removida` | tombstone: a regra foi absorvida por outra e **hoje seria enganosa mantê-la**. Permite ao corpus encolher. |
 | `pendente` | regra reutilizável que **ninguém escreveu ainda**. Dívida declarada — o gate reporta como ressalva, não como erro. |
@@ -136,6 +137,8 @@ entre "somei do disco" e "decidi que ela vai embora" precisa registrar.
 | `ci-boot-exige-postgres-local-com-porta-publicada` | `citada` | `docs/como-rodar.md` | `docker start projeto-base-pg-local` |
 | `db-generate-pode-ser-pulado-pelo-cache-do-turbo` | `citada` | `docs/como-rodar.md` | `pnpm turbo run db:generate --filter=@projeto/api --force` |
 |---|---|---|---|
+`env_reset` e **descarta** `SSH_ORIGINAL_COMMAND`` |
+| `sudo-env-reset-descarta-ssh-original-command` | `citada` | `docs/runbooks/deploy-vps.md` | `env_reset` |
 | `t7-rbac-feature-flag` | `removida` | memória ausente do corpus local; a âncora `listAllPermissions` existe em `apps/api/src/shared/auth/permissions-catalog.ts` | — |
 | `absent-tool-reads-as-approval` | `citada` | `.agents/runs/2026-10-05-guard-classes-autoauditoria.md` | `não há sintoma nenhum` |
 | `a-detector-that-fabricates-its-finding` | `pendente` | — | — |
