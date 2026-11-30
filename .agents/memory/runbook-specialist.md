@@ -9,6 +9,26 @@ description: Memória acumulada do agent runbook-specialist — a fronteira com 
 
 ## Decisões Tomadas
 
+### 2026-11-30 — Um runbook de ambiente nomeia o ambiente que ele serve
+
+**Contexto:** o `deploy-vps.md` entrou na família como o **ambiente 8** — a VPS
+de homologação, com o deploy a partir do push em `main`. A tabela do
+`runbook-specialist.md` gained uma linha, e o `docs/como-rodar.md` §0 ganhou
+outra (o mapa dos ambientes). O `deploy-vps.md` nasceu declarando-se "Ambiente
+8 — a VPS que serve a aplicação", e o `docs/como-rodar.md` listava 1–7.
+
+**Decisão:** um runbook de ambiente **nomeia o ambiente no título e no §0 do
+runbook canônico**, e o `docs/como-rodar.md` §0 é a lista que diz que ele
+existe. Um ambiente novo que não entra no §0 é um ambiente que o mapa não
+conhece — e o `docs/como-rodar.md` está com 300 linhas exatas (o teto do
+`check-doc-size`), então **cada linha nova do §0 se paga** com uma condensação
+de outro parágrafo do mesmo arquivo.
+
+**Consequências:** o `deploy-vps.md` declara também que é **HOMOLOGAÇÃO** — o
+nome do ambiente carrega a palavra que o diferencia, e um runbook que chama de
+"produção" um ambiente de homologação é um doc que mente (§1.2 da convenção
+`documentacao.md`).
+
 ### 2026-11-18 — A família do item 12 tem duas subespécies, e o gate não as separa
 
 **Contexto:** a matriz de `kit-documentacao.md` §2.5 declara o item 12 com
