@@ -1,6 +1,6 @@
 # Rodar lint-staged SOMENTE se houver arquivos staged que casem com os globs.
 # Sem isso, commits com só .gitkeep/.md/.png falham o hook.
-staged_lint=$(git diff --cached --name-only --diff-filter=ACM | grep -E '\.(ts|tsx|json|yaml|yml)$' || true)
+staged_lint=$(git diff --cached --name-only --diff-filter=ACM | grep -E '\.(ts|tsx|json|yaml|yml|css|js|mjs)$' || true)
 if [ -n "$staged_lint" ]; then
   pnpm exec lint-staged || exit 1
 else

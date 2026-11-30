@@ -201,8 +201,9 @@ R: `.agents/` é vendor-neutral — funciona com qualquer IA (Claude Code, Curso
 | `1.40.0` | **Bump de metadata** — sincronização de versão com STACK.md e MONOREPO.md (1.39.1 → 1.40.0). Sem mudança no conteúdo do guia. |
 | `1.40.1` | **Bump de metadata** — sincronização de versão com STACK.md e MONOREPO.md (1.40.0 → 1.40.1). Sem mudança no conteúdo do guia. |
 | `1.40.2` | **Bump de metadata** — sincronização de versão com STACK.md e MONOREPO.md (1.40.1 → 1.40.2). Sem mudança no conteúdo do guia. |
+| `1.40.3` | **Bump de metadata** — sincronização de versão com STACK.md e MONOREPO.md (1.40.2 → 1.40.3). Sem mudança no conteúdo do guia. |
 
 ---
 
 **Mantido por:** projeto-base contributors
-**Versão do documento:** 1.40.2
+**Versão do documento:** 1.40.3

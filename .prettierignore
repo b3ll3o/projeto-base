@@ -5,6 +5,13 @@ dist/
 coverage/
 pnpm-lock.yaml
 *.md
+# Os `.html` de `docs/flows/**` são ARTEFATO GERADO (produzidos pelo
+# `archify flow`, MEDIDO 2026-11-30: `git ls-files '*.html' | wc -l` → 79, e
+# todos vivem sob `docs/flows/`). Formatar um artefato gerado briga com o
+# gerador: o `pnpm format` reescreve o que o `archify` escreve, e o diff
+# passa a ser ruído. O silêncio é declarado aqui, e não é furo — o `format:check`
+# cobre `css`, `js` e `mjs` (código-fonte), que são o que o repo escreve à mão.
+*.html
 # Artefato LOCAL da máquina: o Claude Code escreve um JSON de permissões por
 # usuário, e ele NÃO é versionado (está no ignore global do git). Sem esta
 # linha, `pnpm format:check` reprova em qualquer máquina que tenha o Claude
