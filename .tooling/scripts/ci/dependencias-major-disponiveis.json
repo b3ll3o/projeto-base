@@ -1,11 +1,11 @@
 {
   "_nota": "Gerado por 'pnpm run deps:major-scan'. O gate check-dependency-freshness le este arquivo (hermético, sem rede) e compara com as faixas declaradas no workspace. Não editar à mão: rode o script.",
-  "medidoEm": "2026-11-24",
+  "medidoEm": "2026-11-30",
   "totalDeclaradas": 67,
   "majors": {
     "@eslint/js": 10,
     "@fastify/helmet": 13,
-    "@fastify/static": 10,
+    "@fastify/static": 11,
     "@nestjs/common": 12,
     "@nestjs/config": 12,
     "@nestjs/core": 12,
