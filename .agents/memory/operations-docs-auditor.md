@@ -9,6 +9,26 @@ description: Memória acumulada do agent operations-docs-auditor — auditor do 
 
 ## Decisões Tomadas
 
+### 2026-11-30 — A contagem da família de runbooks é medida, e ela envelhece com a família
+
+**Contexto:** o relatório do item 12 imprimia `value: "4 de 4"` — a contagem de
+runbooks com a âncora `## §1.`. O quinto arquivo da família
+(`docs/runbooks/deploy-vps.md`, o deploy da VPS) entrou no repo em 2026-11-30, e
+a claim ficou velha na mesma hora: o número do relatório era 4, e a família
+passou a ter 5. O gate `check-doc-kit` NÃO reprova por isso — ele mede a
+existência do doc e da âncora, não o número que o relatório imprime.
+
+**Decisão:** a contagem impressa no relatório é medida contra o disco
+(`ls docs/runbooks/*.md | wc -l`), e quem acrescenta um runbook atualiza o
+valor **no mesmo commit** — junto do `runbook-specialist.md` (a tabela da
+família) e da memória dele. Um relatório que imprime um número velho é pior
+que um que não imprime número: ele mente com a aparência de medido.
+
+**Consequências:** a família deixou de ser um número fixo na prosa do agent;
+virou algo que se mede. O `check-agent-memory-drift` cobrou a memória do
+`operations-docs-auditor` na mesma alteração — a contagem é comportamento do
+auditor, e o agent mudou junto.
+
 ### 2026-11-18 — A comparação de versão imprime os dois lados; o veredito é do `check-doc-claims`
 
 **Contexto:** O `CHANGELOG.md` entrou no disco durante a auditoria de

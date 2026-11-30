@@ -13,11 +13,11 @@ description: Memória acumulada do agent runbook-specialist — a fronteira com 
 
 **Contexto:** a matriz de `kit-documentacao.md` §2.5 declara o item 12 com
 doc canônico `docs/runbooks/*.md` (tipo `familia`) e âncora `## §1.` — sem
-dizer o que um runbook é. Os 4 arquivos existentes (medido 2026-11-18:
-`ls docs/runbooks/*.md | wc -l` → `4`) respondem a perguntas diferentes:
-`docker.md`, `observabilidade.md` e `e2e-e-ci.md` dizem **como subir o
-ambiente N**; `cloudflare-edge.md` §6 ("O que fazer quando um item falha") diz
-**o que fazer quando quebra**.
+dizer o que um runbook é. Os 5 arquivos existentes (medido 2026-11-30:
+`ls docs/runbooks/*.md | wc -l` → `5`) respondem a perguntas diferentes:
+`docker.md`, `observabilidade.md`, `e2e-e-ci.md` e `deploy-vps.md` dizem
+**como subir o ambiente N**; `cloudflare-edge.md` §6 ("O que fazer quando um
+item falha") diz **o que fazer quando quebra**.
 
 **Decisão:** a família abriga as duas subespécies, e um **runbook novo de
 sintoma** nasce com o formato de 5 partes (sintoma → diagnóstico → ação →

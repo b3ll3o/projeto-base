@@ -1,0 +1,104 @@
+# Deploy da aplicação na VPS, disparado por push na branch `main`.
+#
+# ⚠️ Este workflow NÃO usa nenhuma action de terceiro — só `run:`. Duas
+# razões, e as duas importam:
+#
+# 1. O repo é PÚBLICO. Uma action de terceiro é código de fora que roda com
+#    os segredos deste job. Sem call-site de action, não há nada de fora para
+#    pin-ar.
+# 2. O gate `check-action-version-comment` reconcilia todo call-site contra a
+#    tabela `.tooling/scripts/ci/ci-action-pins.json` e reprova a entrada que
+#    não está lá. Um workflow sem call-site não entra nessa reconciliação.
+#
+# ⚠️ O gate `check-ci-action-pinning` casa a PALAVRA `uses` (com dois-pontos
+# incluído) em QUALQUER linha do arquivo — inclusive num comentário ou dentro
+# de um bloco `run:`. Por isso este cabeçalho não escreve a palavra: um
+# comentário que a contém reprova o gate com "sem @ref". (MEDIDO 2026-11-30:
+# as três primeiras linhas deste arquivo reprovavam o preflight por causa
+# disso.)
+#
+# A chave de CI é uma chave DEDICADA, com `command="..."` no
+# `authorized_keys` da VPS: o SSH dela só executa o script de deploy, e nada
+# mais. Se a chave vazar, o atacante consegue no máximo pedir um deploy de
+# `main` — não ganha shell na VPS.
+#
+# ⚠️ `runs-on` FIXADO em `ubuntu-24.04`: o alias `ubuntu-latest` já mudou de
+# imagem uma vez e quebrou o Playwright (MEDIDO 2026-10-29). Este job não usa
+# Playwright, mas a fixação evita o mesmo efeito colateral.
+
+name: deploy
+
+on:
+  push:
+    branches: [main]
+  # Deploy manual: o mesmo caminho, com o SHA de `main` no momento do disparo.
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Um deploy por vez. `cancel-in-progress: false` — um deploy cancelado no meio
+# deixa a stack no meio do swap; o próximo deploy conserta, mas a espera é
+# melhor do que dois `docker compose up` disputando as mesmas portas.
+concurrency:
+  group: deploy-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      # A chave é montada a partir do secret `VPS_SSH_KEY`. O `known_hosts` vem
+      # do secret `VPS_KNOWN_HOSTS` — a chave do host é PÚBLICA, mas o valor
+      # verificação de que o host é o esperado NÃO pode ser desligado
+      # (`StrictHostKeyChecking=no` abriria o job para man-in-the-middle).
+      #
+      # ⚠️ A linha do `known_hosts` precisa do PREFIXO DE HOST: `187.77.204.108
+      # ssh-ed25519 AAAA...`. O conteúdo de `/etc/ssh/ssh_host_ed25519_key.pub`
+      # (sem o prefixo) NÃO casa com nenhum host — e o resultado seria
+      # "Host key verification failed" em todo deploy, com a tentação de
+      # desligar a verificação. MEDIDO 2026-11-30: `ssh-keygen -F <host> -f
+      # <arquivo>` devolve "Host not found" com o arquivo sem prefixo, e a
+      # linha com prefixo casa.
+      - name: Monta o material SSH
+        env:
+          SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
+          KNOWN_HOSTS: ${{ secrets.VPS_KNOWN_HOSTS }}
+        run: |
+          umask 077
+          install -d -m 700 ~/.ssh
+          printf '%s\n' "$SSH_KEY" > ~/.ssh/id_ed25519
+          chmod 600 ~/.ssh/id_ed25519
+          printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
+          chmod 644 ~/.ssh/known_hosts
+
+      # O `command="..."` do authorized_keys ignora o que vem depois do host e
+      # roda o script de deploy. O SHA viaja como ARGUMENTO — o script lê de
+      # `SSH_ORIGINAL_COMMAND`.
+      #
+      # ⚠️ O `--` antes do destino é OBRIGATÓRIO: o `ssh` do Ubuntu usa o
+      # getopt da glibc, que PERMUTA argumentos — uma opção depois do destino
+      # ainda é parseada como opção. MEDIDO 2026-11-30: `ssh <host>
+      # -oProxyCommand="..."` EXECUTA o ProxyCommand. O quoting impede quebra
+      # de palavra, não a interpretação como opção.
+      #
+      # ⚠️ E o SHA é validado antes: um valor que não seja hex de 40 aborta o
+      # job, em vez de chegar ao shell da VPS como argumento.
+      - name: Deploy na VPS
+        env:
+          VPS_HOST: ${{ secrets.VPS_HOST }}
+          VPS_USER: ${{ secrets.VPS_USER }}
+          DEPLOY_SHA: ${{ github.sha }}
+        run: |
+          if ! printf '%s' "$DEPLOY_SHA" | grep -Eq '^[0-9a-f]{40}$'; then
+            echo "DEPLOY_SHA invalido: $DEPLOY_SHA" >&2
+            exit 1
+          fi
+          ssh -i ~/.ssh/id_ed25519 \
+            -o IdentitiesOnly=yes \
+            -o StrictHostKeyChecking=yes \
+            -o UserKnownHostsFile=~/.ssh/known_hosts \
+            -o BatchMode=yes \
+            -o ConnectTimeout=10 \
+            -- "${VPS_USER}@${VPS_HOST}" "${DEPLOY_SHA}"
