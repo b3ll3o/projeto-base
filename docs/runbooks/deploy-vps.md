@@ -54,16 +54,23 @@ gh secret set VPS_KNOWN_HOSTS --repo <repo> < <(echo "<host> $(cat /etc/ssh/ssh_
 ### §1.2 A chave é de uso único
 
 A chave de CI **não** é a chave pessoal do root. É uma chave dedicada, com
-`command="sudo -n /usr/local/bin/deploy-projeto-base"` no `authorized_keys`:
+`command="..."` no `authorized_keys`:
 
 ```
-command="sudo -n /usr/local/bin/deploy-projeto-base",no-port-forwarding,no-agent-forwarding,no-X11-forwarding,no-pty ssh-ed25519 AAAA... ci-deploy-projeto-base
+command="sudo -n /usr/local/bin/deploy-projeto-base \"$SSH_ORIGINAL_COMMAND\"",no-port-forwarding,no-agent-forwarding,no-X11-forwarding,no-pty ssh-ed25519 AAAA... ci-deploy-projeto-base
 ```
 
 O `command="..."` faz o SSH **ignorar** o que vier depois do host e rodar o
 script. ✅ MEDIDO 2026-11-30: `ssh deployer@vps "id"` devolveu a saída do
 deploy — o `id` não foi executado. A chave não abre shell, não abre porta, não
 tunela.
+
+⚠️ **O SHA viaja como ARGUMENTO, não por variável de ambiente.** O `sudo` faz
+`env_reset` e **descarta** `SSH_ORIGINAL_COMMAND` — ✅ MEDIDO 2026-11-30: o
+script via `SSH_ORIGINAL_COMMAND` chegou **vazio**, e o deploy silenciosamente
+implantava `origin/main` em vez do SHA pedido. O `$SSH_ORIGINAL_COMMAND` é
+expandido pelo **shell** do `deployer`, ANTES do `sudo`, e chega como argv
+(`"$1"` no script). O argv passa intacto; a variável de ambiente, não.
 
 **O que a chave NÃO dá:** shell, e nem o grupo `docker`. O `deployer` **não**
 está no grupo `docker` — acesso ao socket do Docker é root por equivalência, e
@@ -86,15 +93,19 @@ desenho fecha é o resto.
 
 `/usr/local/bin/deploy-projeto-base`, na VPS, `root:root`:
 
-1. Valida o SHA que veio em `SSH_ORIGINAL_COMMAND`: só hex de 40 passa; o
-   resto aborta. O script **não** executa o que veio no comando.
-2. `git fetch origin main` e resolve o SHA alvo.
+1. Valida o SHA que chegou em `$1`: só hex de 40 passa; o resto aborta com
+   `[deploy] SHA invalido`. O script **não** executa o que veio no comando.
+2. `git fetch origin main` e confirma que o SHA existe no `origin`.
 3. `git checkout --detach <sha>` + `git reset --hard`.
 4. `docker compose build api web` — **as duas imagens de produção**.
 5. `docker compose up -d --remove-orphans`.
 6. Aguarda o health de api e web (`/api/v1/health` e `/api/health`). Deploy
    "verde" com o app no ar é o que o job mede; sem a espera, o job reportaria
    sucesso com a stack ainda subindo.
+
+✅ MEDIDO 2026-11-30: um SHA de 39 caracteres foi **rejeitado**
+(`[deploy] SHA invalido`), e um SHA de 40 válido foi **instalado** — o log
+mostrou `[deploy] commit: 6a3652cc13dc...`, o commit pedido.
 
 ### §1.4 O `--env-file` e o override são obrigatórios
 
