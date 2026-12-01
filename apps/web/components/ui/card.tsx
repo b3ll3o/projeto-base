@@ -15,9 +15,7 @@ import NextLink from 'next/link';
  * solto da superfície. Aqui o link É a superfície.
  *
  * ⚠️ **O CARD TEM ALTURA CHEIA** (`h-full`). Sem ela, a borda inferior da
- * linha do grid fica serrilhada quando os nomes têm alturas diferentes
- * (MEDIDO no Chromium a 640px: o `li` esticava para 167px e o link ficava
- * com 121px na primeira coluna).
+ * linha do grid fica serrilhada quando os nomes têm alturas diferentes.
  *
  * ⚠️ **O CONTEÚDO SECUNDÁRIO É DO CHAMADOR.** O nome (o título) é dono
  * desta primitiva; o identificador (slug, e-mail), o vínculo e os metadados
@@ -27,6 +25,10 @@ import NextLink from 'next/link';
  * ⚠️ **`hover:bg-muted` SÓ NO LINK.** A variante sem `href` é texto (uma
  * linha da listagem que não é clicável), e o realce de hover nela seria uma
  * pista falsa.
+ *
+ * ⚠️ **O CHAMADOR DÁ O `min-w-0` DO ITEM.** O `h-full` só produz borda
+ * reta porque o card é o filho de um item de grid esticado, e a grade não
+ * estoura porque o `<li>` tem `min-w-0`. As DUAS condições são do chamador.
  */
 export function Card({
   titulo,
@@ -46,7 +48,11 @@ export function Card({
   const base = 'block h-full rounded-md bg-surface p-4';
   const conteudo = (
     <>
-      <div className="break-words font-medium text-foreground">{titulo}</div>
+      {/* ⚠️ `wrap-anywhere` (e não `break-words`): o `break-word` NÃO
+          reduz a contribuição min-content, e o nome do item pode ser UMA
+          palavra longa — o card estouraria a grade a 320px (o mesmo motivo do
+          e-mail no card da pessoa, MEDIDO no F20). */}
+      <div className="wrap-anywhere font-medium text-foreground">{titulo}</div>
       {children}
     </>
   );

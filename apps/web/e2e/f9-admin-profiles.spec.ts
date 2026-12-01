@@ -82,6 +82,12 @@ test.describe('F9 — Listagem de perfis (admin)', () => {
     // `name: slug`) — por isso o cabeçalho diz "leitor", e não "Editor".
     await expect(page.getByRole('heading', { name: 'Pessoas com o perfil leitor' })).toBeVisible();
     const pessoaCard = page.locator('main a[href*="usuario="]');
+    // ⚠️ A CONTAGEM TOTAL é o que segura o FILTRO: sem ela, o teste passaria
+    // com o filtro quebrado — a Ana está lá de qualquer jeito, e o resto da
+    // base (o admin semeado, o quase-admin) também viraria card. Asserting
+    // "tem Ana" prova que a Ana está; assertindo "tem SÓ a Ana" prova que o
+    // recorte é o das pessoas que têm o perfil.
+    await expect(pessoaCard).toHaveCount(1);
     await expect(pessoaCard.filter({ hasText: 'Ana Leitor' })).toHaveCount(1);
     await expect(pessoaCard.filter({ hasText: pessoa.email })).toHaveCount(1);
 

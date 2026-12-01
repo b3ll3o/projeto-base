@@ -62,7 +62,7 @@ que está em cima) · `muted` (o apoio) · `border` (divisória, decorativa) ·
    crua (`0 0% 100%`): no Tailwind 4 a utilitária gerada é
    `background-color: var(--color-x)`, e a tripla crua é CSS inválido — o
    browser a descarta **em silêncio** (sem erro no console).
-2. **`--color-ring` tem de existir e tem de diferir da ação.** Anel da mesma
+2. **`--color-ring` tem de existir e ter de diferir da ação.** Anel da mesma
    cor do botão é indistinguível dele (medido: `ring/primary` = 1,54:1).
 3. **Token sem consumidor real não entra.** Variável de nome difícil é
    variável inline. Quando o primeiro consumidor aparecer, entra (§4.4).
@@ -75,9 +75,9 @@ pares, e ela está no companion
 comando e a tabela. **O comando que reproduz a tabela:** `pnpm estilo:contraste`
 (o script [`tooling/scripts/contraste-token.ts`](../../../tooling/scripts/contraste-token.ts)),
 que lê os tokens do `@theme` e compõe o fundo do alerta COMO O BROWSER COMPÕE.
-Os três números que a §2.3 e a §4 dependem: **texto** ≥ 4,5:1 (o pior par
-de texto é o do alerta de erro, 5,37) e **contorno de controle** ≥ 3:1 (o
-pior é `control/muted`, 4,13).
+Os números que a §2.3 e a §4 dependem: **texto** ≥ 4,5:1 (o pior par é o do
+alerta de erro, 5,37) e **contorno de controle** ≥ 3:1 (o pior é
+`control/muted`, 4,13).
 
 ### §2.3 O que NÃO tem token (e por quê)
 
@@ -117,13 +117,14 @@ formulário, e a primitiva recebe o que precisa por prop.
 > Medida: `git grep -F -o "<class string>" origin/main -- 'apps/web/app/**' 'apps/web/components/**' | wc -l` — a string está ESCRITA na coluna, e é ela que o comando mede; células: `git grep -h -o "<th" origin/main -- 'apps/web/app/**' | wc -l` (24) e `git grep -h -o "<td" origin/main -- 'apps/web/app/**' | wc -l` (19).
 > ⚠️ A `Card` é a ÚNICA linha com base própria: ela nasce NESTE PR, e o que ela substitui é o que o PR mesmo escreveu à mão no commit anterior (`4bea4798`) — em `origin/main` a tela de perfis ainda era uma TABELA, sem card nenhum. Comando: `git grep -F -o "rounded-md bg-surface p-4" 4bea4798 -- 'apps/web/app/**' | wc -l` → **6** — 4 em card (`/admin/profiles` ×2, `/users`, `/users/[id]`), 1 no `<fieldset>` de permissões de `/admin/profiles/new` (que **não** é um card) e 1 no comentário de `/users` que nomeia a constante.
 > ⚠️ A coluna "Arquivo" é o que o gate `check-doc-coverage` mede: uma primitiva nova que não apareça aqui é uma primitiva sem doc canônico.
+> ⚠️ O comando da §7 ("5 das 10" e "7 dos 12"): `grep -l "const base" apps/web/components/ui/*.tsx | grep -v spec | grep -v botao | wc -l` → **5** (o `botao.tsx` fica de fora porque a classe dele está em `CLASSES_BOTAO`, que o NOME pega) e `grep -h "^export function" apps/web/components/ui/*.tsx | wc -l` → **12** componentes, 7 cegos (o `Tabela` traz três).
 
 **O dono da classe do CONTROLE** (`CLASSE_CONTROLE`, `CLASSE_CONTROLE_COMPACTO`
 e `CLASSE_CHECKBOX` em `campo.tsx`) cobre o campo, o `<select>` e o checkbox: um
 dono por família. ⚠️ O tamanho menor do `<select>` é uma constante própria e
-**não** um `className` por cima: `px-2` e `px-3` são a mesma utilitária, e o
-CSS compilado põe `px-3` DEPOIS de `px-2` — o `px-2 py-1` escrito por cima
-seria código morto (MEDIDO 2026-11-16).
+**não** um `className` por cima: `px-2` e `px-3` são a mesma utilitária, e o CSS
+compilado põe `px-3` DEPOIS de `px-2` — o `px-2 py-1` escrito por cima seria
+código morto (MEDIDO 2026-11-16).
 
 **O CARD É O PADRÃO DO APP, e a `Card` é o dono.** ⚠️ A regra antiga ("card
 genérico NÃO vira primitiva") MORREU: a superfície escrita à mão em 4 cards
@@ -142,15 +143,13 @@ ferramenta.
 ### §4.1 Permitido na tela
 
 - Cor **só** por token semântico (`bg-surface`, `text-muted-foreground`,
-  `border-control`).
-- Raio **só** `rounded-md`.
-- Espaçamento na escala do Tailwind, com o vão entre seções maior que o vão
-  dentro de uma seção.
+  `border-control`); raio **só** `rounded-md`; espaçamento na escala do
+  Tailwind, com o vão entre seções maior que o vão dentro de uma seção.
 - Um `<main>` por tela (o `Container`), headings em ordem `h1 → h2`, e todo
   campo com NOME ACESSÍVEL: rótulo visível no formulário (`Campo`) ou
   `aria-label` no dado tabular, onde a coluna dá o contexto.
-- Os **4 estados** de toda tela com dado: vazio, carregando, erro e sucesso.
-  Estado vazio ≠ estado de erro.
+- Os **4 estados** de toda tela com dado: vazio, carregando, erro e sucesso
+  (vazio ≠ erro).
 
 > **O estado atual do app de referência** (medido 2026-11-11): o **vazio**
 > existe em `/users` (`EstadoVazio`) e o **erro** nas telas que leem da API
@@ -176,13 +175,13 @@ ferramenta.
   `text-[rgb(0,0,0)]`) — **com variante, com lado e com opacidade**
   (`hover:bg-slate-700`, `border-t-slate-200`, `bg-slate-900/50` contam).
 - **Raio** fora de `rounded-md`; **sombra** em repouso (inclusive no campo).
-- **`outline-none` sem substituto**: o foco é o utilitário `foco`.
-  **Todo elemento focável tem `foco`**.
+- **`outline-none` sem substituto**: o foco é o utilitário `foco`, e **todo
+  elemento focável tem `foco`**.
 - **`text-xs` para texto que se precisa ler**; erro menor que `text-sm`.
-- Rótulo em maiúsculas espaçadas fora de dado tabular.
-- Emoji como ícone; gradiente decorativo; `backdrop-blur` (vidro).
-- **Mensagem de estado que cole a exceção crua**: a tela diz o que houve e
-  o que a pessoa pode fazer; o diagnóstico cru fica no log do servidor.
+- Rótulo em maiúsculas espaçadas fora de dado tabular; emoji como ícone;
+  gradiente decorativo; `backdrop-blur` (vidro).
+- **Mensagem de estado que cole a exceção crua**: a tela diz o que houve e o
+  que a pessoa pode fazer; o diagnóstico cru fica no log do servidor.
 - **`className` como substitutor**: o que o caller passa é ADICIONAL, não
   substitutor (a ordem do CSS decide, não a da string).
 
@@ -197,21 +196,21 @@ real, e (5) o nome `--color-<papel>`.
 ### §4.5 O que o padrão NÃO decide (e o app derivado decide)
 
 - **Modo escuro**: fora até existir consumidor.
-- **Densidade**: o app é **Operar** (densidade é o produto); um app de
-  leitura pode mudar a escala de espaçamento.
+- **Densidade**: o app é **Operar** (densidade é o produto); um app de leitura
+  pode mudar a escala de espaçamento.
 - **Impressão**: sem regra — cor de tela não é cor de impressão.
 - **Movimento**: só transição de cor no hover, 150ms — e **nunca** de
   `transition-colors` onde há anel de foco (§5.1 do companion
   [`estilizacao-acessibilidade.md`](./estilizacao-acessibilidade.md)). Sem
   animação de entrada. ⚠️ O `hover:` do Tailwind 4 já vem ATRÁS de
-  `@media (hover: hover)` (MEDIDO 2026-11-16 no CSS compilado de `apps/web`) —
-  o botão não gruda no `bg-primary-hover` depois do toque.
+  `@media (hover: hover)` (MEDIDO 2026-11-16 no CSS compilado de `apps/web`)
+  — o botão não gruda no `bg-primary-hover` depois do toque.
 - **A fonte**: a do sistema (`--font-sans`), e **não** `next/font` — que
   baixa a fonte no build, e o CI sem rede quebraria o build por causa da
-  tipografia. Um app derivado com fonte própria decide isso FORA do padrão, e
-  o valor vai no token `--font-sans`, no `globals.css`.
+  tipografia. Um app derivado com fonte própria decide isso FORA do padrão,
+  e o valor vai no token `--font-sans`, no `globals.css`.
 - **Largura**: o `Container` é `max-w-3xl` (768px) — uma tabela de 5 colunas
-  rola dentro do `overflow-x-auto` da própria tabela.
+  rola no `overflow-x-auto` da própria tabela.
 - **Foco no clique de mouse**: o `foco` apaga o anel no `:focus` e o devolve
   no `:focus-visible` — certo em todo browser de produção.
 
@@ -239,7 +238,7 @@ chrome) e reflowa a 320px — MEDIDO: `scrollWidth` **320** = `clientWidth`
 **320**. **Para trocar a identidade visual:** mude **um par** de tokens —
 `--color-primary` + `--color-primary-hover` — e, se quiser foco próprio,
 `--color-ring`. Outra mudança é fork e exige decisão explícita (a skill
-`ui-modes` diz: redesenho substitui, e diz que substituiu).
+`ui-modes`: redesenho substitui, e diz que substituiu).
 
 ## §7. O instrumento
 
@@ -271,16 +270,17 @@ são do olho humano.
 **Os limites declarados da regra:** ela mede a **classe que está no JSX** —
 literal, template, ternário, `||` e argumento de helper — **e o VALOR das
 constantes de classe**, resolvido por escopo dentro do arquivo. É o valor, e
-não o NOME: **5** das **10** primitivas guardam a classe em `const base`, e a
-regra que adivinhasse pelo nome (`CLASSE_*`, `CLASSES_*`) seria cega em **7**
-dos **12** componentes que ela deveria medir (MEDIDO 2026-12-01). Um **rename**
-da constante não abre o furo — a regra lê a classe que a constante guarda. A
-leitura pelo NOME continua valendo para a constante IMPORTADA de outro
-arquivo (o `CLASSES_BOTAO_SECUNDARIO`, do `guard-admin.tsx`). Uma classe
-montada em runtime (concatenação de variável) não é vista: por isso as
-primitivas são a ÚNICA fonte de classe do app. E a **fusão** de `className`
-do caller é concatenação, não substituição: duas utilitárias da mesma
-família (duas cores) ficam à mercê da ordem do CSS.
+não o NOME: **5** das **10** primitivas guardam a classe LITERAL em `const
+base`, e a regra que adivinhasse pelo nome (`CLASSE_*`, `CLASSES_*`) seria
+cega em **7** dos **12** componentes que ela deveria medir (MEDIDO 2026-12-01 —
+o comando está na nota de rodapé da §3). Um **rename** da constante não abre o furo —
+a regra lê a classe que a constante guarda. A leitura pelo NOME continua
+valendo para a constante IMPORTADA de outro arquivo (o
+`CLASSES_BOTAO_SECUNDARIO`, do `guard-admin.tsx`). Uma classe montada em
+runtime (concatenação de variável) não é vista: por isso as primitivas são a
+ÚNICA fonte de classe do app. E a **fusão** de `className` do caller é
+concatenação, não substituição: duas utilitárias da mesma família (duas
+cores) ficam à mercê da ordem do CSS.
 
 **A exceção:** `eslint-disable-next-line` funciona, como em toda regra — e o
 único uso legítimo é **elemento que flutua de verdade** (menu, dialog,

@@ -31,6 +31,7 @@
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, cleanup } from '@testing-library/react';
+import { ApiError } from '../../../lib/api-client';
 
 const exigirAdmin = vi.fn();
 const listarPerfis = vi.fn();
@@ -49,10 +50,30 @@ vi.mock('../../../lib/usuarios', async (importOriginal) => {
   const real = await importOriginal<typeof import('../../../lib/usuarios')>();
   return { ...real, listarUsuarios: () => listarUsuarios() };
 });
-vi.mock('../../../lib/perfil', () => ({ listarPerfis: () => listarPerfis() }));
+// ⚠️ O mock é PARCIAL, como o de `lib/usuarios`: o módulo tem outras
+// exportações (`obterMeuPerfil`, `obterMeuPerfilGlobal`) que o
+// `guard-admin.tsx` importa, e um mock TOTAL as apagaria — o spec passaria
+// hoje e morreria com "No `obterMeuPerfil` export is defined on the mock"
+// no dia que a página chamasse uma delas (erro de harness, não de
+// comportamento).
+vi.mock('../../../lib/perfil', async (importOriginal) => {
+  const real = await importOriginal<typeof import('../../../lib/perfil')>();
+  return { ...real, listarPerfis: () => listarPerfis() };
+});
 
 const { default: Page } = await import('./page');
 type Usuario = Awaited<ReturnType<typeof listarUsuarios>>['usuarios'][number];
+
+/** O corpo de um `problem-details` — o que o `ApiError` carrega. */
+const PROBLEMA = {
+  type: 'about:blank',
+  title: 'erro',
+  status: 500,
+  detail: 'detalhe',
+  instance: '/admin/profiles',
+  code: 'ERRO',
+  traceId: 'trace-1',
+};
 
 const PERFIL = {
   id: 'e1f2a3b4-0000-4000-8000-000000000001',
@@ -220,8 +241,14 @@ describe('admin/profiles — o drill-down do perfil', () => {
 
     await renderCom({ perfil: 'editor' });
 
+    // ⚠️ A ASSERÇÃO É SOBRE O PARÁGRAFO, e não sobre a descrição do vazio:
+    // o texto "resolve o perfil global de cada pessoa" aparece nos DOIS — e o
+    // regex do vazio casaria com a descrição, deixando o parágrafo (que é o
+    // que o comentário justifica) sem cobertura nenhuma.
     expect(screen.getByText(/Sem empresa na sessão/)).toBeInTheDocument();
-    expect(screen.getByText(/resolve o perfil global de cada pessoa/)).toBeInTheDocument();
+    expect(
+      screen.getByText(/o perfil que ela resolve de cada pessoa é o perfil global/),
+    ).toBeInTheDocument();
   });
 
   it('um id de pessoa que não está na lista é DECLARADO, não ignorado', async () => {
@@ -273,6 +300,91 @@ describe('admin/profiles — o drill-down do perfil', () => {
     expect(screen.getByText('Nenhuma pessoa com este perfil nesta página')).toBeInTheDocument();
     // E a negativa absoluta NÃO aparece.
     expect(screen.queryByText('Nenhuma pessoa com este perfil')).not.toBeInTheDocument();
+  });
+
+  it('a pessoa ABERTA é marcada — e só ela', async () => {
+    // ⚠️ O `aria-current` diz ao leitor de tela QUAL pessoa está aberta, e a
+    // lista tem até 100 itens. Sem o marcador, "qual deles?" é pergunta sem
+    // resposta; e o marcador no card ERRADO é pior que nenhum.
+    listarUsuarios.mockResolvedValue({
+      usuarios: [
+        usuario({ id: 'u1', nome: 'Ana', perfilEfetivoNoEscopo: PERFIL.id }),
+        usuario({ id: 'u2', nome: 'Bruno', perfilEfetivoNoEscopo: PERFIL.id }),
+      ],
+      truncada: false,
+      escopo: 'empresa',
+    });
+
+    await renderCom({ perfil: 'editor', usuario: 'u1' });
+
+    const cardDaAna = screen.getByRole('link', { name: /Ana/ });
+    const cardDoBruno = screen.getByRole('link', { name: /Bruno/ });
+    expect(cardDaAna).toHaveAttribute('aria-current', 'true');
+    expect(cardDoBruno).not.toHaveAttribute('aria-current');
+  });
+});
+
+// ⚠️ A TRIAGEM da falha mora em `guard-admin.tsx` (`telaDaFalhaDeLeitura`) —
+// e ela tem TRÊS respostas, não uma: a 401 é SESSÃO EXPIRADA (o login
+// resolve), a 403 é a API RECUSANDO o ator (o serviço está de pé), e o resto
+// é serviço fora (retry resolve). Sem o `catch`, um 5xx caía na página de
+// erro genérica do Next — que não oferece retry.
+describe('admin/profiles — a leitura que falha tem dono', () => {
+  it('um 401 na leitura dos PERFIS é sessão expirada — e vai para o login', async () => {
+    listarPerfis.mockRejectedValue(new ApiError('Unauthorized', 'UNAUTHORIZED', 401, PROBLEMA));
+
+    // O `redirect` lança NEXT_REDIRECT: a página NÃO renderiza, e o Next
+    // transforma o lançamento no redirecionamento.
+    await expect(Page({ searchParams: Promise.resolve({}) })).rejects.toThrow('NEXT_REDIRECT');
+  });
+
+  it('um 403 na leitura dos PERFIS é a API recusando o ator — e vira "Acesso restrito"', async () => {
+    listarPerfis.mockRejectedValue(new ApiError('Forbidden', 'FORBIDDEN', 403, PROBLEMA));
+
+    render(await Page({ searchParams: Promise.resolve({}) }));
+
+    expect(screen.getByRole('heading', { name: 'Acesso restrito' })).toBeInTheDocument();
+    // E NÃO a de serviço fora — que é a tela que mente sobre a causa.
+    expect(screen.queryByRole('heading', { name: 'Serviço indisponível' })).not.toBeInTheDocument();
+  });
+
+  it('um 5xx na leitura dos PERFIS é serviço fora — e oferece retry', async () => {
+    listarPerfis.mockRejectedValue(new ApiError('Boom', 'ERRO', 500, PROBLEMA));
+
+    render(await Page({ searchParams: Promise.resolve({}) }));
+
+    expect(screen.getByRole('heading', { name: 'Serviço indisponível' })).toBeInTheDocument();
+    // E o retry é o que a pessoa pode fazer.
+    expect(screen.getByText('Tentar de novo')).toBeInTheDocument();
+  });
+
+  it('um 401 na leitura das PESSOAS é sessão expirada — e vai para o login', async () => {
+    // ⚠️ A LEITURA DAS PESSOAS é a SEGUNDA, e ela falha DEPOIS do guard: o
+    // token pode expirar entre o guard e a leitura. Sem o `catch`, esse 401
+    // viraria a página de erro genérica do Next.
+    listarUsuarios.mockRejectedValue(new ApiError('Unauthorized', 'UNAUTHORIZED', 401, PROBLEMA));
+
+    await expect(Page({ searchParams: Promise.resolve({ perfil: 'editor' }) })).rejects.toThrow(
+      'NEXT_REDIRECT',
+    );
+  });
+
+  it('um 403 na leitura das PESSOAS é a API recusando o ator — e vira "Acesso restrito"', async () => {
+    listarUsuarios.mockRejectedValue(new ApiError('Forbidden', 'FORBIDDEN', 403, PROBLEMA));
+
+    render(await Page({ searchParams: Promise.resolve({ perfil: 'editor' }) }));
+
+    expect(screen.getByRole('heading', { name: 'Acesso restrito' })).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Serviço indisponível' })).not.toBeInTheDocument();
+  });
+
+  it('um 5xx na leitura das PESSOAS é serviço fora — e oferece retry', async () => {
+    listarUsuarios.mockRejectedValue(new ApiError('Boom', 'ERRO', 500, PROBLEMA));
+
+    render(await Page({ searchParams: Promise.resolve({ perfil: 'editor' }) }));
+
+    expect(screen.getByRole('heading', { name: 'Serviço indisponível' })).toBeInTheDocument();
+    expect(screen.getByText('Tentar de novo')).toBeInTheDocument();
   });
 });
 

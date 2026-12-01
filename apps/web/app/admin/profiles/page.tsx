@@ -21,11 +21,15 @@
 // também torna a tela COMPARTILHÁVEL: "as pessoas do perfil X" é um endereço,
 // e não um estado que se perde no F5.
 //
-// ⚠️ O DRILL-DOWN NÃO É UMA ROTA NOVA: `/admin/profiles/[slug]` já é a tela
-// de EDITAR o perfil (permissões e metadados), e o drill-down é a MESMA tela em
-// outro estado — o que separa as duas é o PARÂMETRO, não o endereço. Uma rota
-// nova seria um segundo lugar para o mesmo perfil, e o admin teria dois
-// endereços para a mesma coisa.
+// ⚠️ O DRILL-DOWN NÃO É UMA ROTA NOVA: ele é OUTRO ESTADO DESTA MESMA
+// TELA, e o que separa os dois estados é o PARÂMETRO (`?perfil=`), não o
+// endereço. Uma rota nova (`/admin/profiles/[slug]/pessoas`) seria um SEGUNDO
+// lugar para o mesmo perfil — e o perfil JÁ tem um endereço: o da tela de
+// EDITAR (`/admin/profiles/[slug]`, que é outra coisa: permissões e
+// metadados). O botão "Editar perfil" leva lá; o card leva às pessoas.
+// ⚠️ ESTE ARQUIVO TAMBÉM É O CABEÇALHO DE `/admin/profiles/[slug]`, e é por
+// isso que o drill-down não mora lá: um mesmo arquivo não pode ser duas
+// telas com guard e leitura diferentes.
 //
 // ⚠️ A LISTA DE PESSOAS É A PRIMEIRA PÁGINA (100), e a API avisa se há mais
 // (`nextCursor`). O atalho é o mesmo de `/admin/users`, e a tela DIZ que a
@@ -135,7 +139,18 @@ export default async function AdminProfilesPage({
                   <div className="break-words text-xs text-muted-foreground">
                     <code>{p.slug}</code>
                   </div>
-                  <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
+                  {/* ⚠️ `aria-hidden`: as flags e a contagem são METADADO do
+                      perfil, e dentro do link elas entravam no nome acessível
+                      ("Editor, editor, Admin: Não, Sistema: Não, 2
+                      permissões, link") — o leitor de tela anunciava três
+                      fragmentos que não são o destino. O dado continua
+                      VISÍVEL; ele só para de ser lido. O mesmo tratamento que
+                      a versão recebe em `/users` e o slug recebe em
+                      `/users/[id]`. */}
+                  <div
+                    aria-hidden="true"
+                    className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground"
+                  >
                     <span>Admin: {p.isAdmin ? 'Sim' : 'Não'}</span>
                     <span>Sistema: {p.isSystem ? 'Sim' : 'Não'}</span>
                     <span className="tabular-nums">
@@ -261,10 +276,11 @@ export default async function AdminProfilesPage({
         </section>
       ) : null}
 
-      {/* ⚠️ A LISTA DE PESSOAS É UMA SEÇÃO COM NOME — e ela vem ANTES da
-          ficha. Sem o heading, a lista (até 100 itens) ficava dentro do `h2`
-          do nome da pessoa selecionada: na árvore de acessibilidade, as 100
-          pessoas pareciam pertencer à ficha de uma delas. */}
+      {/* ⚠️ A LISTA DE PESSOAS É UMA SEÇÃO COM NOME — e ela é IRMÃ da ficha,
+          não parte dela. Sem o heading, a lista (até 100 itens) ficava dentro
+          do `h2` do nome da pessoa selecionada: na árvore de
+          acessibilidade, as 100 pessoas pareciam pertencer à ficha de uma
+          delas. */}
       <section className="mt-6">
         <CabecalhoSecao>Quem tem este perfil</CabecalhoSecao>
         {doPerfil.length === 0 ? (
