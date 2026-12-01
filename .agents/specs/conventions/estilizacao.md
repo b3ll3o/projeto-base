@@ -76,8 +76,7 @@ comando e a tabela. **O comando que reproduz a tabela:** `pnpm estilo:contraste`
 (o script [`tooling/scripts/contraste-token.ts`](../../../tooling/scripts/contraste-token.ts)),
 que lê os tokens do `@theme` e compõe o fundo do alerta COMO O BROWSER COMPÕE.
 Os números que a §2.3 e a §4 dependem: **texto** ≥ 4,5:1 (o pior par é o do
-alerta de erro, 5,37) e **contorno de controle** ≥ 3:1 (o pior é
-`control/muted`, 4,13).
+alerta de erro, 5,37) e **contorno de controle** ≥ 3:1 (o pior é `control/muted`, 4,13).
 
 ### §2.3 O que NÃO tem token (e por quê)
 
@@ -109,12 +108,13 @@ formulário, e a primitiva recebe o que precisa por prop.
 | `Campo` | `apps/web/components/ui/campo.tsx` | rótulo + controle + dica + erro, com a fiação de a11y | rótulo `block text-sm font-medium text-slate-900` — **7×**; input `w-full rounded-md border border-slate-300 px-3 py-2` — **7×**; erro de campo `mt-1 text-sm text-red-700` — **7×** |
 | `Botao` | `apps/web/components/ui/botao.tsx` | primário e secundário; com `href` é link do Next | primário `rounded-md bg-slate-900 px-4 py-2` — **10×**; secundário (por `hover:bg-slate-50`) — **5×** |
 | `Alerta` | `apps/web/components/ui/alerta.tsx` | erro (`role="alert"`) e sucesso (`role="status"`) | alerta de erro (por `bg-red-50`) — **5×**; de sucesso — **1×** |
-| `Tabela` + `CabecalhoTabela` + `CelulaTabela` | `apps/web/components/ui/tabela.tsx` | tabela com `scope="col"` e nome acessível | `th` — **24×**; `td` — **19×**; as **5** tabelas |
+| `Tabela` + `CabecalhoTabela` + `CelulaTabela` | `apps/web/components/ui/tabela.tsx` | tabela com `scope="col"` e nome acessível | `th` — **7×**; `td` — **1×**; as **5** tabelas |
 | `EstadoVazio` | `apps/web/components/ui/estado-vazio.tsx` | o que está vazio + o que fazer | o bloco de estado vazio |
 | `LinkTexto` | `apps/web/components/ui/link-texto.tsx` | link de saída (`Cancelar`, `Criar conta`, `editar`) | `text-sm text-slate-600 underline underline-offset-2 hover:text-slate-900` — **5×** |
 | `Card` | `apps/web/components/ui/card.tsx` | o card do app: a SUPERFÍCIE é o alvo (o link É o card), título + conteúdo secundário do chamador | a superfície `rounded-md bg-surface p-4` escrita à mão em **4** CARDS (`/admin/profiles` ×2, `/users`, `/users/[id]`) — MEDIDO em `4bea4798`, o commit anterior a este |
 
-> Medida: `git grep -F -o "<class string>" origin/main -- 'apps/web/app/**' 'apps/web/components/**' | wc -l` — a string está ESCRITA na coluna, e é ela que o comando mede; células: `git grep -h -o "<th" origin/main -- 'apps/web/app/**' | wc -l` (24) e `git grep -h -o "<td" origin/main -- 'apps/web/app/**' | wc -l` (19).
+> Medida: `git grep -F -o "<class string>" origin/main -- 'apps/web/app/**' 'apps/web/components/**' | wc -l` — a string está ESCRITA na coluna, e é ela que o comando mede; células: `git grep -h -o "<th" origin/main -- 'apps/web/app/**' | wc -l` (7) e `git grep -h -o "<td" origin/main -- 'apps/web/app/**' | wc -l` (1).
+> ⚠️ As células do `<th>`/`<td>` contêm o que a PRIMITIVA escreve (uma vez), não o que cada tela repete — e é por isso que o número é pequeno. Os **24** e **19** que o doc afirmava antes (2026-12-01) não saíam de NENHUM escopo: nem `app/**` (7 e 1), nem `app/**` + `components/**` (11 e 4), nem a contagem de `<CabecalhoTabela`/`<CelulaTabela` (27 e 27). A claim mentia, e o gate `check-doc-claims` não a pegava: o registry cobre só os 6 docs de API.
 > ⚠️ A `Card` é a ÚNICA linha com base própria: ela nasce NESTE PR, e o que ela substitui é o que o PR mesmo escreveu à mão no commit anterior (`4bea4798`) — em `origin/main` a tela de perfis ainda era uma TABELA, sem card nenhum. Comando: `git grep -F -o "rounded-md bg-surface p-4" 4bea4798 -- 'apps/web/app/**' | wc -l` → **6** — 4 em card (`/admin/profiles` ×2, `/users`, `/users/[id]`), 1 no `<fieldset>` de permissões de `/admin/profiles/new` (que **não** é um card) e 1 no comentário de `/users` que nomeia a constante.
 > ⚠️ A coluna "Arquivo" é o que o gate `check-doc-coverage` mede: uma primitiva nova que não apareça aqui é uma primitiva sem doc canônico.
 > ⚠️ O comando da §7 ("5 das 10" e "7 dos 12"): `grep -l "const base" apps/web/components/ui/*.tsx | grep -v spec | grep -v botao | wc -l` → **5** (o `botao.tsx` fica de fora porque a classe dele está em `CLASSES_BOTAO`, que o NOME pega) e `grep -h "^export function" apps/web/components/ui/*.tsx | wc -l` → **12** componentes, 7 cegos (o `Tabela` traz três).
