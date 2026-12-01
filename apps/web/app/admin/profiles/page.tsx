@@ -218,7 +218,10 @@ export default async function AdminProfilesPage({
           <>
             <code>{perfil.slug}</code> · {doPerfil.length}{' '}
             {doPerfil.length === 1 ? 'pessoa' : 'pessoas'}
-            {truncada ? ' nesta página' : ''}
+            {/* ⚠️ "nesta LISTA" — a mesma palavra do vazio: a contagem e o
+                vazio falam da MESMA lista, e duas palavras para ela fariam a
+                pessoa ler "página" num e "lista" no outro. */}
+            {truncada ? ' nesta lista' : ''}
           </>
         }
       />

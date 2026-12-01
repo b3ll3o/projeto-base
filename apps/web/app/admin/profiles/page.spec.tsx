@@ -234,9 +234,9 @@ describe('admin/profiles — o drill-down do perfil', () => {
     await renderCom({ perfil: 'editor' });
 
     expect(screen.getByText(/primeiras 100 pessoas da empresa/)).toBeInTheDocument();
-    // ⚠️ A CONTAGEM TAMBÉM É QUALIFICADA: "1 pessoa" sem o "nesta página"
+    // ⚠️ A CONTAGEM TAMBÉM É QUALIFICADA: "1 pessoa" sem o "nesta lista"
     // seria um total — e o total não foi medido.
-    expect(screen.getByText(/1 pessoa nesta página/)).toBeInTheDocument();
+    expect(screen.getByText(/1 pessoa nesta lista/)).toBeInTheDocument();
   });
 
   it('sem empresa na sessão, a tela DIZ que a lista resolve o perfil global', async () => {

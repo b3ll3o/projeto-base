@@ -106,7 +106,7 @@ O guard de `/admin/*` é compartilhado e **distingue três causas** —
 > perfil). A lista tem UM dono (`apps/web/lib/usuarios.ts`), o mesmo que
 > `/admin/users` lê, e o filtro é pelo perfil **efetivo no escopo**. E a contagem
 > e o vazio **dizem a lista que mediram**: a PRIMEIRA página (100), do bucket de
-> EMPRESA ou de SISTEMA — daí "nesta página" nos dois.
+> EMPRESA ou de SISTEMA — daí "nesta lista" nos dois.
 >
 > ⚠️ **`/users/[id]` e `/empresa/[id]` são telas de ADMINISTRAÇÃO DO SISTEMA e
 > mesmo assim NÃO moram sob `/admin/`.** A URL é a pessoa e a empresa
