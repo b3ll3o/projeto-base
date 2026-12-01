@@ -1,0 +1,213 @@
+---
+name: subagents
+version: 1.0
+updated: 2026-12-01
+maintainer: orchestrator
+description: "Convenção de despacho de subagents — o LIMITE DE TEMPO de cada subagent e o TAMANHO DA TAREFA que ele recebe. Um subagent que passa do prazo não está trabalhando: está preso (cota, loop de retry ou escopo grande demais), e o controller perde o turno esperando."
+---
+
+# Convenção: `subagents` (tempo e escopo)
+
+> Sub-spec referenciada por [AGENTS.md §4](../../../AGENTS.md). O **formato** do
+> dispatch é da skill [`agents:coordinate`](../../skills/agents-coordinate/SKILL.md);
+> esta convenção diz **quanto** o subagent recebe e **por quanto tempo** ele roda.
+
+## §1. O problema que esta convenção resolve
+
+MEDIDO em 2026-12-01, no PR #205: **3 subagents** despachados em paralelo
+(`nextjs-specialist`, `documentation-specialist` e um reviewer de diff) rodaram
+**1h16 sem devolver nada**, enquanto **2 outros** da mesma leva devolveram em
+**~3min**.
+
+O transcript dos 3 mostra a causa: **33, 25 e 57 erros de 429** (cota do
+modelo), e a ÚLTIMA entrada de cada um é do tipo `api-request` — nenhum deles
+chegou a produzir uma mensagem. Os 2 que voltaram tiveram **8** erros de 429
+cada. O padrão: o 429 se acumula, o subagent fica preso no ciclo de retry, e
+`ListAgents` continua mostrando **`running`** — porque o tool não distingue
+"trabalhando" de "morto".
+
+⚠️ **Consequência no controller:** esperar por um subagent morto é perder o
+turno inteiro, e o trabalho que dependia dele não acontece. Por isso a
+regra do §2 é sobre **quem espera**, e a do §3 é sobre **o que esperar**.
+
+## §2. O limite de tempo de cada subagent
+
+> **NENHUM subagent passa de 10 minutos de relógio.** O relógio começa quando
+> o subagent é despachado, e o controller **não espera** mais que isso.
+
+| Papel | Prazo | O que cabe no prazo |
+|---|---|---|
+| Reviewer de uma parte do diff | **5 min** | Ler os arquivos do escopo e devolver os achados |
+| Medidor de uma claim | **3 min** | Rodar UM comando e devolver o número |
+| Implementador de uma tarefa | **10 min** | Escrever o diff e rodar o teste da tarefa |
+
+⚠️ **O prazo é do controller, não do subagent.** Ele não cancela ninguém:
+ele decide **não esperar**. Passado o prazo, o controller:
+
+1. **Assume que o subagent morreu** (429 é o caso comum — ver §1).
+2. **Refaz a tarefa no main thread**, se ela for pequena (o padrão).
+3. **Repete com outro modelo** (`model: "sonnet"` no Agent tool), se ela for
+   grande demais para o main thread. MEDIDO em 2026-11-09: 8 chunks no
+   MiniMax → 3 mortes por 429; os mesmos chunks com `sonnet` → 0 falhas.
+4. **NUNCA deixa o resultado ser o único caminho** do trabalho. Um subagent é
+   o segundo par de olhos; a consolidação e a publicação acontecem no main
+   thread.
+
+> **Como o controller sabe que o prazo passou:** `ListAgents` mostra o tempo
+> de início ("started N ago"). Ele **não** mostra o estado real — um agente
+> morto continua marcado `running`. Para o estado real, o transcript é a
+> fonte: a última entrada dele ser `api-request` (em vez de `assistant`) é
+> o agente que não chegou a falar.
+
+## §3. O tamanho da tarefa que o subagent recebe
+
+> **Uma parte = UM arquivo, UM comando ou UM número.** Não "a área".
+
+O tamanho da tarefa é o que decide se o subagent estoura a cota: cada reread
+do diff, cada `git log`, cada arquivo de convenção lido é um chunk que pode
+receber 429.
+
+| Regra | Motivo (MEDIDO) |
+|---|---|
+| **≤ 3 arquivos** no escopo | Um reviewer que lê o diff inteiro relê o mesmo código em cada passagem; o 429 se acumula |
+| **≤ 1 comando** por medidor | Cada retry de um comando longo é uma chance a mais de 429 |
+| **A convenção, só o trecho** | Ler a convenção inteira custa um chunk; ler o § que importa custa uma linha |
+| **O diff JÁ está no prompt** | O subagent não deve gastar um tool call para descobrir o que mudou |
+| **A resposta é o que interessa** | "Achei 3 coisas" vale; "revisar a parte X do PR" não — e reprova a tarefa inteira |
+
+⚠️ **O prompt que reprova a tarefa é o que estoura a cota.** MEDIDO em
+2026-11-19: um reviewer com prompt estreito ("faça só a medida Y") atravessa
+a cota; o mesmo reviewer com "revise a parte X do PR" morre. **O prompt
+estreito não é um atalho — é o que funciona.**
+
+## §4. O 429 pausa o trabalho — e o reset o retoma de onde parou
+
+> **O 429 é uma PAUSA, não um fim.** O trabalho não se perde: ele fica
+> pausado num ponto conhecido, e volta a rodar do MESMO ponto quando a cota
+> resetar.
+
+### 4.1 Como se sabe que foi 429
+
+⚠️ **O 429 não chega como erro de ferramenta no main thread** — ele chega
+dentro do transcript do subagent, e o subagent continua marcado `running`.
+As duas fontes:
+
+| Fonte | O que se vê |
+|---|---|
+| **Transcript do subagent** | Entradas com `429` ou `usage limit`; e a ÚLTIMA entrada ser `api-request` (em vez de `assistant`) = o agente não chegou a falar |
+| **`ListAgents`** | Mostra `running` mesmo para o agente morto — **não é sinal de vida** |
+
+### 4.2 O que fazer quando o 429 aparece
+
+> **PAUSAR, não improvisar.** O trabalho fica no ponto em que parou.
+
+1. **Registrar o ponto de pausa.** O que já estava FEITO (commit, diff
+   aplicado, medida feita) **fica feito** — nada se desfaz. O que não
+   chegou a acontecer fica **pendente, nomeado**.
+2. **Não re-despachar em loop.** Re-despachar a mesma tarefa para o mesmo
+   modelo durante o 429 só multiplica os retries e o consumo. É o que
+   produziu os 33/25/57 erros do §1.
+3. **Desviar o modelo** quando a tarefa for grande demais para o main
+   thread: `model: "sonnet"` (MEDIDO 2026-11-09: 8 chunks no MiniMax → 3
+   mortes por 429; os mesmos chunks com `sonnet` → 0 falhas).
+4. **Refazer no main thread** quando a tarefa for pequena — o padrão.
+
+### 4.3 O que a PAUSA precisa registrar
+
+⚠️ **Uma pausa sem estado é uma perda.** O que entra no registro:
+
+| Campo | O que é |
+|---|---|
+| **O que estava pronto** | Commits já pushados, diffs já aplicados, medidas já feitas — com o comando que as provou |
+| **O que faltava** | A tarefa nomeada, do jeito que caberia num prompt estreito |
+| **A prova do 429** | A contagem de erros e a última entrada do transcript |
+| **O comando que retoma** | O comando exato que o controller roda para recomeçar |
+
+> **O trabalho pausado é retomável porque é granular.** Se a tarefa era
+> "revisar a parte de UI do PR #205" (uma ÁREA), a pausa não sabe onde
+> parou. Se era "conferir se as flags do card de perfil têm `aria-hidden`"
+> (UMA ação), a pausa sabe: já foi medido, falta só reexecutar o resto.
+
+### 4.4 Quando a cota resetar
+
+O reset da cota **não é um evento que o controller recebe** — é uma condição
+que o controller reencontra na próxima tentativa. O que a regra exige:
+
+> **Retomar é REPETIR o comando pendente, do ponto nomeado.** Não é
+> redesenhar o plano, e não é recomeçar do zero.
+
+O que o controller faz ao reencontrar a cota resetada:
+
+1. Lê o registro de pausa (§4.3).
+2. Confirma que o que estava pronto continua pronto (o commit existe? o
+   diff ainda está lá?).
+3. **Roda o comando pendente** — a tarefa que faltava, e só ela.
+4. **Retoma o despacho** dos subagents que faltavam, agora com `model:
+   "sonnet"` e com a tarefa estreita.
+
+⚠️ **A regra que evita a repetição:** o que já foi medido **não é
+remeasurado**. O subagent retomado recebe a linha "o que JÁ está medido" do
+§4 — e o controller não refaz o que já tem.
+
+## §5. O despacho, na forma que funciona
+
+```yaml
+Agent(
+  subagent_type: <specialist>,
+  model: "sonnet",          # ← desvia da cota do MiniMax (MEDIDO 2026-11-09)
+  prompt: |
+    ## Task
+    <UMA ação. Um arquivo, um comando, um número.>
+
+    ## Context
+    - Repo: <path>. Branch: <branch>. Base: <base>.
+    - Escopo: <os 3 arquivos, e só eles>.
+    - O que JÁ está medido (não refaça): <lista>.   ← ← ← a linha que
+                                                       atravessa a cota
+
+    ## Expected Output
+    <formato>. Fecha com "## Veredito".
+
+    ## Success Criteria
+    - <critério verificável>.
+    - "NO FINDINGS" é resposta válida.
+)
+```
+
+⚠️ **A linha "o que JÁ está medido" é a que salva.** O subagent não
+recomeça a tarefa: ele entrega só a parte que falta. Isso corta o custo de
+cota pela metade — e é o que a memória
+`reviewer-morreu-por-cota-retomar` (no diretório de memória da máquina)
+registrou.
+
+## §6. O que o controller faz quando o prazo passa
+
+| Situação | Ação |
+|---|---|
+| O subagent devolveu no prazo | Consolida no main thread |
+| O prazo passou, a tarefa é pequena | Refaz no main thread |
+| O prazo passou, a tarefa é grande | Repete com `model: "sonnet"` |
+| O prazo passou, a tarefa é grande E já falhou 2× | Faz no main thread e **declara no relatório o que não foi verificado** |
+| O 429 apareceu | **PAUSA** o subagent (§4), registra o ponto e não re-despacha em loop |
+
+⚠️ **A consolidação e o comentário do PR NUNCA dependem do subagent
+sobreviver.** Se a revisão é parcial, o relatório diz qual parte ficou de
+fora — um relatório que declara a lacuna vale mais que um relatório que
+inventa a cobertura.
+
+## §7. Checklist antes de despachar
+
+- [ ] A tarefa é **uma** ação, com **≤ 3 arquivos** e **≤ 1 comando**
+- [ ] O prompt diz **o que JÁ está medido** (para o subagent não refazer)
+- [ ] O `model` está explícito (`sonnet`) quando a tarefa é grande
+- [ ] O main thread tem um caminho para a tarefa **sem** o subagent
+- [ ] O prazo está definido (§2) e o controller sabe quando passa
+- [ ] Se o 429 aparecer: o ponto de pausa vai ser registrado (§4.3), com o
+      comando que retoma
+
+## Ver Também
+
+- [`agents-coordinate`](../../skills/agents-coordinate/SKILL.md) — o formato
+  canônico do dispatch (task/context/expected_output/success_criteria)
+- [`ci-defense-in-depth.md`](./ci-defense-in-depth.md) — a mesma lógica de
+  camada: o que não pode depender de uma peça só

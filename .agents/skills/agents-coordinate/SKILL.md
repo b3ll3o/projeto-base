@@ -119,6 +119,19 @@ Use agents individuais (sem `agents:coordinate`) apenas quando:
 
 Em todos os outros casos, **coordene**.
 
+⚠️ **Coordenar NÃO é despachar "a área".** O despacho que funciona tem
+**tamanho limitado** e **prazo definido** — a regra é da convenção
+[`subagents`](../../specs/conventions/subagents.md): uma parte = **um
+arquivo, um comando ou um número**; e nenhum subagent passa de **10
+minutos** de relógio. MEDIDO em 2026-12-01: três subagents com escopo de
+"área" rodaram 1h16 sem devolver (25 a 57 erros de 429), enquanto dois com
+escopo de "ação" devolveram em ~3min (8 erros cada).
+
+⚠️ **O 429 PAUSA o trabalho, e o reset o retoma do ponto nomeado** — o
+subagent não se perde, ele espera a cota. O controller registra o que
+está pronto, o que falta e o comando que retoma (convenção `subagents.md`
+§4).
+
 ---
 
 ## §6. Validação do Protocolo
