@@ -131,6 +131,7 @@ describe('admin/profiles — o drill-down do perfil', () => {
         usuario({ id: 'u3', nome: 'Carla', perfilEfetivoNoEscopo: null }),
       ],
       truncada: false,
+      escopo: 'empresa',
     });
 
     await renderCom({ perfil: 'editor' });
@@ -144,6 +145,7 @@ describe('admin/profiles — o drill-down do perfil', () => {
     listarUsuarios.mockResolvedValue({
       usuarios: [usuario({ id: 'u1', nome: 'Ana', perfilEfetivoNoEscopo: PERFIL.id })],
       truncada: false,
+      escopo: 'empresa',
     });
 
     const { container } = await renderCom({ perfil: 'editor' });
@@ -169,6 +171,7 @@ describe('admin/profiles — o drill-down do perfil', () => {
         }),
       ],
       truncada: false,
+      escopo: 'empresa',
     });
 
     const { container } = await renderCom({ perfil: 'editor', usuario: 'u2' });
@@ -194,11 +197,82 @@ describe('admin/profiles — o drill-down do perfil', () => {
     listarUsuarios.mockResolvedValue({
       usuarios: [usuario({ id: 'u1', nome: 'Ana', perfilEfetivoNoEscopo: PERFIL.id })],
       truncada: true,
+      escopo: 'empresa',
     });
 
     await renderCom({ perfil: 'editor' });
 
-    expect(screen.getByText(/há mais gente fora desta página/)).toBeInTheDocument();
+    expect(screen.getByText(/primeiras 100 pessoas da empresa/)).toBeInTheDocument();
+    // ⚠️ A CONTAGEM TAMBÉM É QUALIFICADA: "1 pessoa" sem o "nesta página"
+    // seria um total — e o total não foi medido.
+    expect(screen.getByText(/1 pessoa nesta página/)).toBeInTheDocument();
+  });
+
+  it('sem empresa na sessão, a tela DIZ que a lista resolve o perfil global', async () => {
+    // ⚠️ No bucket de SISTEMA o perfil efetivo de cada pessoa é o GLOBAL — o
+    // perfil de uma empresa vive na membership e não aparece aqui. Sem esta
+    // frase, o vazio de um perfil de empresa diria "ninguém tem este perfil".
+    listarUsuarios.mockResolvedValue({
+      usuarios: [],
+      truncada: false,
+      escopo: 'sistema',
+    });
+
+    await renderCom({ perfil: 'editor' });
+
+    expect(screen.getByText(/Sem empresa na sessão/)).toBeInTheDocument();
+    expect(screen.getByText(/resolve o perfil global de cada pessoa/)).toBeInTheDocument();
+  });
+
+  it('um id de pessoa que não está na lista é DECLARADO, não ignorado', async () => {
+    listarUsuarios.mockResolvedValue({
+      usuarios: [usuario({ id: 'u1', nome: 'Ana', perfilEfetivoNoEscopo: PERFIL.id })],
+      truncada: false,
+      escopo: 'empresa',
+    });
+
+    const { container } = await renderCom({ perfil: 'editor', usuario: 'u9' });
+
+    expect(screen.getByText(/não está com este perfil nesta lista/)).toBeInTheDocument();
+    // E a ficha NÃO aparece — o id não resolveu para ninguém.
+    expect(container.querySelector('dl')).toBeNull();
+  });
+
+  it('o vazio oferece ATRIBUIR — a ação que resolve "ninguém tem este perfil"', async () => {
+    // ⚠️ O VAZIO É "ninguém tem ESTE perfil", e a ação que o resolve é
+    // ATRIBUIR o perfil a alguém. Criar um perfil NOVO não põe ninguém nele
+    // — ele deixa o vazio como estava, e manda a pessoa para outra tela sem
+    // resposta. O botão aponta para `/admin/users`, que é onde a atribuição
+    // acontece.
+    listarUsuarios.mockResolvedValue({
+      usuarios: [],
+      truncada: false,
+      escopo: 'empresa',
+    });
+
+    await renderCom({ perfil: 'editor' });
+
+    expect(screen.getByText('Nenhuma pessoa com este perfil')).toBeInTheDocument();
+    const acao = screen.getByRole('link', { name: 'Atribuir perfis' });
+    expect(acao).toHaveAttribute('href', '/admin/users');
+    // E NÃO há botão de "criar perfil" no vazio.
+    expect(screen.queryByRole('link', { name: /Novo perfil/ })).not.toBeInTheDocument();
+  });
+
+  it('o vazio TRUNCADO se qualifica — e não afirma um total', async () => {
+    // ⚠️ Com a lista truncada, "Nenhuma pessoa com este perfil" seria uma
+    // negativa ABSOLUTA e falsa: a pessoa pode estar além das primeiras N.
+    listarUsuarios.mockResolvedValue({
+      usuarios: [],
+      truncada: true,
+      escopo: 'empresa',
+    });
+
+    await renderCom({ perfil: 'editor' });
+
+    expect(screen.getByText('Nenhuma pessoa com este perfil nesta página')).toBeInTheDocument();
+    // E a negativa absoluta NÃO aparece.
+    expect(screen.queryByText('Nenhuma pessoa com este perfil')).not.toBeInTheDocument();
   });
 });
 

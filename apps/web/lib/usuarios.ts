@@ -42,7 +42,25 @@ export interface PaginaDeUsuarios {
    * a tela diria quantas pessoas VIU, e o leitor entenderia que viu todas.
    */
   truncada: boolean;
+  /**
+   * O BUCKET em que a lista foi lida.
+   *
+   * ⚠️ O bucket decide o que a lista CONSEGUE dizer: no bucket de EMPRESA a
+   * lista é dos membros da empresa e o perfil efetivo de cada um é o da
+   * MEMBERSHIP; no bucket de SISTEMA a lista é da base inteira e o perfil
+   * efetivo de cada um é o perfil GLOBAL — e o perfil de uma empresa NÃO é
+   * alcançável por lá. Quem mostra a lista na tela precisa do sinal para não
+   * afirmar "ninguém tem este perfil" quando a resposta é "essa lista não
+   * alcança as pessoas de uma empresa".
+   */
+  escopo: EscopoDaLista;
 }
+
+/**
+ * O bucket da listagem — `empresa` (há `tenant_id` na sessão) ou `sistema`
+ * (não há, e a lista é da base inteira).
+ */
+export type EscopoDaLista = 'empresa' | 'sistema';
 
 /**
  * Uma página de pessoas do escopo da sessão.
@@ -61,7 +79,16 @@ export async function listarUsuarios(): Promise<PaginaDeUsuarios> {
     getTenant: () => tenantId,
   });
   const pagina = await client.get<UsersPageDto>(`/users?limit=${LIMITE_DE_USUARIOS}`);
-  return { usuarios: pagina.users, truncada: pagina.nextCursor !== null };
+  return {
+    usuarios: pagina.users,
+    truncada: pagina.nextCursor !== null,
+    // ⚠️ O bucket é o da EMPRESA quando há `tenant_id` na sessão, e o de
+    // SISTEMA quando não há. E o bucket decide o alcance do perfil efetivo: no
+    // de SISTEMA a lista é a base inteira e o perfil efetivo de cada pessoa é
+    // o perfil GLOBAL — o perfil de uma EMPRESA (que vive na membership) não é
+    // alcançável por essa lista.
+    escopo: tenantId === null ? 'sistema' : 'empresa',
+  };
 }
 
 /**

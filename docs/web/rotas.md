@@ -103,10 +103,10 @@ O guard de `/admin/*` é compartilhado e **distingue três causas** —
 > **ficha de uma pessoa** (`?perfil=<slug>&usuario=<id>`). O slug que não existe
 > volta para a grade — é um ESTADO, não um recurso inexistente. O drill-down
 > **não é uma rota nova** (`/admin/profiles/[slug]` já é a tela de EDITAR o
-> perfil); a lista de pessoas é a PRIMEIRA página (100), e a tela DIZ quando ela
-> está truncada. A lista tem UM dono (`apps/web/lib/usuarios.ts`), o mesmo que
-> `/admin/users` lê, e o filtro é pelo perfil **efetivo no escopo**
-> (`perfilEfetivoNoEscopo`) — o mesmo campo da coluna "Perfil atual".
+> perfil). A lista tem UM dono (`apps/web/lib/usuarios.ts`), o mesmo que
+> `/admin/users` lê, e o filtro é pelo perfil **efetivo no escopo**. E a contagem
+> e o vazio **dizem a lista que mediram**: a PRIMEIRA página (100), do bucket de
+> EMPRESA ou de SISTEMA — daí "nesta página" nos dois.
 >
 > ⚠️ **`/users/[id]` e `/empresa/[id]` são telas de ADMINISTRAÇÃO DO SISTEMA e
 > mesmo assim NÃO moram sob `/admin/`.** A URL é a pessoa e a empresa

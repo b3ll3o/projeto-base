@@ -17,6 +17,7 @@ import { Botao } from './botao';
 import { CabecalhoPagina } from './cabecalho-pagina';
 import { CabecalhoSecao } from './cabecalho-secao';
 import { Campo } from './campo';
+import { Card } from './card';
 import { Container } from './container';
 import { EstadoVazio } from './estado-vazio';
 import { LinkTexto } from './link-texto';
@@ -412,5 +413,67 @@ describe('EstadoVazio', () => {
     expect(screen.getByText('Nenhum usuário cadastrado')).toBeInTheDocument();
     expect(screen.getByText('Cadastre o primeiro usuário para começar.')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Cadastrar usuário' })).toBeInTheDocument();
+  });
+});
+
+describe('Card', () => {
+  it('com `href`, a SUPERFÍCIE É o link (o alvo é o card, não o texto)', () => {
+    render(<Card titulo="Ana Leitor" href="/users/u1" />);
+
+    const link = screen.getByRole('link', { name: 'Ana Leitor' });
+    expect(link).toHaveAttribute('href', '/users/u1');
+    // A superfície inteira é o alvo: o `p-4` mora no LINK.
+    expect(link.className).toContain('bg-surface');
+    expect(link.className).toContain('p-4');
+    expect(link.className).toContain('foco');
+    expect(link.className).toContain('hover:bg-muted');
+  });
+
+  it('sem `href`, o card é texto — e NÃO tem realce de hover (pista falsa)', () => {
+    const { container } = render(<Card titulo="Ana Leitor" />);
+
+    expect(screen.queryByRole('link')).not.toBeInTheDocument();
+    // ⚠️ A ASSERÇÃO É SOBRE A SUPERFÍCIE, e não sobre o título: o `getByText`
+    // devolve o `<div>` do TÍTULO (o texto do pai é o do filho), e o realce de
+    // hover mora na SUPERFÍCIE — o `<div>` que envolve tudo. Checar o título
+    // passaria mesmo com o `hover` na superfície (verificado: mutar o `hover`
+    // para o ramo sem `href` deixa este teste VERDE).
+    const superficie = container.firstElementChild as HTMLElement;
+    expect(superficie.className).not.toContain('hover:bg-muted');
+    // E a superfície é o elemento que CONTÉM o título.
+    expect(superficie).toContainElement(screen.getByText('Ana Leitor'));
+  });
+
+  it('o card tem altura cheia (a borda da linha do grid fica reta)', () => {
+    render(<Card titulo="Ana Leitor" href="/users/u1" />);
+
+    expect(screen.getByRole('link').className).toContain('h-full');
+  });
+
+  it('o conteúdo secundário é do chamador e entra no card', () => {
+    render(
+      <Card titulo="Ana Leitor" href="/users/u1">
+        <span>ana@exemplo.dev</span>
+      </Card>,
+    );
+
+    const link = screen.getByRole('link');
+    expect(link).toContainElement(screen.getByText('ana@exemplo.dev'));
+  });
+
+  it('`atual` marca o card aberto com `aria-current`', () => {
+    render(
+      <Card titulo="Ana Leitor" href="/users/u1" atual>
+        <span>ana@exemplo.dev</span>
+      </Card>,
+    );
+
+    expect(screen.getByRole('link')).toHaveAttribute('aria-current', 'true');
+  });
+
+  it('sem `atual`, o card não leva `aria-current`', () => {
+    render(<Card titulo="Ana Leitor" href="/users/u1" />);
+
+    expect(screen.getByRole('link')).not.toHaveAttribute('aria-current');
   });
 });

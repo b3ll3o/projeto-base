@@ -22,12 +22,12 @@
 // qualquer outra leitura (`redirecionarParaLoginSeSessaoExpirada`).
 
 import type * as React from 'react';
-import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { Alerta } from '@/components/ui/alerta';
 import { Botao, CLASSES_BOTAO_SECUNDARIO } from '@/components/ui/botao';
 import { CabecalhoPagina } from '@/components/ui/cabecalho-pagina';
 import { CabecalhoSecao } from '@/components/ui/cabecalho-secao';
+import { Card } from '@/components/ui/card';
 import { Container } from '@/components/ui/container';
 import { EstadoVazio } from '@/components/ui/estado-vazio';
 import { LinkTexto } from '@/components/ui/link-texto';
@@ -373,11 +373,7 @@ export default async function DetalheUsuarioPage({
           <ul className="mt-3 grid gap-3 sm:grid-cols-2">
             {usuario.empresas.map((empresa) => (
               <li key={empresa.id} className="min-w-0">
-                <Link
-                  href={`/empresa/${empresa.id}`}
-                  className="foco block rounded-md bg-surface p-4 hover:bg-muted"
-                >
-                  <div className="break-words font-medium text-foreground">{empresa.nome}</div>
+                <Card titulo={empresa.nome} href={`/empresa/${empresa.id}`}>
                   {/* pt-BR: o slug é METADADO (o identificador legível) — e é
                       a tinta secundária nos DOIS lugares onde ele aparece.
                       ⚠️ `aria-hidden`: dentro do link ele entrava no nome
@@ -397,7 +393,7 @@ export default async function DetalheUsuarioPage({
                   <div className="mt-1 text-sm text-foreground">
                     {vinculo(empresa.role, empresa.perfil)}
                   </div>
-                </Link>
+                </Card>
               </li>
             ))}
           </ul>

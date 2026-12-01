@@ -62,6 +62,12 @@ function usuario(over: Partial<Usuario> = {}): Usuario {
 beforeEach(() => {
   clientMock.get.mockReset();
   clientMock.get.mockResolvedValue({ users: [], nextCursor: null });
+  // ⚠️ O `lerTenant` também é resetado: um teste que muda a empresa da sessão
+  // (o do ESCOPO) mudaria o bucket dos testes seguintes, e o teste seguinte
+  // passaria por um estado que ele não montou. O default é a EMPRESA — o
+  // bucket em que o produto vive.
+  lerTenantMock.mockReset();
+  lerTenantMock.mockResolvedValue('empresa-1');
 });
 
 describe('listarUsuarios', () => {
@@ -93,6 +99,18 @@ describe('listarUsuarios', () => {
     const pagina = await listarUsuarios();
 
     expect(pagina.truncada).toBe(false);
+  });
+
+  it('diz o ESCOPO da lista — e ele muda com a empresa da sessão', async () => {
+    // ⚠️ O escopo decide o que a lista CONSEGUE dizer: no bucket de SISTEMA a
+    // lista é da base inteira e o perfil efetivo de cada pessoa é o GLOBAL — o
+    // perfil de uma EMPRESA vive na membership e não é alcançável por ela.
+    // Quem mostra a lista precisa do sinal, ou afirma um total que não mediu.
+    lerTenantMock.mockResolvedValue('empresa-1');
+    expect((await listarUsuarios()).escopo).toBe('empresa');
+
+    lerTenantMock.mockResolvedValue(null);
+    expect((await listarUsuarios()).escopo).toBe('sistema');
   });
 });
 

@@ -32,17 +32,23 @@
 // lista está truncada — porque um "12 pessoas" sem essas 12 é mentira.
 
 import type * as React from 'react';
-import Link from 'next/link';
 import { Botao } from '@/components/ui/botao';
 import { CabecalhoPagina } from '@/components/ui/cabecalho-pagina';
 import { CabecalhoSecao } from '@/components/ui/cabecalho-secao';
+import { Card } from '@/components/ui/card';
 import { Container } from '@/components/ui/container';
 import { EstadoVazio } from '@/components/ui/estado-vazio';
 import { LinkTexto } from '@/components/ui/link-texto';
 import { listarPerfis } from '../../../lib/perfil';
-import { LIMITE_DE_USUARIOS, listarUsuarios, usuariosDoPerfil } from '../../../lib/usuarios';
+import {
+  LIMITE_DE_USUARIOS,
+  listarUsuarios,
+  usuariosDoPerfil,
+  type PaginaDeUsuarios,
+} from '../../../lib/usuarios';
 import { quandoDe } from '../../../lib/datas';
-import { exigirAdmin } from '../guard-admin';
+import { exigirAdmin, telaDaFalhaDeLeitura } from '../guard-admin';
+import type { ProfileSummary } from '@projeto/shared-types';
 
 export const dynamic = 'force-dynamic';
 
@@ -77,7 +83,17 @@ export default async function AdminProfilesPage({
   const slugDoPerfil = primeiro(query.perfil);
   const idDoUsuario = primeiro(query.usuario);
 
-  const profiles = await listarPerfis();
+  // ⚠️ A LEITURA DOS PERFIS TEM DONO DE FALHA: 401 é sessão expirada (login),
+  // 403 é a API recusando o ator e o resto é serviço fora. Sem o `catch`, um
+  // 5xx aqui cai na página de erro genérica do Next — que não distingue as
+  // três causas. É o mesmo dono que as telas de inventário usam
+  // (`telaDaFalhaDeLeitura`).
+  let profiles: ProfileSummary[];
+  try {
+    profiles = await listarPerfis();
+  } catch (erro) {
+    return telaDaFalhaDeLeitura(erro);
+  }
   const perfil =
     slugDoPerfil === undefined ? undefined : profiles.find((p) => p.slug === slugDoPerfil);
 
@@ -109,16 +125,14 @@ export default async function AdminProfilesPage({
           <ul className="mt-6 grid gap-3 sm:grid-cols-2">
             {profiles.map((p) => (
               <li key={p.id} className="min-w-0">
-                <Link
-                  href={`/admin/profiles?perfil=${encodeURIComponent(p.slug)}`}
-                  className="foco block rounded-md bg-surface p-4 hover:bg-muted"
-                >
-                  <div className="break-words font-medium text-foreground">{p.name}</div>
+                <Card titulo={p.name} href={`/admin/profiles?perfil=${encodeURIComponent(p.slug)}`}>
                   {/* ⚠️ O SLUG É METADADO (o identificador legível) — e é a
-                      tinta secundária. O `aria-hidden` mantém o nome acessível
-                      do card igual ao rótulo que ele anuncia: o mesmo
-                      tratamento que o slug da empresa recebe em `/users/[id]`. */}
-                  <div aria-hidden="true" className="break-words text-sm text-muted-foreground">
+                      tinta secundária. Ele NÃO é `aria-hidden`: aqui o slug é
+                      o DESTINO do card (`?perfil=<slug>`) e é o ÚNICO
+                      identificador único — o NOME do perfil não é único (só o
+                      slug é), e esconder o slug fazia dois cards de mesmo
+                      nome announcement idêntico. */}
+                  <div className="break-words text-xs text-muted-foreground">
                     <code>{p.slug}</code>
                   </div>
                   <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
@@ -128,7 +142,7 @@ export default async function AdminProfilesPage({
                       {p.permissionCount} {p.permissionCount === 1 ? 'permissão' : 'permissões'}
                     </span>
                   </div>
-                </Link>
+                </Card>
               </li>
             ))}
           </ul>
@@ -143,10 +157,24 @@ export default async function AdminProfilesPage({
   // perfil efetivo de cada pessoa é o DA MEMBERSHIP dessa empresa — é o mesmo
   // campo que a coluna "Perfil atual" de `/admin/users` mostra, e é por ele que
   // as DUAS telas concordam.
-  const { usuarios, truncada } = await listarUsuarios();
+  // ⚠️ A LEITURA DAS PESSOAS TEM O MESMO DONO DE FALHA: uma 401 aqui (o
+  // token expirou entre o guard e esta leitura) é sessão expirada, e sem o
+  // `catch` ela viraria a página de erro genérica do Next — que manda a pessoa
+  // "tentar de novo" em vez de levá-la ao login.
+  let pagina: PaginaDeUsuarios;
+  try {
+    pagina = await listarUsuarios();
+  } catch (erro) {
+    return telaDaFalhaDeLeitura(erro);
+  }
+  const { usuarios, truncada, escopo } = pagina;
   const doPerfil = usuariosDoPerfil(usuarios, perfil.id);
   const usuario =
     idDoUsuario === undefined ? undefined : doPerfil.find((u) => u.id === idDoUsuario);
+  // ⚠️ A contagem e o vazio são relativos à LISTA — e a lista é a de um escopo
+  // (empresa ou sistema) e talvez parcial (as primeiras N). Sem isso a tela
+  // afirma um total que ela não mediu.
+  const doEscopo = escopo === 'empresa' ? 'da empresa' : 'do sistema';
 
   return (
     <Container>
@@ -156,6 +184,7 @@ export default async function AdminProfilesPage({
           <>
             <code>{perfil.slug}</code> · {doPerfil.length}{' '}
             {doPerfil.length === 1 ? 'pessoa' : 'pessoas'}
+            {truncada ? ' nesta página' : ''}
           </>
         }
       />
@@ -166,67 +195,131 @@ export default async function AdminProfilesPage({
         </Botao>
       </div>
 
+      {escopo === 'sistema' ? (
+        // ⚠️ SEM EMPRESA NA SESSÃO, a lista é do SISTEMA inteiro e o perfil que
+        // ela resolve de cada pessoa é o perfil GLOBAL — o perfil de uma
+        // EMPRESA vive na membership e não é alcançável por esta lista. Sem
+        // esta frase, o vazio de um perfil de empresa diria "ninguém tem este
+        // perfil" quando a verdade é "esta lista não alcança o vínculo".
+        <p className="mt-4 text-sm text-muted-foreground">
+          Sem empresa na sessão, esta lista é do sistema inteiro, e o perfil que ela resolve de cada
+          pessoa é o perfil global — o perfil de uma empresa só aparece na lista da empresa em que a
+          pessoa está.
+        </p>
+      ) : null}
+
       {truncada ? (
         // ⚠️ A LISTA ESTÁ TRUNCADA e a tela DIZ. O `nextCursor` da API veio:
         // há mais gente fora desta página, e dizer "12 pessoas" sem isso é
         // afirmar que o perfil tem 12 pessoas — o que é falso.
         <p className="mt-4 text-sm text-muted-foreground">
-          A lista traz as primeiras {LIMITE_DE_USUARIOS} pessoas da empresa — há mais gente fora
-          desta página.
+          Esta lista traz as primeiras {LIMITE_DE_USUARIOS} pessoas {doEscopo}. Quem tem este perfil
+          e ficou fora delas não aparece aqui.
+        </p>
+      ) : null}
+
+      {idDoUsuario !== undefined && usuario === undefined ? (
+        // ⚠️ A URL APONTA PARA ALGUÉM QUE NÃO ESTÁ NESTA LISTA — e a tela
+        // calava. O link pode ter sido compartilhado depois de a pessoa trocar
+        // de perfil, ou o id pode estar além das primeiras N.
+        <p className="mt-4 text-sm text-muted-foreground">
+          A pessoa do link não está com este perfil nesta lista — ela trocou de perfil ou ficou fora
+          das primeiras {LIMITE_DE_USUARIOS}.
         </p>
       ) : null}
 
       {usuario !== undefined ? (
         <section className="mt-6">
           <CabecalhoSecao>{usuario.nome}</CabecalhoSecao>
-          <dl className="mt-3 space-y-2 text-sm">
-            <dt className="font-medium text-muted-foreground">E-mail</dt>
-            <dd className="wrap-anywhere text-foreground">{usuario.email}</dd>
-            <dt className="font-medium text-muted-foreground">Perfil</dt>
-            <dd className="text-foreground">
-              {perfil.name} (<code>{perfil.slug}</code>)
-            </dd>
-            <dt className="font-medium text-muted-foreground">Versão</dt>
-            <dd className="tabular-nums text-foreground">{usuario.version}</dd>
-            <dt className="font-medium text-muted-foreground">Criado em</dt>
-            <dd className="text-foreground">{quandoDe(usuario.createdAt)}</dd>
-            <dt className="font-medium text-muted-foreground">Atualizado em</dt>
-            <dd className="text-foreground">{quandoDe(usuario.updatedAt)}</dd>
+          <dl className="mt-3 text-sm">
+            {/* ⚠️ CADA PARÁMETRO/DEFINIÇÃO EM UM `div`: sem o agrupamento, o
+                vão entre um rótulo e seu valor é o mesmo de um valor e o
+                próximo rótulo — e o par não se distingue do par seguinte. */}
+            <div className="mb-4 last:mb-0">
+              <dt className="font-medium text-muted-foreground">E-mail</dt>
+              <dd className="mt-1 wrap-anywhere text-foreground">{usuario.email}</dd>
+            </div>
+            <div className="mb-4 last:mb-0">
+              <dt className="font-medium text-muted-foreground">Perfil</dt>
+              <dd className="mt-1 text-foreground">
+                {perfil.name} (<code>{perfil.slug}</code>)
+              </dd>
+            </div>
+            <div className="mb-4 last:mb-0">
+              <dt className="font-medium text-muted-foreground">Versão</dt>
+              <dd className="mt-1 tabular-nums text-foreground">{usuario.version}</dd>
+            </div>
+            <div className="mb-4 last:mb-0">
+              <dt className="font-medium text-muted-foreground">Criado em</dt>
+              <dd className="mt-1 text-foreground">{quandoDe(usuario.createdAt)}</dd>
+            </div>
+            <div className="mb-0">
+              <dt className="font-medium text-muted-foreground">Atualizado em</dt>
+              <dd className="mt-1 text-foreground">{quandoDe(usuario.updatedAt)}</dd>
+            </div>
           </dl>
         </section>
       ) : null}
 
-      {doPerfil.length === 0 ? (
-        <div className="mt-6">
-          <EstadoVazio
-            titulo="Nenhuma pessoa com este perfil"
-            descricao="Atribua este perfil a alguém para que ele apareça aqui."
-            acao={
-              <Botao href="/admin/users" variante="secundario">
-                Atribuir perfis
-              </Botao>
-            }
-          />
-        </div>
-      ) : (
-        <ul className="mt-6 grid gap-3 sm:grid-cols-2">
-          {doPerfil.map((u) => (
-            <li key={u.id} className="min-w-0">
-              <Link
-                href={`/admin/profiles?perfil=${encodeURIComponent(perfil.slug)}&usuario=${u.id}`}
-                className="foco block rounded-md bg-surface p-4 hover:bg-muted"
-              >
-                <div className="break-words font-medium text-foreground">{u.nome}</div>
-                {/* ⚠️ `wrap-anywhere` e não `break-words`: o e-mail vai a 254
-                    caracteres e `break-words` NÃO reduz a contribuição
-                    min-content — só `anywhere` reduz (MEDIDO no F20, e-mail de
-                    254 chars). */}
-                <div className="wrap-anywhere text-sm text-muted-foreground">{u.email}</div>
-              </Link>
-            </li>
-          ))}
-        </ul>
-      )}
+      {/* ⚠️ A LISTA DE PESSOAS É UMA SEÇÃO COM NOME — e ela vem ANTES da
+          ficha. Sem o heading, a lista (até 100 itens) ficava dentro do `h2`
+          do nome da pessoa selecionada: na árvore de acessibilidade, as 100
+          pessoas pareciam pertencer à ficha de uma delas. */}
+      <section className="mt-6">
+        <CabecalhoSecao>Quem tem este perfil</CabecalhoSecao>
+        {doPerfil.length === 0 ? (
+          <div className="mt-4">
+            {/* ⚠️ O VAZIO É RELATIVO À LISTA — e ele diz qual lista. "Nenhuma
+                pessoa com este perfil" é uma negativa ABSOLUTA, e ela é falsa em
+                dois casos: quando a lista é parcial (a pessoa pode estar além
+                das primeiras N) e quando a lista é do SISTEMA (o perfil de uma
+                empresa vive na membership e não aparece aqui). */}
+            <EstadoVazio
+              titulo={
+                truncada
+                  ? 'Nenhuma pessoa com este perfil nesta página'
+                  : 'Nenhuma pessoa com este perfil'
+              }
+              descricao={
+                escopo === 'sistema'
+                  ? 'Esta lista resolve o perfil global de cada pessoa. Se o perfil é de uma empresa, as pessoas que o têm só aparecem na lista da empresa em que elas estão.'
+                  : 'Atribua este perfil a alguém para que ele apareça aqui.'
+              }
+              acao={
+                // ⚠️ A AÇÃO QUE RESOLVE O VAZIO É ATRIBUIR, e não CRIAR: o
+                // vazio aqui é "ninguém tem ESTE perfil", e criar um perfil
+                // novo não põe ninguém nele — deixa o vazio como estava.
+                // E ela fica SÓ aqui: o cabeçalho não repete o link, para
+                // que a tela não tenha dois alvos com o mesmo nome.
+                <Botao href="/admin/users" variante="secundario">
+                  Atribuir perfis
+                </Botao>
+              }
+            />
+          </div>
+        ) : (
+          <ul className="mt-4 grid gap-3 sm:grid-cols-2">
+            {doPerfil.map((u) => (
+              <li key={u.id} className="min-w-0">
+                <Card
+                  titulo={u.nome}
+                  href={`/admin/profiles?perfil=${encodeURIComponent(perfil.slug)}&usuario=${u.id}`}
+                  // ⚠️ `aria-current`: a pessoa ABERTA é a que o link da ficha
+                  // aponta, e sem o marcador o leitor de tela não diz qual —
+                  // a lista tem até 100 itens.
+                  atual={u.id === usuario?.id}
+                >
+                  {/* ⚠️ `wrap-anywhere` e não `break-words`: o e-mail vai a 254
+                      caracteres e `break-words` NÃO reduz a contribuição
+                      min-content — só `anywhere` reduz (MEDIDO no F20, e-mail de
+                      254 chars). */}
+                  <div className="wrap-anywhere text-sm text-muted-foreground">{u.email}</div>
+                </Card>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
     </Container>
   );
 }

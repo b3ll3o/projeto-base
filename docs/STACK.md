@@ -76,7 +76,7 @@ projeto-base (monorepo)
 | Linguagem | TypeScript | 5.x estrito | Type safety end-to-end |
 | Styling | Tailwind CSS | 4.x | Utility-first, zero runtime, tree-shakeable. CSS-first: os tokens vivem no bloco `@theme` de `apps/web/app/globals.css` |
 | Padrão de estilo | **`estilizacao.md`** (convenção) | — | Tokens semânticos + primitivas em `apps/web/components/ui/`; o instrumento é a regra ESLint `estilizacao/no-estilizacao-informal`. Ver [`.agents/specs/conventions/estilizacao.md`](../.agents/specs/conventions/estilizacao.md) |
-| Componentes | **escritos à mão, sobre as primitivas** | — | Não há biblioteca de componentes: shadcn/ui NÃO está instalado — nem como dependência, nem como código copiado. As primitivas (`Container`, `CabecalhoPagina`, `CabecalhoSecao`, `Campo`, `Botao`, `Alerta`, `Tabela`, `CabecalhoTabela`, `CelulaTabela`, `EstadoVazio`, `LinkTexto`) são o que as telas usam — as 9 de `apps/web/components/ui/` exportam 11 componentes, porque `Tabela` vem com `CabecalhoTabela` e `CelulaTabela`; o `className` repetido era a dívida que elas pagaram |
+| Componentes | **escritos à mão, sobre as primitivas** | — | Não há biblioteca de componentes: shadcn/ui NÃO está instalado — nem como dependência, nem como código copiado. As primitivas (`Container`, `CabecalhoPagina`, `CabecalhoSecao`, `Campo`, `Botao`, `Alerta`, `Tabela`, `CabecalhoTabela`, `CelulaTabela`, `EstadoVazio`, `LinkTexto`, `Card`) são o que as telas usam — as 10 de `apps/web/components/ui/` exportam 12 componentes, porque `Tabela` vem com `CabecalhoTabela` e `CelulaTabela`; o `className` repetido era a dívida que elas pagaram |
 | State (URL) | Next router | nativo | Filtros, paginação, tabs na URL |
 | Forms | react-hook-form + zod | ^7.92.0 / ^3.25.76 | Client Component + validação tipada |
 | Server Actions | nativo | — | Mutações sem JS extra |
@@ -95,7 +95,7 @@ projeto-base (monorepo)
 > F1 listagem de usuários · F2 cadastro com sucesso · F3 validação no cliente ·
 > F4 email duplicado · F5 erro genérico (5xx) · F6 navegação entre telas ·
 > F7 login · F8 rota protegida sem sessão · F9 perfis em cards, com o drill-down
-> até a pessoa (admin) ·
+> até a pessoa (admin, nos dois escopos: empresa e sistema) ·
 > F10 criação de perfil (admin) · F11 detalhe de perfil e troca de permissões ·
 > F12 atribuição de perfil a usuário · F13 meu perfil · F14 ativação e
 > desativação de flags · F15 edição dos metadados de perfil · F16 onboarding de

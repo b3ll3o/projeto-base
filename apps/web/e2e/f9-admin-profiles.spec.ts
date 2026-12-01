@@ -23,12 +23,23 @@
 // perfil tem que LEVAR às pessoas que o têm, e o card da pessoa tem que
 // LEVAR à ficha dela — se o card não for um link, o pedido ("cards
 // clicáveis") não é cumprido, e a tela continuaria sendo uma lista morta.
+//
+// ⚠️ E OS DOIS ESCOPOS SÃO CASOS DIFERENTES. O primeiro teste roda no
+// bucket de SISTEMA (sem `tenant_id` na sessão): o perfil efetivo de cada
+// pessoa é o perfil GLOBAL. O segundo roda no bucket de EMPRESA (com o cookie
+// `tenant_id`): o perfil efetivo de cada pessoa é o da MEMBERSHIP — e é
+// ESSA a associação que o produto usa (o `users.profile_id` é nulo para
+// toda conta criada pelo produto). Sem o segundo teste, o drill-down estaria
+// provado só no escopo em que a conta tem perfil global — e o escopo em que
+// ele NÃO funciona é justamente o do admin de empresa.
+//
 // O que a spec NÃO mede é o CONTEÚDO da ficha (o nome e o e-mail vêm do
 // `GET /users`, e o filtro por perfil efetivo tem spec próprio em
 // `apps/web/lib/usuarios.spec.ts`).
 
-import { expect, plantarSessao, test } from './support/fixtures';
+import { expect, plantarEmpresa, plantarSessao, test } from './support/fixtures';
 import { semearContaComPerfil, semearPerfil, semearQuaseAdmin } from './support/rbac';
+import { criarEmpresa, emailUnico, parDeTokens, SENHA_DE_TESTE } from './support/dados';
 
 test.describe('F9 — Listagem de perfis (admin)', () => {
   test('admin vê os perfis como cards clicáveis, e o card leva às pessoas do perfil', async ({
@@ -82,6 +93,46 @@ test.describe('F9 — Listagem de perfis (admin)', () => {
     await expect(page.getByRole('heading', { name: 'Ana Leitor' })).toBeVisible();
     const ficha = page.locator('main dl');
     await expect(ficha).toContainText(pessoa.email);
+  });
+
+  test('o admin da EMPRESA vê as pessoas do perfil — pelo vínculo da membership', async ({
+    irPara,
+    page,
+    semear,
+  }) => {
+    // ⚠️ O CASO REAL DO PRODUTO: o dono cria a empresa e a membership dele
+    // aponta para o perfil `gerente` — e o `users.profile_id` da conta é NULO
+    // (é assim que toda conta criada pelo produto nasce). O drill-down que
+    // resolve o perfil pela membership é o que funciona; o que resolve pelo
+    // `profile_id` global é o que NÃO funciona para conta de produto.
+    const email = emailUnico('dono-f9');
+    await semear('Dona Do F9', email);
+    const tokens = await parDeTokens(email, SENHA_DE_TESTE);
+    const empresa = await criarEmpresa(tokens.accessToken, 'Empresa Do F9', 'empresa-do-f9');
+
+    await plantarSessao(page, tokens);
+    // ⚠️ O COOKIE DA EMPRESA é o que tira o ator do bucket GLOBAL — e sem ele
+    // o `GET /users` responde no bucket de sistema, onde o perfil efetivo de
+    // cada pessoa é o GLOBAL (e a conta da dona não tem nenhum).
+    await plantarEmpresa(page, empresa.id);
+
+    await irPara('/admin/profiles');
+
+    // A empresa nasce com TRÊS perfis, e o `gerente` é o da membership da
+    // dona — é o card que a drill-down tem que responder.
+    const cards = page.locator('main a[href*="perfil="]');
+    const gerente = cards.filter({ hasText: 'gerente' });
+    await expect(gerente).toHaveCount(1);
+    await gerente.click();
+
+    // A DONA é a pessoa que tem o perfil `gerente` — e ela aparece pelo
+    // VÍNCULO da membership, não pelo `users.profile_id` (que é nulo para toda
+    // conta criada pelo produto). É por isso que a lista tem exatamente UMA
+    // pessoa: se o join fosse pelo perfil global, a lista viria VAZIA.
+    const pessoaCard = page.locator('main a[href*="usuario="]');
+    await expect(pessoaCard).toHaveCount(1);
+    await expect(pessoaCard.filter({ hasText: 'Dona Do F9' })).toHaveCount(1);
+    await expect(pessoaCard.filter({ hasText: email })).toHaveCount(1);
   });
 
   test('quem tem as TRÊS chaves admin.* mas não é admin vê "Acesso restrito"', async ({
