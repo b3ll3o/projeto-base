@@ -8,7 +8,7 @@ description: "Convenção de despacho de subagents — o LIMITE DE TEMPO de cada
 
 # Convenção: `subagents` (tempo e escopo)
 
-> Sub-spec referenciada por [AGENTS.md §4](../../../AGENTS.md). O **formato** do
+> Sub-spec referenciada por [AGENTS.md §6](../../../AGENTS.md). O **formato** do
 > dispatch é da skill [`agents:coordinate`](../../skills/agents-coordinate/SKILL.md);
 > esta convenção diz **quanto** o subagent recebe e **por quanto tempo** ele roda.
 
@@ -25,6 +25,14 @@ chegou a produzir uma mensagem. Os 2 que voltaram tiveram **8** erros de 429
 cada. O padrão: o 429 se acumula, o subagent fica preso no ciclo de retry, e
 `ListAgents` continua mostrando **`running`** — porque o tool não distingue
 "trabalhando" de "morto".
+
+⚠️ **COMO A MEDIDA FOI TIRADA:** do TRANSCRIPT do subagent — o JSONL que o
+harness escreve em `/tmp/claude-*/tasks/<id>.output` — contado com `python3`
+sobre o JSONL (as entradas com 429 e a última entrada de cada arquivo). O
+transcript é de UMA sessão e some com ela: por isso este doc guarda o NÚMERO
+e o COMO, e não o arquivo. E o "1h16" é a diferença entre o despacho e a
+última entrada; os "173, 182 e 450 comandos" são as entradas de tool call de
+cada transcript (o MESMO `git diff`, reexecutado em sequência).
 
 ⚠️ **Consequência no controller:** esperar por um subagent morto é perder o
 turno inteiro, e o trabalho que dependia dele não acontece. Por isso a
@@ -57,7 +65,11 @@ tarefa**. É o que o §3 mede.
 ele decide **não esperar**. Passado o prazo, o controller:
 
 1. **Assume que o subagent morreu** (429 é o caso comum — ver §1).
-2. **Refaz a tarefa no main thread**, se ela for pequena (o padrão).
+2. **Refaz a tarefa no main thread**, se ela for pequena — **COM BYPASS
+   EXPLÍCITO do usuário**: a `evolucao-agents.md` §"Regras Inegociáveis"
+   proíbe implementar manualmente tarefa que tem agent apropriado, e o bypass
+   é do owner (a decisão é do controller: "a tarefa é pequena e eu a refaço
+   AGORA" — e ele registra o bypass no relatório).
 3. **Repete com outro modelo** (`model: "sonnet"` no Agent tool), se ela for
    grande demais para o main thread. MEDIDO em 2026-11-09: 8 chunks no
    MiniMax → 3 mortes por 429; os mesmos chunks com `sonnet` → 0 falhas.
@@ -66,10 +78,11 @@ ele decide **não esperar**. Passado o prazo, o controller:
    thread.
 
 > **Como o controller sabe que o prazo passou:** `ListAgents` mostra o tempo
-> de início ("started N ago"). Ele **não** mostra o estado real — um agente
-> morto continua marcado `running`. Para o estado real, o transcript é a
-> fonte: a última entrada dele ser `api-request` (em vez de `assistant`) é
-> o agente que não chegou a falar.
+> de início ("started N ago") — o último sinal de VIDA, e não o estado real:
+> um agente morto continua marcado `running`. O estado real vem de DUAS
+> fontes: a notificação do subagent (`status: failed`) e o transcript — a
+> última entrada dele ser `api-request` (em vez de `assistant`) é o agente
+> que não chegou a falar.
 
 ## §3. O tamanho da tarefa que o subagent recebe
 
@@ -115,7 +128,8 @@ As duas fontes:
 | Fonte | O que se vê |
 |---|---|
 | **Transcript do subagent** | Entradas com `429` ou `usage limit`; e a ÚLTIMA entrada ser `api-request` (em vez de `assistant`) = o agente não chegou a falar |
-| **`ListAgents`** | Mostra `running` mesmo para o agente morto — **não é sinal de vida** |
+| **`ListAgents`** | Mostra `running` mesmo para o agente morto — **não é sinal de vida**; é o "último sinal de vida", e o que o controller mede é o TEMPO de início |
+| **A notificação do subagent** | `status: failed` é o estado real — e o `ListAgents` sozinho não o dá |
 
 ### 4.2 O que fazer quando o 429 aparece
 
@@ -130,7 +144,9 @@ As duas fontes:
 3. **Desviar o modelo** quando a tarefa for grande demais para o main
    thread: `model: "sonnet"` (MEDIDO 2026-11-09: 8 chunks no MiniMax → 3
    mortes por 429; os mesmos chunks com `sonnet` → 0 falhas).
-4. **Refazer no main thread** quando a tarefa for pequena — o padrão.
+4. **Refazer no main thread** quando a tarefa for pequena — com bypass
+   explícito do usuário, como no §2 (a `evolucao-agents.md` proíbe a
+   implementação manual).
 
 ### 4.3 O que a PAUSA precisa registrar
 
@@ -171,28 +187,47 @@ remeasurado**. O subagent retomado recebe a linha "o que JÁ está medido" do
 
 ## §5. O despacho, na forma que funciona
 
+⚠️ **Este é o SCHEMA CANÔNICO de dispatch** ([`agents-coordinate` §1](../../skills/agents-coordinate/protocolos/dispatch.md)),
+**especializado** para o escopo estreito — os campos são os de lá, e a
+especialização é o que muda dentro deles (a task de UMA ação e o
+`prior_outputs` com o que já está medido):
+
 ```yaml
-Agent(
-  subagent_type: <specialist>,
-  model: "sonnet",          # ← desvia da cota do MiniMax (MEDIDO 2026-11-09)
-  prompt: |
-    ## Task
-    <UMA ação. Um arquivo, um comando, um número.>
+dispatch:
+  from: <controller>
+  to: <specialist>
+  composition: parallel          # ou sequential
 
-    ## Context
-    - Repo: <path>. Branch: <branch>. Base: <base>.
-    - Escopo: <os 3 arquivos, e só eles>.
-    - O que JÁ está medido (não refaça): <lista>.   ← ← ← a linha que
-                                                       atravessa a cota
+  task:
+    description: "UMA ação. Um arquivo, um comando, um número."
 
-    ## Expected Output
-    <formato>. Fecha com "## Veredito".
+  context:
+    files: [<os 3 arquivos, e só eles>]     # ← o escopo ESTREITO
+    code_snippets: []
+    prior_outputs:
+      - "o que JÁ está medido (não refaça)"  # ← ← ← a linha que atravessa a cota
+    constraints:
+      - "Repo: <path>. Branch: <branch>. Base: <base>."
+      - "Não modificar nada fora do escopo."
 
-    ## Success Criteria
-    - <critério verificável>.
-    - "NO FINDINGS" é resposta válida.
-)
+  expected_output:
+    format: "markdown"
+    schema:
+      sections: ["achados", "veredito"]
+
+  success_criteria:
+    - "<critério verificável>."
+    - "\"NO FINDINGS\" é resposta válida."
+
+  on_failure:
+    fallback_agent: null          # a tarefa é PEQUENA: o main thread refaz (§2)
+    retry_policy: "none"          # o 429 PAUSA (§4) — não é retry em loop
+    max_retries: 0
 ```
+
+E o despacho vai ao Agent tool com `subagent_type: <to>`,
+`model: "sonnet"` (desvia da cota do MiniMax — MEDIDO 2026-11-09) e o
+`dispatch` acima renderizado como `prompt`.
 
 ⚠️ **A linha "o que JÁ está medido" é a que salva.** O subagent não
 recomeça a tarefa: ele entrega só a parte que falta. Isso corta o custo de
@@ -205,9 +240,9 @@ registrou.
 | Situação | Ação |
 |---|---|
 | O subagent devolveu no prazo | Consolida no main thread |
-| O prazo passou, a tarefa é pequena | Refaz no main thread |
+| O prazo passou, a tarefa é pequena | Refaz no main thread, com bypass explícito do usuário |
 | O prazo passou, a tarefa é grande | Repete com `model: "sonnet"` |
-| O prazo passou, a tarefa é grande E já falhou 2× | Faz no main thread e **declara no relatório o que não foi verificado** |
+| O prazo passou, a tarefa é grande E já falhou 2× | Faz no main thread (com bypass explícito) e **declara no relatório o que não foi verificado** |
 | O 429 apareceu | **PAUSA** o subagent (§4), registra o ponto e não re-despacha em loop |
 
 ⚠️ **A consolidação e o comentário do PR NUNCA dependem do subagent
@@ -226,7 +261,10 @@ comentário de revisão, e o relatório declara a parte que ficou de fora.
 
 ## §7. Checklist antes de despachar
 
-- [ ] A tarefa é **uma** ação, com **≤ 3 arquivos** e **≤ 1 comando**
+- [ ] A tarefa é **uma** ação, e o limite é o do PAPEL: reviewer de uma parte
+      → **≤ 3 arquivos**; medidor → **≤ 1 comando**; implementador → sem teto
+      de comando (o que ele não pode é perder o foco: **≤ 3 arquivos** de
+      contexto e o diff já no prompt)
 - [ ] O prompt diz **o que JÁ está medido** (para o subagent não refazer)
 - [ ] O `model` está explícito (`sonnet`) quando a tarefa é grande
 - [ ] O main thread tem um caminho para a tarefa **sem** o subagent
