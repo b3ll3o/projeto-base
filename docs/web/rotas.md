@@ -84,7 +84,7 @@ O guard de `/admin/*` é compartilhado e **distingue três causas** —
 | Rota | Arquivo | Server ou Client | O que faz | Guard |
 |---|---|---|---|---|
 | `/admin/users` | `apps/web/app/admin/users/page.tsx` | Server Component | Atribui ou troca o perfil de cada usuário (um `select` + "Salvar" por linha). | `exigirSessao()` + `exigirAdmin()` — `isAdmin` **da empresa**. |
-| `/admin/profiles` | `apps/web/app/admin/profiles/page.tsx` | Server Component | Lista de perfis (slug, admin, sistema, nº de permissões). | `exigirAdmin()` — `isAdmin` **da empresa**. |
+| `/admin/profiles` | `apps/web/app/admin/profiles/page.tsx` | Server Component | Perfis como **cards clicáveis** (nome, slug, admin, sistema, nº de permissões). O clique no card abre as **pessoas do perfil** (`?perfil=`), e o clique na pessoa abre a **ficha dela** (`?usuario=`). | `exigirAdmin()` — `isAdmin` **da empresa**. |
 | `/admin/profiles/new` | `apps/web/app/admin/profiles/new/page.tsx` | Server Component | Cria um perfil: slug, nome, descrição e permissões iniciais. | `exigirAdmin()` — `isAdmin` **da empresa**. |
 | `/admin/profiles/[slug]` | `apps/web/app/admin/profiles/[slug]/page.tsx` | Server Component | Detalhe do perfil: flags, metadados e permissões. | `exigirAdmin()` — `isAdmin` **da empresa**. |
 | `/admin/flags` | `apps/web/app/admin/flags/page.tsx` | Server Component | Liga e desliga feature flags, para o sistema inteiro. | `exigirAdminDoSistema()` — `isAdmin` **global** (`tenantId === null`). |
@@ -97,6 +97,16 @@ O guard de `/admin/*` é compartilhado e **distingue três causas** —
 > `/admin/flags`, `/admin/tenancy`, `/users/[id]` e `/empresa/[id]` exigem o
 > global — autorizar pelo sinal errado mostraria a base inteira para um gerente
 > que a API recusa.
+>
+> ⚠️ **`/admin/profiles` tem TRÊS estados na MESMA URL**, e o estado é a query:
+> a grade de perfis (sem query), as **pessoas do perfil** (`?perfil=<slug>`) e a
+> **ficha de uma pessoa** (`?perfil=<slug>&usuario=<id>`). O slug que não existe
+> volta para a grade — é um ESTADO, não um recurso inexistente. O drill-down
+> **não é uma rota nova** (`/admin/profiles/[slug]` já é a tela de EDITAR o
+> perfil); a lista de pessoas é a PRIMEIRA página (100), e a tela DIZ quando ela
+> está truncada. A lista tem UM dono (`apps/web/lib/usuarios.ts`), o mesmo que
+> `/admin/users` lê, e o filtro é pelo perfil **efetivo no escopo**
+> (`perfilEfetivoNoEscopo`) — o mesmo campo da coluna "Perfil atual".
 >
 > ⚠️ **`/users/[id]` e `/empresa/[id]` são telas de ADMINISTRAÇÃO DO SISTEMA e
 > mesmo assim NÃO moram sob `/admin/`.** A URL é a pessoa e a empresa

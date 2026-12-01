@@ -1,0 +1,84 @@
+// apps/web/lib/usuarios.ts
+//
+// pt-BR: a LISTA de pessoas no escopo da SESSÃO — o `GET /users` que
+// `/admin/users` já consome, e que o drill-down de `/admin/profiles` lê para
+// dizer QUEM tem cada perfil.
+//
+// ⚠️ O DONO deste arquivo é este arquivo: `/admin/users` e `/admin/profiles`
+// leem a MESMA lista, e duas cópias do mesmo pedido divergem com o tempo (uma
+// passa a filtrar, a outra não — e a tela passa a discordar de si mesma).
+//
+// ⚠️ O `perfilEfetivoNoEscopo` é o perfil DA PESSOA NO ESCOPO — a membership
+// da empresa, ou o perfil global no bucket de sistema. É o MESMO campo que a
+// coluna "Perfil atual" de `/admin/users` mostra, e comparar por ele é o que
+// faz as DUAS telas concordarem.
+//
+// ⚠️ O `getTenant` é o da EMPRESA da sessão, e é o que dá o escopo: sem ele a
+// API responde no bucket de SISTEMA, e a lista atravessa empresas. A chamada
+// é a mesma de `/admin/users` — a client que faz a chamada é uma decisão de
+// escopo, e ela mora aqui.
+
+import { ApiClient, baseUrlDaApi } from './api-client';
+import { exigirSessao, lerTenant } from './sessao';
+import type { UserOutputDto, UsersPageDto } from '@projeto/shared-types';
+
+/**
+ * O tamanho da página — e o MESMO teto da API (`LIMITE_MAXIMO`,
+ * `user-repository.port.ts`).
+ *
+ * ⚠️ 100 é o MÁXIMO que a API aceita, e é o que a página pede. Uma empresa
+ * com mais gente tem as próximas páginas atrás do `nextCursor` — e a tela
+ * DIZ que a lista está truncada (em vez de fingir que viu todo mundo).
+ */
+export const LIMITE_DE_USUARIOS = 100;
+
+export interface PaginaDeUsuarios {
+  /** As pessoas da página — e só elas. */
+  usuarios: UserOutputDto[];
+  /**
+   * A API tem MAIS páginas (o `nextCursor` veio).
+   *
+   * ⚠️ `true` é o estado que impede a mentira do "N pessoas": sem este sinal
+   * a tela diria quantas pessoas VIU, e o leitor entenderia que viu todas.
+   */
+  truncada: boolean;
+}
+
+/**
+ * Uma página de pessoas do escopo da sessão.
+ *
+ * ⚠️ O `nextCursor` é lido e NÃO seguido: a tela mostra uma página e diz
+ * quando a lista é parcial. Paginar a listagem inteira é o atalho declarado
+ * de `/admin/users` também — e as DUAS telas mostram o mesmo recorte, para
+ * não discordarem.
+ */
+export async function listarUsuarios(): Promise<PaginaDeUsuarios> {
+  const accessToken = await exigirSessao();
+  const tenantId = await lerTenant();
+  const client = new ApiClient({
+    baseUrl: baseUrlDaApi(),
+    getToken: () => accessToken,
+    getTenant: () => tenantId,
+  });
+  const pagina = await client.get<UsersPageDto>(`/users?limit=${LIMITE_DE_USUARIOS}`);
+  return { usuarios: pagina.users, truncada: pagina.nextCursor !== null };
+}
+
+/**
+ * As pessoas cujo perfil EFETIVO no escopo é o perfil dado.
+ *
+ * ⚠️ O perfil efetivo é o DA PESSOA NO ESCOPO, e não o `profileId` global
+ * (que é `null` para toda conta criada pelo produto). Comparar pelo global
+ * deixaria a lista de "/admin/users" e a de "/admin/profiles" discordando —
+ * e o `profileId` é justamente o campo que a ação de atribuir NÃO usa.
+ *
+ * ⚠️ `undefined` (a projeção não pedida) e `null` (sem perfil) são os MESMOS
+ * estado aqui: ninguém com esse perfil. Nenhum dos dois casa com um id de
+ * perfil, e é isso que a lista precisa.
+ */
+export function usuariosDoPerfil(
+  usuarios: readonly UserOutputDto[],
+  perfilId: string,
+): UserOutputDto[] {
+  return usuarios.filter((u) => u.perfilEfetivoNoEscopo === perfilId);
+}

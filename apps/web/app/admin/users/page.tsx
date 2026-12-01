@@ -11,24 +11,10 @@ import { Container } from '@/components/ui/container';
 import { CabecalhoTabela, CelulaTabela, Tabela } from '@/components/ui/tabela';
 import { listarPerfis, atribuirPerfil, decidirAtribuicaoPerfil } from '../../../lib/perfil';
 import { exigirAdmin } from '../guard-admin';
-import { ApiClient, baseUrlDaApi } from '../../../lib/api-client';
-import { exigirSessao, lerTenant } from '../../../lib/sessao';
-import type { UserOutputDto, UsersPageDto } from '@projeto/shared-types';
+import { listarUsuarios } from '../../../lib/usuarios';
 import { CLASSE_CONTROLE_COMPACTO } from '@/components/ui/campo';
 
 export const dynamic = 'force-dynamic';
-
-async function listarUsers(): Promise<UserOutputDto[]> {
-  const accessToken = await exigirSessao();
-  const tenantId = await lerTenant();
-  const client = new ApiClient({
-    baseUrl: baseUrlDaApi(),
-    getToken: () => accessToken,
-    getTenant: () => tenantId,
-  });
-  const pagina = await client.get<UsersPageDto>('/users?limit=100');
-  return pagina.users;
-}
 
 export default async function AdminUsersPage(): Promise<React.JSX.Element> {
   const guarda = await exigirAdmin();
@@ -37,7 +23,11 @@ export default async function AdminUsersPage(): Promise<React.JSX.Element> {
   // é admin (MEDIDO nos e2e F10/F11/F12 — ver o cabeçalho de guard-admin.tsx).
   if (guarda.bloqueio) return guarda.tela;
 
-  const [users, profiles] = await Promise.all([listarUsers(), listarPerfis()]);
+  // ⚠️ A LISTA DE PESSOAS TEM UM DONO (`lib/usuarios.ts`), e esta tela e o
+  // drill-down de `/admin/profiles` leem a MESMA lista — duas cópias do mesmo
+  // pedido divergem com o tempo, e as DUAS telas passariam a discordar sobre
+  // quem tem qual perfil.
+  const [{ usuarios: users }, profiles] = await Promise.all([listarUsuarios(), listarPerfis()]);
 
   async function atribuir(formData: FormData): Promise<void> {
     'use server';

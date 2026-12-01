@@ -11,7 +11,7 @@
 
 ### Adicionado
 
-- Nada ainda — a próxima versão a ser fechada entra aqui.
+- A tela `/admin/profiles` virou um **drill-down**: os perfis são **cards clicáveis**, o clique no card abre as **pessoas que têm aquele perfil** (`?perfil=<slug>`), e o clique na pessoa abre a **ficha dela** (`?usuario=<id>` — nome, e-mail, perfil, versão e as datas). O estado vive na **URL** (a página é um Server Component e o app não tem Client Component de navegação), e o drill-down **não é uma rota nova**: `/admin/profiles/[slug]` já é a tela de editar o perfil, e o que separa as duas é o parâmetro. Nenhum endpoint novo, nenhum tipo novo, nenhum Client Component: a lista de pessoas é o `GET /users` que `/admin/users` já consome, e o filtro é pelo perfil **efetivo no escopo** (`perfilEfetivoNoEscopo`) — o mesmo campo da coluna "Perfil atual" de `/admin/users`, o que faz as DUAS telas concordarem sobre quem tem qual perfil. A lista tem UM dono ([`apps/web/lib/usuarios.ts`](./apps/web/lib/usuarios.ts)), o mesmo que `/admin/users` lê. A tela DIZ quando a lista está truncada (a API pagina em 100 e o `nextCursor` veio) — dizer "12 pessoas" sem isso seria afirmar que o perfil tem 12 pessoas, o que é falso. MEDIDO 2026-11-30: lint e typecheck do web sem erro, 538 testes unitários (49 arquivos, 16 novos) e o e2e F9 verde (2 specs) no browser.
 
 ### Corrigido
 

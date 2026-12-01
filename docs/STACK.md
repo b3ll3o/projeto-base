@@ -94,7 +94,8 @@ projeto-base (monorepo)
 > nomes de cada um em `grep -h '^// FLUXO:' apps/web/e2e/*.spec.ts`) cobrem:
 > F1 listagem de usuários · F2 cadastro com sucesso · F3 validação no cliente ·
 > F4 email duplicado · F5 erro genérico (5xx) · F6 navegação entre telas ·
-> F7 login · F8 rota protegida sem sessão · F9 listagem de perfis (admin) ·
+> F7 login · F8 rota protegida sem sessão · F9 perfis em cards, com o drill-down
+> até a pessoa (admin) ·
 > F10 criação de perfil (admin) · F11 detalhe de perfil e troca de permissões ·
 > F12 atribuição de perfil a usuário · F13 meu perfil · F14 ativação e
 > desativação de flags · F15 edição dos metadados de perfil · F16 onboarding de

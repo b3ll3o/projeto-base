@@ -44,6 +44,7 @@ import {
   vinculo,
 } from '../../../lib/tenancy';
 import { exigirSessao } from '../../../lib/sessao';
+import { quandoDe } from '../../../lib/datas';
 import { ApiError } from '../../../lib/api-client';
 import type { UserHistoryEntryDto, UserOutputDto } from '@projeto/shared-types';
 
@@ -194,19 +195,6 @@ function dadoDaVersao(snapshot: UserOutputDto | null): React.ReactNode {
  */
 function nomeVazio(valor: string | undefined | null): string {
   return valor === undefined || valor === null || valor.length === 0 ? '—' : valor;
-}
-
-/**
- * A data da versão — em pt-BR, e com o fuso **declarado**.
- *
- * ⚠️ O fuso é explícito (`America/Sao_Paulo`) porque a página é um Server
- * Component: sem ele, a data sai no fuso do SERVIDOR (o container roda em
- * UTC), e a pessoa de Brasília lê 12:30 onde eram 09:30.
- */
-function quandoDe(changedAt: string): string {
-  const data = new Date(changedAt);
-  if (Number.isNaN(data.getTime())) return '—';
-  return data.toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo' });
 }
 
 export default async function DetalheUsuarioPage({
