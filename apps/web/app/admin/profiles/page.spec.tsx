@@ -379,7 +379,7 @@ describe('admin/profiles — o drill-down do perfil', () => {
 
     const cardDaAna = screen.getByRole('link', { name: /Ana/ });
     const cardDoBruno = screen.getByRole('link', { name: /Bruno/ });
-    expect(cardDaAna).toHaveAttribute('aria-current', 'true');
+    expect(cardDaAna).toHaveAttribute('aria-current', 'page');
     expect(cardDoBruno).not.toHaveAttribute('aria-current');
   });
 });

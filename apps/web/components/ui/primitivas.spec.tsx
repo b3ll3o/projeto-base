@@ -461,19 +461,90 @@ describe('Card', () => {
     expect(link).toContainElement(screen.getByText('ana@exemplo.dev'));
   });
 
-  it('`atual` marca o card aberto com `aria-current`', () => {
+  it('`atual` marca o card aberto com `aria-current` — e o TOKEN é `page`', () => {
     render(
       <Card titulo="Ana Leitor" href="/users/u1" atual>
         <span>ana@exemplo.dev</span>
       </Card>,
     );
 
-    expect(screen.getByRole('link')).toHaveAttribute('aria-current', 'true');
+    // ⚠️ `page` (e não `true`): o link do card ABERTO aponta exatamente para a
+    // URL que está aberta — é a PÁGINA atual dentro do conjunto, e é o que o
+    // leitor de tela anuncia ("current page") em vez do genérico "current".
+    expect(screen.getByRole('link')).toHaveAttribute('aria-current', 'page');
   });
 
   it('sem `atual`, o card não leva `aria-current`', () => {
     render(<Card titulo="Ana Leitor" href="/users/u1" />);
 
     expect(screen.getByRole('link')).not.toHaveAttribute('aria-current');
+  });
+
+  it('o card ABERTO tem estado VISUAL — sem ele, o olho não vê qual é', () => {
+    render(
+      <Card titulo="Ana Leitor" href="/users/u1" atual>
+        <span>ana@exemplo.dev</span>
+      </Card>,
+    );
+
+    // ⚠️ O `aria-current` announce para o LEITOR DE TELA; a pessoa que enxerga
+    // precisa do mesmo sinal. E o `hover` some no card aberto: realçar o que
+    // já está realçado não diz nada. A comparação é pelo TOKEN, e não por
+    // substring: `hover:bg-muted` CONTAÉM o texto `bg-muted`.
+    const classe = screen.getByRole('link').className.split(' ');
+    expect(classe).toContain('bg-muted');
+    expect(classe).not.toContain('hover:bg-muted');
+  });
+
+  it('o card FECHADO tem o `hover` e não o fundo de aberto', () => {
+    render(<Card titulo="Ana Leitor" href="/users/u1" />);
+
+    // ⚠️ A comparação é pelo TOKEN (`split(' ')`), e não por substring: o
+    // `hover:bg-muted` CONTAÉM o texto `bg-muted`, e a substring passaria
+    // com o card aberto.
+    const classe = screen.getByRole('link').className.split(' ');
+    expect(classe).toContain('hover:bg-muted');
+    expect(classe).not.toContain('bg-muted');
+  });
+
+  it('o TÍTULO tem `wrap-anywhere` — é o que impede o card de estourar a grade', () => {
+    // ⚠️ MUTAÇÃO MEDIDA: trocar o `wrap-anywhere` por `break-words` deixava
+    // TUDO verde — e é esta classe (e só ela) que reduz a contribuição
+    // min-content do card, que é o que o docblock do `card.tsx` afirma.
+    const { container } = render(<Card titulo="Ana Leitor" href="/users/u1" />);
+
+    const titulo = container.querySelector('.font-medium');
+    expect(titulo?.className).toContain('wrap-anywhere');
+  });
+
+  it('o NOME ACESSÍVEL do link é o título — e o conteúdo SECUNDÁRIO ENTRA', () => {
+    // ⚠️ A COMPOSIÇÃO do nome acessível é o CONTRATO: o chamador decide o que
+    // é secundário (o slug de `/admin/profiles` e o e-mail de `/users` NÃO
+    // são `aria-hidden`), e o que não entra é o que o chamador escondeu.
+    render(
+      <Card titulo="Ana Leitor" href="/users/u1">
+        <span>ana@exemplo.dev</span>
+      </Card>,
+    );
+
+    expect(screen.getByRole('link')).toHaveAccessibleName('Ana Leitor ana@exemplo.dev');
+  });
+
+  it('o conteúdo SECUNDÁRIO que o chamador escondeu NÃO entra no nome acessível', () => {
+    render(
+      <Card titulo="Ana Leitor" href="/users/u1">
+        <span aria-hidden="true">2 permissões</span>
+      </Card>,
+    );
+
+    // O dado continua VISÍVEL; ele só para de ser lido.
+    expect(screen.getByRole('link')).toHaveAccessibleName('Ana Leitor');
+  });
+
+  it('sem `href`, o `atual` é IGNORADO — a variante sem link é texto', () => {
+    const { container } = render(<Card titulo="Ana Leitor" atual />);
+
+    expect(container.firstElementChild).not.toHaveAttribute('aria-current');
+    expect(container.firstElementChild?.className).not.toContain('bg-muted');
   });
 });

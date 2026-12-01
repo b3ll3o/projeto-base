@@ -132,11 +132,11 @@ não era só classe repetida, era a DECISÃO repetida de que a superfície é o
 alvo (com o `p-4` no `<li>` e o link dentro, a faixa em volta do texto era zona
 morta no toque e o anel de foco desenhava um retângulo solto). A `Card` entrega:
 superfície, `h-full` (borda reta na linha do grid), `foco` e `hover:bg-muted` —
-o `hover` SÓ no link, porque a variante sem `href` é texto. Ela NÃO decide o
-conteúdo secundário (slug, e-mail, vínculo, metadados): cada tela tem a sua
-tinta e o seu `aria-hidden`. **O que NÃO vira primitiva** (over-abstração):
-modal, toast, badge, ícone, esqueleto, grid/flex — o Tailwind já é a
-ferramenta.
+o `hover` SÓ no link (a variante sem `href` é texto) — e o estado do item ABERTO:
+`bg-muted` (a tinta do hover, e o `hover` some nele) e `aria-current="page"`. Ela NÃO
+decide o conteúdo secundário (slug, e-mail, vínculo, metadados): cada tela tem a
+sua tinta e o seu `aria-hidden`. **O que NÃO vira primitiva** (over-abstração):
+modal, toast, badge, ícone, esqueleto, grid/flex — o Tailwind já é a ferramenta.
 
 ## §4. Regras
 
