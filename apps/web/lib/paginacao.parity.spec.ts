@@ -28,6 +28,7 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
 import { TAMANHO_DA_PAGINA_HISTORICO } from './tenancy.js';
+import { LIMITE_DE_USUARIOS } from './usuarios.js';
 
 const PORTA_REPO = fileURLToPath(
   new URL('../../api/src/modules/users/domain/ports/', import.meta.url),
@@ -52,6 +53,15 @@ function limiteDaApi(nome: string): number {
 describe('paridade web ↔ API (o limite de página)', () => {
   it('TAMANHO_DA_PAGINA_HISTORICO bate com o LIMITE_MAXIMO da API', () => {
     expect(TAMANHO_DA_PAGINA_HISTORICO).toBe(limiteDaApi('LIMITE_MAXIMO'));
+  });
+
+  // ⚠️ A MESMA CÓPIA, agora DUAS: `LIMITE_DE_USUARIOS` (o dono da lista de
+  // pessoas, `lib/usuarios.ts`) também é o `LIMITE_MAXIMO` da API — e sem
+  // esta linha o gate só acusaria a gêmea: se a API baixasse o teto, o
+  // `?limit=100` viraria 400 nas DUAS telas, o dev consertaria a constante
+  // que o gate mede, e o CI ficaria verde com a outra quebrada.
+  it('LIMITE_DE_USUARIOS bate com o LIMITE_MAXIMO da API', () => {
+    expect(LIMITE_DE_USUARIOS).toBe(limiteDaApi('LIMITE_MAXIMO'));
   });
 
   // ⚠️ O QUE VALIDA o `?limit=100` é o `PaginacaoQuerySchema` — e ele tem de

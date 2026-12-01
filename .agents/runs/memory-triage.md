@@ -227,6 +227,7 @@ entre "somei do disco" e "decidi que ela vai embora" precisa registrar.
 | `reviewer-reads-shape-not-system-semantics` | `pendente` | — | — |
 | `review-router-rollout-state` | `recusada` | progresso de campanha encerrada (13 PRs merged, métricas de 2026-09-22) | — |
 | `spec-que-fabrica-a-entrada-de-um-sistema-externo` | `pendente` | — | — |
+| `spec-que-semeia-o-estado-pelo-caminho-que-o-produto-nao-usa` | `citada` | `apps/web/e2e/f9-admin-profiles.spec.ts` | `o `users.profile_id` da conta é NULO` |
 | `spec-que-so-verifica-render-nao-tem-dente` | `citada` | `.agents/specs/conventions/e2e-playwright.md` | `verde por construção` |
 | `spec-so-do-helper-nao-cobre-a-ligacao` | `citada` | `.agents/specs/conventions/ci-defense-in-depth-dentes.md` | `5 specs que passam pelo CAMINHO REAL` |
 | `spec-verde-com-tsc-vermelho` | `pendente` | — | — |
@@ -305,6 +306,7 @@ o par de números de `check-memory-crystallization.ts` e de `learning-observatio
 | `git-add-all-leva-o-trabalho-de-outra-sessao` | `pendente` | — | — |
 | `matriz-de-roteamento-acumula` | `citada` | `.agents/specs/conventions/specialist-routing-historico.md` | `A matriz **acumula** specialists — não há precedência` |
 | `reviewer-morreu-por-cota-retomar` | `pendente` | — | — |
+| `subagent-escopo-grande-morre-de-429` | `citada` | `.agents/specs/conventions/subagents.md` | `MEDIDO em 2026-12-01, no PR #205` |
 | `rodape-com-contagem-exige-bump` | `gate` | `.tooling/scripts/ci/check-version-footers.ts` | — |
 | `gate` | **1** — `rodape-com-contagem-exige-bump` (a 3ª regra do gate: o conteúdo do footer mudou desde a tag e a versão não) |
 | `z-array-em-apps-api-src-reprova-a-excecao-do-zod` | `pendente` | — | — |

@@ -25,7 +25,7 @@ Esta skill está organizada em sub-documentos. Cada um foca em um aspecto:
 | Seção | Arquivo | Conteúdo |
 |-------|---------|----------|
 | §1 Protocolo de Handoff | [`protocolos/dispatch.md`](./protocolos/dispatch.md) | Schema canônico de dispatch + exemplo real |
-| §2 Mecanismos de Despacho | (nesta skill) | Como invocar dispatch via cada ferramenta |
+| §2 Mecanismos de Despacho | (nesta skill) | Como invocar dispatch via cada ferramenta — e o tamanho e o prazo do despacho |
 | §3 Modos de Composição | [`protocolos/composicao.md`](./protocolos/composicao.md) | Sequential, parallel, hierarchical |
 | §4 Outputs Estruturados | [`protocolos/outputs.md`](./protocolos/outputs.md) | Schema de retorno de qualquer agent |
 | §5 Quando NÃO Coordenar | (nesta skill) | Casos de bypass da coordenação |
@@ -105,6 +105,20 @@ Para ferramentas com MCP ou task tracking:
   }
 }
 ```
+
+### 2.5 O tamanho e o prazo do despacho
+
+⚠️ **Coordenar NÃO é despachar "a área".** O despacho que funciona tem
+**tamanho limitado** e **prazo definido** — a regra é da convenção
+[`subagents`](../../specs/conventions/subagents.md), que é a DONA do número e
+do prazo (a MEDIÇÃO que embasou a regra está lá, com o comando que a tira):
+uma parte = **um arquivo, um comando ou um número**; e nenhum subagent passa
+de **10 minutos** de relógio.
+
+⚠️ **O 429 PAUSA o trabalho, e o reset o retoma do ponto nomeado** — o
+subagent não se perde, ele espera a cota. O controller registra o que
+está pronto, o que falta e o comando que retoma (convenção `subagents.md`
+§4).
 
 ---
 

@@ -9,11 +9,11 @@
 // mostrava só o título. O TypeScript não acusou porque o tipo Mentia na
 // mesma direção que o runtime. Tipos compartilhados são cópia do wire
 // format (ver `packages/shared-types/src/user.ts`).
-import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { Alerta } from '@/components/ui/alerta';
 import { Botao, CLASSES_BOTAO_SECUNDARIO } from '@/components/ui/botao';
 import { CabecalhoPagina } from '@/components/ui/cabecalho-pagina';
+import { Card } from '@/components/ui/card';
 import { Container } from '@/components/ui/container';
 import { EstadoVazio } from '@/components/ui/estado-vazio';
 import { ApiClient, ApiError, baseUrlDaApi } from '@/lib/api-client';
@@ -41,18 +41,6 @@ import { sair } from './actions';
 // erro, que diz "Não foi possível carregar a lista" — uma mensagem de rede
 // para um problema de sessão.
 export const dynamic = 'force-dynamic';
-
-/**
- * A superfície da linha da listagem — a mesma nos dois ramos (clicável ou
- * texto).
- *
- * pt-BR: o `rounded-md bg-surface p-4` seria escrito à mão em DOIS ramos
- * (o link e o div), e a convenção `dry.md` diz que um termo tem UM dono. A
- * superfície é `bg-surface` + `rounded-md` — e o fio de 1px NÃO entra: a
- * convenção `estilizacao.md` §2.3 só admite divisória decorativa e dado
- * tabular.
- */
-const SUPERFICIE_DA_LINHA = 'rounded-md bg-surface p-4';
 
 /**
  * O ator é o ADMINISTRADOR DO SISTEMA? — TRÊS vereditos, não dois.
@@ -225,23 +213,6 @@ export default async function UsersPage() {
               // muda é se a pessoa é clicável. O clique leva ao detalhe, que
               // mostra as empresas dela: e o inventário da tenancy é
               // exclusivo do administrador do sistema.
-              const conteudo = (
-                <>
-                  <div className="break-words font-medium text-foreground">{u.nome}</div>
-                  <div className="break-words text-sm text-muted-foreground">{u.email}</div>
-                  {/* ⚠️ `aria-hidden`: a versão é METADADO, e dentro do link
-                      ela entrava no nome acessível ("Ana ana@x.dev v 3, link") —
-                      o leitor de tela anunciava a versão como parte do
-                      destino. O dado continua VISÍVEL; ele só para de ser
-                      lido. */}
-                  <div
-                    aria-hidden="true"
-                    className="mt-1 text-xs tabular-nums text-muted-foreground"
-                  >
-                    v{u.version}
-                  </div>
-                </>
-              );
               return (
                 <li key={u.id}>
                   {/* ⚠️ A SUPERFÍCIE É O ALVO, e não o `<li>`: com o
@@ -250,16 +221,20 @@ export default async function UsersPage() {
                       e o anel de foco desenhava um retângulo solto da
                       superfície. É o card de `/users/[id]` que faz o
                       contrário — o link É a superfície. */}
-                  {veredito === 'sim' ? (
-                    <Link
-                      href={`/users/${u.id}`}
-                      className={`foco block ${SUPERFICIE_DA_LINHA} hover:bg-muted`}
+                  <Card titulo={u.nome} href={veredito === 'sim' ? `/users/${u.id}` : undefined}>
+                    <div className="wrap-anywhere text-sm text-muted-foreground">{u.email}</div>
+                    {/* ⚠️ `aria-hidden`: a versão é METADADO, e dentro do link
+                        ela entrava no nome acessível ("Ana ana@x.dev v 3, link") —
+                        o leitor de tela anunciava a versão como parte do
+                        destino. O dado continua VISÍVEL; ele só para de ser
+                        lido. */}
+                    <div
+                      aria-hidden="true"
+                      className="mt-1 text-xs tabular-nums text-muted-foreground"
                     >
-                      {conteudo}
-                    </Link>
-                  ) : (
-                    <div className={SUPERFICIE_DA_LINHA}>{conteudo}</div>
-                  )}
+                      v{u.version}
+                    </div>
+                  </Card>
                 </li>
               );
             })}

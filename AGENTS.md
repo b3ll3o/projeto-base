@@ -241,6 +241,7 @@ As convenções estão detalhadas em arquivos próprios sob [`.agents/specs/conv
 | ↳ Pendências fechadas | [`ci-defense-in-depth-pendencias-fechadas.md`](./.agents/specs/conventions/ci-defense-in-depth-pendencias-fechadas.md) | Companion das pendências: o que já foi medido e corrigido — uma pendência que fecha sai para cá |
 | Retrospective Capture | [`retrospective-capture.md`](./.agents/specs/conventions/retrospective-capture.md) | Captura estruturada de aprendizados pós-atividade (T1/T2/T3 + threshold confidence ≥ 70). Para a camada **DURANTE** (`learning-observation`) e exige uma linha por memória no ledger [`memory-triage.md`](./.agents/runs/memory-triage.md) — o gate `check-memory-crystallization` lê nas duas direções |
 | State-Aware Planning (v1.8.0+) | [`state-aware-planning.md`](./.agents/specs/conventions/state-aware-planning.md) | Camada 0 do pre-planner — obriga gerar `state-snapshot-<ts>.md` antes de planejar (gap analysis AS-IS→TO-BE); alimenta `specialist-router` camada 1 |
+| Subagents (v1.41.0+)        | [`subagents.md`](./.agents/specs/conventions/subagents.md) | O **prazo** de cada subagent e o **tamanho** da tarefa que ele recebe (uma parte = um arquivo, um comando ou um número); o 429 **pausa** o trabalho e o reset o retoma do ponto nomeado |
 | Evals (v1.9.0+)               | [`evals.md`](./.agents/specs/conventions/evals.md)                         | Framework canônico dos 7 tipos (Domain, Architecture, Contract, Integration, Regression, Security, Observability); path `specs/<feature>/evals/*.evals.yaml`; gate rules por severidade |
 | Engineering Loop (v1.9.0+)    | [`engineering-loop.md`](./.agents/specs/conventions/engineering-loop.md)  | Convenção unificadora do ciclo UNDERSTAND → IMPLEMENT → TEST → REVIEW → OBSERVE → LEARN; 6 templates de fase em `.agents/specs/templates/engineering-loop/`; integra retro + archive + state-aware; fecha o loop via workflow `feedback-to-spec` |
 | Demand Archiving   | [`demand-archiving.md`](./.agents/specs/conventions/demand-archiving.md) | Quando e como arquivar uma demanda; frontmatter canônico de 8 campos validado por `archive:lint` |
@@ -292,5 +293,5 @@ Após cada **grande atividade** (plano multi-task, bugfix não-trivial, ou adoç
 
 **Mantido por:** projeto-base contributors
 **Licença:** MIT
-**Versão do documento:** 1.40.3
+**Versão do documento:** 1.41.0
 **Status:** Estável

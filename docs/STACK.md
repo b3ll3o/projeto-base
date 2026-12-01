@@ -76,7 +76,7 @@ projeto-base (monorepo)
 | Linguagem | TypeScript | 5.x estrito | Type safety end-to-end |
 | Styling | Tailwind CSS | 4.x | Utility-first, zero runtime, tree-shakeable. CSS-first: os tokens vivem no bloco `@theme` de `apps/web/app/globals.css` |
 | Padrão de estilo | **`estilizacao.md`** (convenção) | — | Tokens semânticos + primitivas em `apps/web/components/ui/`; o instrumento é a regra ESLint `estilizacao/no-estilizacao-informal`. Ver [`.agents/specs/conventions/estilizacao.md`](../.agents/specs/conventions/estilizacao.md) |
-| Componentes | **escritos à mão, sobre as primitivas** | — | Não há biblioteca de componentes: shadcn/ui NÃO está instalado — nem como dependência, nem como código copiado. As primitivas (`Container`, `CabecalhoPagina`, `CabecalhoSecao`, `Campo`, `Botao`, `Alerta`, `Tabela`, `CabecalhoTabela`, `CelulaTabela`, `EstadoVazio`, `LinkTexto`) são o que as telas usam — as 9 de `apps/web/components/ui/` exportam 11 componentes, porque `Tabela` vem com `CabecalhoTabela` e `CelulaTabela`; o `className` repetido era a dívida que elas pagaram |
+| Componentes | **escritos à mão, sobre as primitivas** | — | Não há biblioteca de componentes: shadcn/ui NÃO está instalado — nem como dependência, nem como código copiado. As primitivas (`Container`, `CabecalhoPagina`, `CabecalhoSecao`, `Campo`, `Botao`, `Alerta`, `Tabela`, `CabecalhoTabela`, `CelulaTabela`, `EstadoVazio`, `LinkTexto`, `Card`) são o que as telas usam — as 10 de `apps/web/components/ui/` exportam 12 componentes, porque `Tabela` vem com `CabecalhoTabela` e `CelulaTabela`; o `className` repetido era a dívida que elas pagaram |
 | State (URL) | Next router | nativo | Filtros, paginação, tabs na URL |
 | Forms | react-hook-form + zod | ^7.92.0 / ^3.25.76 | Client Component + validação tipada |
 | Server Actions | nativo | — | Mutações sem JS extra |
@@ -94,7 +94,8 @@ projeto-base (monorepo)
 > nomes de cada um em `grep -h '^// FLUXO:' apps/web/e2e/*.spec.ts`) cobrem:
 > F1 listagem de usuários · F2 cadastro com sucesso · F3 validação no cliente ·
 > F4 email duplicado · F5 erro genérico (5xx) · F6 navegação entre telas ·
-> F7 login · F8 rota protegida sem sessão · F9 listagem de perfis (admin) ·
+> F7 login · F8 rota protegida sem sessão · F9 perfis em cards, com o drill-down
+> até a pessoa (admin, nos dois escopos: empresa e sistema) ·
 > F10 criação de perfil (admin) · F11 detalhe de perfil e troca de permissões ·
 > F12 atribuição de perfil a usuário · F13 meu perfil · F14 ativação e
 > desativação de flags · F15 edição dos metadados de perfil · F16 onboarding de
@@ -178,7 +179,7 @@ O único guardião automatizado no template raiz é o agent [`stack-code-reviewe
 ---
 
 **Mantido por:** projeto-base contributors
-**Versão da stack:** 1.40.3
+**Versão da stack:** 1.41.0
 
 ### Histórico de Versões
 
@@ -223,3 +224,4 @@ O único guardião automatizado no template raiz é o agent [`stack-code-reviewe
 | `1.40.1` | **Sem mudança de stack** — nenhuma dependência NOVA, nenhum binário novo no `package.json`, nenhuma mudança em `apps/web`, `packages/` ou `infra/`. A única mudança na árvore de dependências é a devDependency `@testing-library/user-event` de `14.6.8` para `14.6.13` (a última da linha 14), com o lockfile carregando 3 transitivas que a regeneração trouxe junto (`@babel/runtime` 7.29.13 → 7.29.16, `@types/validator` 13.15.10 → 13.15.11, `libphonenumber-js` 1.13.16 → 1.13.17). O `CHANGELOG.md` registra o fato e o registro de majors é regerado (`pnpm deps:major-scan`). O footer subiu junto com os outros 5. |
 | `1.40.2` | **Sem mudança de stack** — nenhuma dependência NOVA, nenhum binário novo no `package.json`, nenhuma mudança em `apps/web` além do `apps/web/package.json`, nem em `packages/` ou `infra/`. A devDependency `@types/react` sobe de `19.3.0` para `19.3.3` (a última da linha 19 — MEDIDO 2026-11-30, `npm view @types/react dist-tags --json` -> a lista traz `latest: 19.3.3`); o `csstype` transitivo fica na `3.2.3` (o range declarado e `^3.2.2`). |
 | `1.40.3` | **Sem mudança de stack** — nenhuma dependência NOVA, nenhum binário novo no `package.json`, nenhuma mudança em `apps/web` além do `apps/web/next.config.mjs` (reformatado), nem em `packages/` ou `infra/`. A devDependency `prettier` (raiz e `apps/api`) sobe de `3.9.10` para `3.10.1`, e o lockfile é regerado com o pnpm pinado do repo (`9.12.0`) — o diff do `prettier` fica sozinho (MEDIDO 2026-11-30: `git diff main...HEAD -- pnpm-lock.yaml` → os 2 importers, o `packages` e o `snapshots`), sem os 3 bumps de transitiva que a regeneração do Dependabot trazia (`@babel/runtime` `7.29.13`→`7.29.16`, `@types/validator` `13.15.10`→`13.15.11`, `libphonenumber-js` `1.13.16`→`1.13.17`) e sem a reescrita das chaves de peer do `eslint-import-resolver-typescript`. O `format:check` passa a cobrir `css`, `js` e `mjs` (MEDIDO 2026-11-30: `pnpm format:check` com a `3.10.1` → "All matched files use Prettier code style!"), e o `.html` de `docs/flows/**` (79 artefatos gerados) fica declarado no `.prettierignore`. |
+| `1.41.0` | **Sem mudança de stack** — nenhuma dependência NOVA, nenhum binário novo no `package.json`, nem em `packages/` ou `infra/`. O PR muda `apps/web` (a tela `/admin/profiles` e a primitiva `Card`) e o `package.json` da raiz ganha um `override` de `cross-spawn` (`^7.1.0`) — que tira o pacote da árvore vulnerável da advisory crítica 1250823, sem dependência nova. |

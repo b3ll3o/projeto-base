@@ -17,8 +17,8 @@ lê — a task 2.2 do plano `guard-classes` fecha isso. **Regra: criar uma conve
 (`description` começando por "Apêndice histórico", com `Apenas leitura`) **não**
 entram no índice — existem para preservar o histórico de gaps resolvidos sem
 estourar o limite de 300 linhas do spec canônico, e são alcançáveis por link de
-seu próprio pai. MEDIDO 2026-11-26: `ls .agents/specs/conventions/*.md` → **37**
-arquivos, **30** no índice, e os **7** de fora são apêndices (este README + 6
+seu próprio pai. MEDIDO 2026-12-01: `ls .agents/specs/conventions/*.md` → **38**
+arquivos, **31** no índice, e os **7** de fora são apêndices (este README + 6
 apêndices): `review-routing-gaps-historical.md`, `review-routing-examples.md`,
 `specialist-routing-gaps-v1.0.md`, `specialist-routing-examples.md`,
 `specialist-routing-historico.md` e `git-workflow-apendice.md`. Os 4 primeiros
@@ -44,6 +44,7 @@ desenho, apêndices.
 | CI Defense in Depth — dentes | [`ci-defense-in-depth-dentes.md`](./ci-defense-in-depth-dentes.md) | Registro de dentes por gate + taxonomia dos níveis de prova (companion; extraído em 2026-10-16 pelo teto de 300 linhas) |
 | Retrospective Capture | [`retrospective-capture.md`](./retrospective-capture.md) | Captura estruturada de aprendizados pós-atividade (T1/T2/T3 + threshold confidence ≥ 70). Camada **DURANTE** = [`learning-observation`](../../skills/learning-observation/SKILL.md); uma linha por memória no ledger [`memory-triage.md`](../../runs/memory-triage.md), lido pelo gate `check-memory-crystallization` nas duas direções |
 | State-Aware Planning (v1.8.0+) | [`state-aware-planning.md`](./state-aware-planning.md) | Camada 0 do pre-planner — `state-snapshot-<ts>.md` antes de planejar; alimenta `specialist-router` camada 1 |
+| Subagents (v1.41.0+) | [`subagents.md`](./subagents.md) | O **prazo** de cada subagent e o **tamanho** da tarefa que ele recebe; o 429 **pausa** o trabalho e o reset o retoma do ponto nomeado |
 | Evals (v1.9.0+) | [`evals.md`](./evals.md) | 7 tipos de eval; `specs/<feature>/evals/*.evals.yaml`; gate rules por severidade |
 | Engineering Loop (v1.9.0+) | [`engineering-loop.md`](./engineering-loop.md) | Ciclo UNDERSTAND → IMPLEMENT → TEST → REVIEW → OBSERVE → LEARN; fecha via workflow `feedback-to-spec` |
 | Demand Archiving | [`demand-archiving.md`](./demand-archiving.md) | Quando e como arquivar uma demanda; frontmatter canônico validado por `archive:lint` |

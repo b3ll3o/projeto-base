@@ -22,12 +22,12 @@
 // qualquer outra leitura (`redirecionarParaLoginSeSessaoExpirada`).
 
 import type * as React from 'react';
-import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { Alerta } from '@/components/ui/alerta';
 import { Botao, CLASSES_BOTAO_SECUNDARIO } from '@/components/ui/botao';
 import { CabecalhoPagina } from '@/components/ui/cabecalho-pagina';
 import { CabecalhoSecao } from '@/components/ui/cabecalho-secao';
+import { Card } from '@/components/ui/card';
 import { Container } from '@/components/ui/container';
 import { EstadoVazio } from '@/components/ui/estado-vazio';
 import { LinkTexto } from '@/components/ui/link-texto';
@@ -44,6 +44,7 @@ import {
   vinculo,
 } from '../../../lib/tenancy';
 import { exigirSessao } from '../../../lib/sessao';
+import { quandoDe } from '../../../lib/datas';
 import { ApiError } from '../../../lib/api-client';
 import type { UserHistoryEntryDto, UserOutputDto } from '@projeto/shared-types';
 
@@ -194,19 +195,6 @@ function dadoDaVersao(snapshot: UserOutputDto | null): React.ReactNode {
  */
 function nomeVazio(valor: string | undefined | null): string {
   return valor === undefined || valor === null || valor.length === 0 ? '—' : valor;
-}
-
-/**
- * A data da versão — em pt-BR, e com o fuso **declarado**.
- *
- * ⚠️ O fuso é explícito (`America/Sao_Paulo`) porque a página é um Server
- * Component: sem ele, a data sai no fuso do SERVIDOR (o container roda em
- * UTC), e a pessoa de Brasília lê 12:30 onde eram 09:30.
- */
-function quandoDe(changedAt: string): string {
-  const data = new Date(changedAt);
-  if (Number.isNaN(data.getTime())) return '—';
-  return data.toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo' });
 }
 
 export default async function DetalheUsuarioPage({
@@ -385,11 +373,7 @@ export default async function DetalheUsuarioPage({
           <ul className="mt-3 grid gap-3 sm:grid-cols-2">
             {usuario.empresas.map((empresa) => (
               <li key={empresa.id} className="min-w-0">
-                <Link
-                  href={`/empresa/${empresa.id}`}
-                  className="foco block rounded-md bg-surface p-4 hover:bg-muted"
-                >
-                  <div className="break-words font-medium text-foreground">{empresa.nome}</div>
+                <Card titulo={empresa.nome} href={`/empresa/${empresa.id}`}>
                   {/* pt-BR: o slug é METADADO (o identificador legível) — e é
                       a tinta secundária nos DOIS lugares onde ele aparece.
                       ⚠️ `aria-hidden`: dentro do link ele entrava no nome
@@ -398,7 +382,13 @@ export default async function DetalheUsuarioPage({
                       como parte do destino. O dado continua VISÍVEL; ele só
                       para de ser lido — o mesmo tratamento que a versão
                       recebe na listagem (`app/users/page.tsx`). */}
-                  <div aria-hidden="true" className="break-words text-xs text-muted-foreground">
+                  {/* ⚠️ `wrap-anywhere` (e não `break-words`): o slug é um
+                      identificador em PALAVRA ÚNICA, e o `break-word` NÃO
+                      reduz a contribuição min-content — o item cresceria e a
+                      tela rolaria na horizontal a 320px (WCAG 1.4.10). É o
+                      mesmo motivo do slug no card do perfil
+                      (`app/admin/profiles/page.tsx`). */}
+                  <div aria-hidden="true" className="wrap-anywhere text-xs text-muted-foreground">
                     <code>{empresa.slug}</code>
                   </div>
                   {/* pt-BR: o VÍNCULO é o dado que dá sentido ao card (o que
@@ -409,7 +399,7 @@ export default async function DetalheUsuarioPage({
                   <div className="mt-1 text-sm text-foreground">
                     {vinculo(empresa.role, empresa.perfil)}
                   </div>
-                </Link>
+                </Card>
               </li>
             ))}
           </ul>
