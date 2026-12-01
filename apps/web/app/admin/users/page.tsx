@@ -11,7 +11,7 @@ import { Container } from '@/components/ui/container';
 import { CabecalhoTabela, CelulaTabela, Tabela } from '@/components/ui/tabela';
 import { listarPerfis, atribuirPerfil, decidirAtribuicaoPerfil } from '../../../lib/perfil';
 import { exigirAdmin } from '../guard-admin';
-import { listarUsuarios } from '../../../lib/usuarios';
+import { listarUsuarios, LIMITE_DE_USUARIOS } from '../../../lib/usuarios';
 import { CLASSE_CONTROLE_COMPACTO } from '@/components/ui/campo';
 
 export const dynamic = 'force-dynamic';
@@ -27,7 +27,10 @@ export default async function AdminUsersPage(): Promise<React.JSX.Element> {
   // drill-down de `/admin/profiles` leem a MESMA lista — duas cópias do mesmo
   // pedido divergem com o tempo, e as DUAS telas passariam a discordar sobre
   // quem tem qual perfil.
-  const [{ usuarios: users }, profiles] = await Promise.all([listarUsuarios(), listarPerfis()]);
+  const [{ usuarios: users, truncada, escopo }, profiles] = await Promise.all([
+    listarUsuarios(),
+    listarPerfis(),
+  ]);
 
   async function atribuir(formData: FormData): Promise<void> {
     'use server';
@@ -56,6 +59,18 @@ export default async function AdminUsersPage(): Promise<React.JSX.Element> {
   return (
     <Container>
       <CabecalhoPagina titulo="Atribuir perfis" />
+
+      {truncada ? (
+        // ⚠️ A LISTA ESTÁ TRUNCADA, e a tela DIZ. O dono (`lib/usuarios.ts`)
+        // traz o sinal (`nextCursor` veio) — e sem o aviso esta tela afirma
+        // que viu todo mundo, quando é a PRIMEIRA página (100). É o mesmo
+        // recado que o drill-down de `/admin/profiles` dá.
+        <p className="mt-4 text-sm text-muted-foreground">
+          Esta lista traz as primeiras {LIMITE_DE_USUARIOS} pessoas{' '}
+          {escopo === 'empresa' ? 'da empresa' : 'do sistema'}. Quem ficou fora delas não aparece
+          aqui.
+        </p>
+      ) : null}
 
       <Tabela legenda="Pessoas e o perfil atribuído a cada uma">
         <thead>

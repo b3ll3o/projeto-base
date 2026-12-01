@@ -382,7 +382,13 @@ export default async function DetalheUsuarioPage({
                       como parte do destino. O dado continua VISÍVEL; ele só
                       para de ser lido — o mesmo tratamento que a versão
                       recebe na listagem (`app/users/page.tsx`). */}
-                  <div aria-hidden="true" className="break-words text-xs text-muted-foreground">
+                  {/* ⚠️ `wrap-anywhere` (e não `break-words`): o slug é um
+                      identificador em PALAVRA ÚNICA, e o `break-word` NÃO
+                      reduz a contribuição min-content — o item cresceria e a
+                      tela rolaria na horizontal a 320px (WCAG 1.4.10). É o
+                      mesmo motivo do slug no card do perfil
+                      (`app/admin/profiles/page.tsx`). */}
+                  <div aria-hidden="true" className="wrap-anywhere text-xs text-muted-foreground">
                     <code>{empresa.slug}</code>
                   </div>
                   {/* pt-BR: o VÍNCULO é o dado que dá sentido ao card (o que

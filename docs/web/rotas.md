@@ -101,36 +101,37 @@ O guard de `/admin/*` é compartilhado e **distingue três causas** —
 > ⚠️ **`/admin/profiles` tem TRÊS estados na MESMA URL**, e o estado é a query:
 > a grade de perfis (sem query), as **pessoas do perfil** (`?perfil=<slug>`) e a
 > **ficha de uma pessoa** (`?perfil=<slug>&usuario=<id>`). O slug que não existe
-> volta para a grade — é um ESTADO, não um recurso inexistente. O drill-down
-> **não é uma rota nova** (`/admin/profiles/[slug]` já é a tela de EDITAR o
-> perfil). A lista tem UM dono (`apps/web/lib/usuarios.ts`), o mesmo que
-> `/admin/users` lê, e o filtro é pelo perfil **efetivo no escopo**. E a contagem
-> e o vazio **dizem a lista que mediram**: a PRIMEIRA página (100), do bucket de
-> EMPRESA ou de SISTEMA — daí "nesta lista" nos dois.
+> volta para a grade — é um ESTADO, não um recurso inexistente — e a grade
+> **declara** que a URL não bateu (o `?usuario=` sem `?perfil=` também). O
+> drill-down **não é uma rota nova** (`/admin/profiles/[slug]` é a tela de
+> EDITAR o perfil). A lista tem UM dono (`apps/web/lib/usuarios.ts`), o mesmo
+> que `/admin/users` lê, e o filtro é pelo perfil **efetivo no escopo**; a
+> contagem e o vazio **dizem a lista que mediram** (a PRIMEIRA página, 100 —
+> daí "nesta lista" nos dois buckets). O link da pessoa leva o `#ficha`: a
+> ficha é renderizada ACIMA da lista e o Next.js não rola quando só a query
+> muda — o fragmento a alinha no topo, sem Client Component (§7).
 >
 > ⚠️ **`/users/[id]` e `/empresa/[id]` são telas de ADMINISTRAÇÃO DO SISTEMA e
 > mesmo assim NÃO moram sob `/admin/`.** A URL é a pessoa e a empresa
 > **inspecionadas**, não uma seção do app: `/users/[id]` é o detalhe de quem
 > estava na listagem `/users`, e `/empresa/[id]` é a empresa que o card abre.
-> O critério que escolhe a seção deste doc é o **guard**, e o delas é o mesmo de
-> `/admin/tenancy` — `exigirSessao()` + `exigirAdminDoSistema(accessToken)`,
-> `isAdmin` **global** (`tenantId === null`). Pelo path, `/users/[id]` é rota
+> O critério que escolhe a seção deste doc é o **guard** — o mesmo de
+> `/admin/tenancy` (`exigirSessao()` + `exigirAdminDoSistema(accessToken)`,
+> `isAdmin` **global**, `tenantId === null`): pelo path, `/users/[id]` é rota
 > autenticada (§3); pelo guard, é rota de administração (§4).
 >
-> ⚠️ A LEITURA DO INVENTÁRIO tem TRÊS respostas, e não uma: `401` é sessão
-> expirada (vai ao login), `403` é a API recusando o ator ("Acesso restrito")
-> e o resto é serviço fora (retry). As três são do DONO único
-> `telaDaFalhaDeLeitura` (`app/admin/guard-admin.tsx`), a mesma tabela do
-> guard — e as três telas que leem o inventário (`/admin/tenancy`,
-> `/users/[id]`, `/empresa/[id]`) usam o mesmo dono.
+> ⚠️ A LEITURA DO INVENTÁRIO tem TRÊS respostas: `401` é sessão expirada (vai
+> ao login), `403` é a API recusando o ator ("Acesso restrito") e o resto é
+> serviço fora (retry). As três são do DONO único `telaDaFalhaDeLeitura`
+> (`app/admin/guard-admin.tsx`) — a mesma tabela do guard, e as três telas que
+> leem o inventário (`/admin/tenancy`, `/users/[id]`, `/empresa/[id]`).
 >
 > ⚠️ O HISTÓRICO de `/users/[id]` é a ÚNICA leitura desta tela que NÃO
 > derruba a tela: a falha dele vira um `Alerta` DENTRO da seção — a pessoa e
 > as empresas são o conteúdo principal, e o histórico é secundário. O `401` é
-> a EXCEÇÃO: sessão expirada é login, como em qualquer outra leitura
-> (`redirecionarParaLoginSeSessaoExpirada`, `app/admin/guard-admin.tsx`).
-> E o `Alerta` DISTINGUE a causa: uma recusa (403) e um "não existe" (404) não
-> melhoram com retry, e o "Tentar de novo" só aparece na falha transitória.
+> a EXCEÇÃO: sessão expirada é login (`redirecionarParaLoginSeSessaoExpirada`,
+> `app/admin/guard-admin.tsx`). E o `Alerta` DISTINGUE a causa: 403 e 404 não
+> melhoram com retry — o "Tentar de novo" só aparece na falha transitória.
 >
 > O histórico é PAGINADO por cursor (`GET /admin/users/:id/history`) e a ordem
 > é **descendente** — a versão mais RECENTE primeiro (a ordem é do port de
@@ -167,9 +168,8 @@ O guard de `/admin/*` é compartilhado e **distingue três causas** —
 >
 > ⚠️ A SAÍDA dela é o **início** (`/`), e não a listagem de usuários: `/users`
 > exige sessão (`exigirSessao()` → `redirect('/login')`), e quem erra a URL sem
-> sessão recebia a tela de login por um link que prometia a lista de usuários.
-> A home é pública — e o `Sidebar` do layout já oferece "Usuários" para quem
-> tem sessão.
+> sessão recebia a tela de login por um link que prometia a lista. A home é
+> pública — e o `Sidebar` do layout já oferece "Usuários" para quem tem sessão.
 
 ## §6. Server Actions
 

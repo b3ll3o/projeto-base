@@ -34,6 +34,20 @@
 // ⚠️ A LISTA DE PESSOAS É A PRIMEIRA PÁGINA (100), e a API avisa se há mais
 // (`nextCursor`). O atalho é o mesmo de `/admin/users`, e a tela DIZ que a
 // lista está truncada — porque um "12 pessoas" sem essas 12 é mentira.
+//
+// ⚠️ A URL QUE NÃO BATE É DECLARADA, e não calada: um `?usuario=` sem
+// `?perfil=` (a ficha não tem a quem se ligar) e um `?perfil=` de um perfil
+// que não existe (o perfil foi apagado, ou o link foi escrito errado) caem
+// na grade — e a grade DIZ o que não bateu. Sem isso o link compartilhado
+// parecia quebrado, e a pessoa procurava o perfil sem saber que o endereço
+// estava errado.
+//
+// ⚠️ O LINK DA PESSOA LEVA O `#ficha`: a ficha é renderizada ACIMA da lista
+// (ela é a resposta do clique, e não um rodapé), e o Next.js não rola a
+// tela quando só a QUERY muda. O fragmento é o que rola — sem Client
+// Component e sem JS próprio, que o app não tem por decisão. MEDIDO no
+// browser (e2e F9, viewport de 300px): com o fragmento, a ficha é alinhada
+// no topo da janela; sem ele, ela fica acima da dobra.
 
 import type * as React from 'react';
 import { Botao } from '@/components/ui/botao';
@@ -100,6 +114,12 @@ export default async function AdminProfilesPage({
   }
   const perfil =
     slugDoPerfil === undefined ? undefined : profiles.find((p) => p.slug === slugDoPerfil);
+  // ⚠️ O SLUG DA URL NÃO EXISTE — e a tela calava. O link compartilhado
+  // apontava para um perfil que foi apagado (ou para um slug escrito errado), e
+  // a grade aparecia como se nada tivesse acontecido: a pessoa procurava o
+  // perfil e não achava, sem saber que o endereço estava errado. É o MESMO
+  // caso do `?usuario=` sem `?perfil=` — e a mesma resposta: dizer o que falta.
+  const slugDesconhecido = slugDoPerfil !== undefined && perfil === undefined;
 
   // ── Estado 1: a grade de perfis ────────────────────────────────────────────
   //
@@ -117,6 +137,12 @@ export default async function AdminProfilesPage({
           <p className="mt-4 text-sm text-muted-foreground">
             O link aponta para uma pessoa sem dizer o perfil dela — escolha um perfil abaixo para
             abrir a ficha.
+          </p>
+        ) : null}
+        {slugDesconhecido ? (
+          <p className="mt-4 text-sm text-muted-foreground">
+            O link aponta para o perfil <code>{slugDoPerfil}</code>, que não existe — escolha um
+            perfil abaixo.
           </p>
         ) : null}
         <div className="mt-4">
@@ -273,16 +299,18 @@ export default async function AdminProfilesPage({
       ) : null}
 
       {usuario !== undefined ? (
-        // ⚠️ A FICHA VEM ANTES DA LISTA, e o clique numa pessoa só muda a
-        // QUERY — e o Next.js não rola a tela quando só a query muda. Numa
-        // lista de 100, quem clica na 40ª vê a ficha renderizada longe
-        // acima, fora do viewport. É a LIMITA CONHECIDA desta tela: o
-        // `aria-current` no card da pessoa aberta diz QUAL é a pessoa, mas
-        // o SCROLL é do browser. Corrigir exigiria um alvo de foco — e um
-        // Client Component de navegação, que a app não tem por decisão (as
-        // 6 que existem são formulários e o error boundary, docs/web/rotas.md
-        // §7). Fica declarado aqui, e não escondido.
-        <section className="mt-6">
+        // ⚠️ A FICHA VEM ANTES DA LISTA, e o clique numa pessoa muda a QUERY —
+        // e o Next.js não rola a tela quando só a query muda. Numa lista de
+        // 100, quem clica na 40ª via a ficha renderizada longe acima, fora
+        // do viewport. A CORREÇÃO É O `#ficha`: o link da pessoa leva o
+        // fragmento, e o Next.js rola até o elemento com esse `id` (o
+        // `layout-router.js` do Next 15 faz `scrollIntoView` no
+        // `hashFragment` da navegação) — sem Client Component e sem JS
+        // próprio, que a app não tem por decisão (as 6 que existem são
+        // formulários e o error boundary, docs/web/rotas.md §7). O `tabIndex`
+        // é o que permite o `focus()` que o mesmo handler faz: a ficha
+        // recebe o foco e o leitor de tela anuncia onde a pessoa está.
+        <section id="ficha" tabIndex={-1} className="mt-6">
           <CabecalhoSecao>{usuario.nome}</CabecalhoSecao>
           <dl className="mt-3 text-sm">
             {/* ⚠️ CADA PARÁMETRO/DEFINIÇÃO EM UM `div`: sem o agrupamento, o
@@ -360,7 +388,11 @@ export default async function AdminProfilesPage({
               <li key={u.id} className="min-w-0">
                 <Card
                   titulo={u.nome}
-                  href={`/admin/profiles?perfil=${encodeURIComponent(perfil.slug)}&usuario=${u.id}`}
+                  // ⚠️ O `#ficha` É O QUE ROLA A TELA: sem ele o clique numa
+                  // pessoa da 40ª linha deixa a ficha renderizada longe
+                  // acima, fora do viewport (o Next.js não rola quando só a
+                  // query muda).
+                  href={`/admin/profiles?perfil=${encodeURIComponent(perfil.slug)}&usuario=${u.id}#ficha`}
                   // ⚠️ `aria-current`: a pessoa ABERTA é a que o link da ficha
                   // aponta, e sem o marcador o leitor de tela não diz qual —
                   // a lista tem até 100 itens.

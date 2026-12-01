@@ -17,6 +17,13 @@
 // API responde no bucket de SISTEMA, e a lista atravessa empresas. A chamada
 // é a mesma de `/admin/users` — a client que faz a chamada é uma decisão de
 // escopo, e ela mora aqui.
+//
+// ⚠️ O ESCOPO DESTE DONO É A LISTA DAS TELAS ADMIN, no limite MÁXIMO (100).
+// A listagem de `/users` (a tela do inventário do sistema) é OUTRO recorte —
+// limite 20, e um tratamento de 401 próprio (ela é alcançável por quem não é
+// admin e por isso distingue "sessão expirada" de "falha de leitura") — e ela
+// NÃO é dona deste arquivo. Duas telas que mostram a MESMA página da API
+// com o MESMO escopo é que não podem ter duas donas.
 
 import { ApiClient, baseUrlDaApi } from './api-client';
 import { exigirSessao, lerTenant } from './sessao';
@@ -102,6 +109,10 @@ export async function listarUsuarios(): Promise<PaginaDeUsuarios> {
  * ⚠️ `undefined` (a projeção não pedida) e `null` (sem perfil) são os MESMOS
  * estado aqui: ninguém com esse perfil. Nenhum dos dois casa com um id de
  * perfil, e é isso que a lista precisa.
+ *
+ * ⚠️ O RESULTADO É RELATIVO À PÁGINA que entrou: quem chama tem de dizer
+ * isso na tela (o sinal é o `truncada` da `PaginaDeUsuarios`, ao lado) — um
+ * "12 pessoas" sem essa ressalva afirma um total que a tela não mediu.
  */
 export function usuariosDoPerfil(
   usuarios: readonly UserOutputDto[],

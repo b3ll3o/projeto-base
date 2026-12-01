@@ -222,7 +222,7 @@ export default async function UsersPage() {
                       superfície. É o card de `/users/[id]` que faz o
                       contrário — o link É a superfície. */}
                   <Card titulo={u.nome} href={veredito === 'sim' ? `/users/${u.id}` : undefined}>
-                    <div className="break-words text-sm text-muted-foreground">{u.email}</div>
+                    <div className="wrap-anywhere text-sm text-muted-foreground">{u.email}</div>
                     {/* ⚠️ `aria-hidden`: a versão é METADADO, e dentro do link
                         ela entrava no nome acessível ("Ana ana@x.dev v 3, link") —
                         o leitor de tela anunciava a versão como parte do

@@ -141,6 +141,47 @@ test.describe('F9 — Listagem de perfis (admin)', () => {
     await expect(pessoaCard.filter({ hasText: email })).toHaveCount(1);
   });
 
+  test('o clique numa pessoa do fim da lista ROLA a ficha para a viewport', async ({
+    comoAdmin,
+    irPara,
+    page,
+  }) => {
+    // Fixture sem valor: o que importa é o cookie de admin plantado.
+    void comoAdmin;
+    // ⚠️ A VIEWPORT CURTA é o que torna o SCROLL NECESSÁRIO (e o teste
+    // honesto): com a janela cheia a página inteira coube, a ficha (que é
+    // renderizada ACIMA da lista) já estaria visível, e a asserção passaria
+    // sem provar nada. Com 300px de altura a lista de 6 pessoas passa da
+    // dobra — e a ficha, depois do clique, nasce ACIMA do ponto em que a
+    // tela está.
+    await page.setViewportSize({ width: 1280, height: 300 });
+    const perfil = await semearPerfil('rolagem', ['users.read']);
+    for (let i = 0; i < 6; i += 1) {
+      await semearContaComPerfil(`Pessoa Da Lista ${i}`, perfil);
+    }
+
+    await irPara('/admin/profiles');
+    const cards = page.locator('main a[href*="perfil="]');
+    await cards.filter({ hasText: 'rolagem' }).click();
+
+    // A pessoa do FIM da lista — e a tela está rolada até o fim, que é onde
+    // a pessoa clica.
+    const pessoaCard = page.locator('main a[href*="usuario="]');
+    await expect(pessoaCard).toHaveCount(6);
+    await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+    await pessoaCard.last().click();
+
+    // ⚠️ A FICHA NASCEU ACIMA da lista, e a rolagem NÃO a persegue: sem o
+    // `#ficha` no link, o Next.js não rola quando só a query muda, e a ficha
+    // ficaria ACIMA da dobra (a 40ª pessoa de uma lista de 100 via a ficha
+    // renderizada longe acima). O `y` do bounding box é a MEDIDA: com o
+    // fragmento, o Next alinha a ficha no topo da janela (`scrollIntoView`);
+    // sem ele, ela fica na posição natural do documento, acima da dobra.
+    await expect
+      .poll(async () => (await page.locator('#ficha').boundingBox())?.y ?? 9999)
+      .toBeLessThan(20);
+  });
+
   test('quem tem as TRÊS chaves admin.* mas não é admin vê "Acesso restrito"', async ({
     page,
     irPara,

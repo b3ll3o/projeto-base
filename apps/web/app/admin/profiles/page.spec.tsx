@@ -111,7 +111,7 @@ beforeEach(() => {
   listarUsuarios.mockReset();
   exigirAdmin.mockResolvedValue({ bloqueio: false, me: {} });
   listarPerfis.mockResolvedValue([PERFIL]);
-  listarUsuarios.mockResolvedValue({ usuarios: [], truncada: false });
+  listarUsuarios.mockResolvedValue({ usuarios: [], truncada: false, escopo: 'empresa' });
 });
 
 afterEach(() => {
@@ -172,7 +172,27 @@ describe('admin/profiles — o drill-down do perfil', () => {
     const { container } = await renderCom({ perfil: 'editor' });
 
     const card = container.querySelector<HTMLAnchorElement>('a[href*="usuario="]');
-    expect(card?.getAttribute('href')).toBe('/admin/profiles?perfil=editor&usuario=u1');
+    // ⚠️ O `#ficha` no fim: o clique numa pessoa da 40ª linha deixava a
+    // ficha renderizada longe acima, fora do viewport (o Next.js não rola
+    // quando só a query muda) — o fragmento é o que faz a tela rolar até
+    // ela, sem Client Component.
+    expect(card?.getAttribute('href')).toBe('/admin/profiles?perfil=editor&usuario=u1#ficha');
+  });
+
+  it('a ficha tem o `id` que o link da pessoa aponta — é o alvo do scroll', async () => {
+    listarUsuarios.mockResolvedValue({
+      usuarios: [usuario({ id: 'u1', nome: 'Ana', perfilEfetivoNoEscopo: PERFIL.id })],
+      truncada: false,
+      escopo: 'empresa',
+    });
+
+    const { container } = await renderCom({ perfil: 'editor', usuario: 'u1' });
+
+    // O `#ficha` do link e o `id` da ficha são o MESMO contrato — se um dos
+    // dois mudar, o scroll deixa de acontecer e ninguém vê.
+    const ficha = container.querySelector('#ficha');
+    expect(ficha).not.toBeNull();
+    expect(ficha?.tagName).toBe('SECTION');
   });
 
   it('a pessoa escolhida abre a ficha dela', async () => {
@@ -212,6 +232,17 @@ describe('admin/profiles — o drill-down do perfil', () => {
     // E a lista de pessoas NÃO é buscada: não há perfil para o qual ela
     // responderia.
     expect(listarUsuarios).not.toHaveBeenCalled();
+  });
+
+  it('o slug que não existe é DECLARADO — a grade não cala', async () => {
+    // ⚠️ O `?usuario=` sem `?perfil=` já era declarado; o slug INEXISTENTE
+    // (o perfil foi apagado, ou o link foi escrito errado) caía na grade
+    // sem dizer nada — e a pessoa procurava o perfil sem saber que o
+    // endereço estava errado.
+    await renderCom({ perfil: 'nao-existe' });
+
+    expect(screen.getByText(/aponta para o perfil/)).toBeInTheDocument();
+    expect(screen.getByText('nao-existe')).toBeInTheDocument();
   });
 
   it('a URL com `?usuario=` SEM `?perfil=` é DECLARADA — não some em silêncio', async () => {
