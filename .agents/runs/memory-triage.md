@@ -306,6 +306,7 @@ o par de números de `check-memory-crystallization.ts` e de `learning-observatio
 | `git-add-all-leva-o-trabalho-de-outra-sessao` | `pendente` | — | — |
 | `matriz-de-roteamento-acumula` | `citada` | `.agents/specs/conventions/specialist-routing-historico.md` | `A matriz **acumula** specialists — não há precedência` |
 | `reviewer-morreu-por-cota-retomar` | `pendente` | — | — |
+| `subagent-escopo-grande-morre-de-429` | `citada` | `.agents/specs/conventions/subagents.md` | `MEDIDO em 2026-12-01, no PR #205` |
 | `rodape-com-contagem-exige-bump` | `gate` | `.tooling/scripts/ci/check-version-footers.ts` | — |
 | `gate` | **1** — `rodape-com-contagem-exige-bump` (a 3ª regra do gate: o conteúdo do footer mudou desde a tag e a versão não) |
 | `z-array-em-apps-api-src-reprova-a-excecao-do-zod` | `pendente` | — | — |
