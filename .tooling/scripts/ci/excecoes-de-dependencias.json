@@ -60,7 +60,19 @@
     "NENHUMA das 3 pode sair da lista: MEDIDO em 2026-11-23, a `verificacao` de",
     "cada uma continua valendo (o gate a roda a cada preflight). O advisory é que",
     "tem de sumir do `pnpm audit` — o `id` é a chave de casamento.",
-    "A severidade que REPROVA mora no CÓDIGO do gate (SEVERIDADES_QUE_REPROVAM), não neste arquivo — quem edita este arquivo não pode enfraquecer o gate."
+    "A severidade que REPROVA mora no CÓDIGO do gate (SEVERIDADES_QUE_REPROVAM), não neste arquivo — quem edita este arquivo não pode enfraquecer o gate.",
+    "",
+    "MEDIDO em 2026-12-01: o registro publicou advisory CRÍTICA nova do",
+    "`cross-spawn` (1250823, command injection no Windows ao spawnar arquivo",
+    "`.bat`; corrigida em `>=7.1.0`) — e ela NÃO entrou nesta lista: o advisory",
+    "TEM correção na linha 7, e a saída foi o OVERRIDE no `package.json` da raiz",
+    "(`cross-spawn: ^7.1.0`), que tira o pacote da árvore vulnerável. Um",
+    "override é o que a lista de exceções NÃO é: a exceção admite advisory sem",
+    "correção no alcance do repo; aqui havia correção de uma linha, e declarar",
+    "seria abrir mão dela. MEDIDO: `pnpm audit --json` →",
+    "`{\"info\":0,\"low\":1,\"moderate\":14,\"high\":2,\"critical\":1}` — a crítica",
+    "voltou a 1, que é o que a claim abaixo declara, e o diff do lockfile ficou",
+    "escopado no `cross-spawn` (`7.0.6` → `7.1.2`)."
   ],
   "advisoriesEsperadas": {
     "medidoEm": "2026-11-23",
