@@ -87,6 +87,14 @@ receber 429.
 | **O diff JÁ está no prompt** | O subagent não deve gastar um tool call para descobrir o que mudou |
 | **A resposta é o que interessa** | "Achei 3 coisas" vale; "revisar a parte X do PR" não — e reprova a tarefa inteira |
 
+⚠️ **A BRANCH NÃO SE MOVE DEBAIXO DO SUBAGENT.** MEDIDO em 2026-12-01: um
+dos 3 agents mortos terminou com *"The branch gained two commits
+mid-review. Re-reading the current doc diff."* — ele havia gasto meia hora
+relendo o diff, e o diff era outro a cada leitura. **Commitar ANTES de
+despachar** (é a mesma regra da memória `reviewer-que-mede-reverte-o-worktree`)
+e, quando o subagent precisa do diff, **cole-o no prompt** — assim ele lê
+uma vez, e o que ele lê é o que existe.
+
 ⚠️ **O prompt que reprova a tarefa é o que estoura a cota.** MEDIDO em
 2026-11-19: um reviewer com prompt estreito ("faça só a medida Y") atravessa
 a cota; o mesmo reviewer com "revise a parte X do PR" morre. **O prompt
