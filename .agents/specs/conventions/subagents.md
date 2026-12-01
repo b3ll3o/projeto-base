@@ -207,6 +207,15 @@ sobreviver.** Se a revisão é parcial, o relatório diz qual parte ficou de
 fora — um relatório que declara a lacuna vale mais que um relatório que
 inventa a cobertura.
 
+⚠️ **O LIMITE DESTE DOC: o prazo não tem instrumento aqui.** Ele é do
+CONTROLLER (o agente que despacha), e o que mede o prazo passado é o
+`ListAgents` (o tempo de início) somado ao transcript (a última entrada
+`api-request` = o agente que não falou). **Não existe gate que reprove um
+subagent lento** — e não pode haver: o timeout do subagent é do HARNESS
+(Claude Code), não deste repo. O que o repo versiona é a **obrigação de
+agir** quando o prazo passa, e ela é verificável: o PR não fecha sem o
+comentário de revisão, e o relatório declara a parte que ficou de fora.
+
 ## §7. Checklist antes de despachar
 
 - [ ] A tarefa é **uma** ação, com **≤ 3 arquivos** e **≤ 1 comando**
