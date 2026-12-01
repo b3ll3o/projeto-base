@@ -30,6 +30,18 @@ cada. O padrão: o 429 se acumula, o subagent fica preso no ciclo de retry, e
 turno inteiro, e o trabalho que dependia dele não acontece. Por isso a
 regra do §2 é sobre **quem espera**, e a do §3 é sobre **o que esperar**.
 
+⚠️ **A REGRA FOI MEDIDA, e não é teoria.** Em 2026-12-01, a mesma
+specialist (`documentation-specialist`) foi despachada duas vezes, no mesmo
+repo e na mesma hora:
+
+| Despacho | Escopo | Resultado |
+|---|---|---|
+| "revise a parte de docs do PR #205" | uma **ÁREA** | **1h16**, 450 comandos, **morta** (57 erros de 429) |
+| "confirme se a `wrap-anywhere` é utilitária real do Tailwind 4.3.5" | **UMA pergunta**, 1 comando | **21s**, 4 tool calls, resposta completa |
+
+A diferença não foi o modelo (ambos com `sonnet`): foi o **tamanho da
+tarefa**. É o que o §3 mede.
+
 ## §2. O limite de tempo de cada subagent
 
 > **NENHUM subagent passa de 10 minutos de relógio.** O relógio começa quando
