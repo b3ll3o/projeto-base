@@ -32,10 +32,20 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, cleanup } from '@testing-library/react';
 import { ApiError } from '../../../lib/api-client';
+// ⚠️ Os mocks são TIPADOS com o contrato REAL: um `vi.fn()` solto devolve
+// `any`, e o fixture passaria a conferir contra a forma que o spec inventou —
+// renomear um campo do DTO não quebraria nada. Os tipos vêm do
+// `shared-types` (o wire format que a API serializa) e do dono da lista.
+import type { MeProfileDto, ProfileSummary, UserOutputDto } from '@projeto/shared-types';
+import type { PaginaDeUsuarios } from '../../../lib/usuarios';
+import type * as React from 'react';
 
-const exigirAdmin = vi.fn();
-const listarPerfis = vi.fn();
-const listarUsuarios = vi.fn();
+/** O retorno do guard — a UNIÃO discriminada do `guard-admin.tsx`. */
+type Guarda = { bloqueio: true; tela: React.JSX.Element } | { bloqueio: false; me: MeProfileDto };
+
+const exigirAdmin = vi.fn<() => Promise<Guarda>>();
+const listarPerfis = vi.fn<() => Promise<ProfileSummary[]>>();
+const listarUsuarios = vi.fn<() => Promise<PaginaDeUsuarios>>();
 
 // ⚠️ O mock é PARCIAL: `ServicoIndisponivel` é o VERDADEIRO. A tela de
 // "Serviço indisponível" é do `guard-admin.tsx`, e um dublê escreveria o texto
@@ -62,7 +72,8 @@ vi.mock('../../../lib/perfil', async (importOriginal) => {
 });
 
 const { default: Page } = await import('./page');
-type Usuario = Awaited<ReturnType<typeof listarUsuarios>>['usuarios'][number];
+/** A pessoa do wire format — e o tipo é o do DTO real, não um `any`. */
+type Usuario = UserOutputDto;
 
 /** O corpo de um `problem-details` — o que o `ApiError` carrega. */
 const PROBLEMA = {
@@ -75,7 +86,7 @@ const PROBLEMA = {
   traceId: 'trace-1',
 };
 
-const PERFIL = {
+const PERFIL: ProfileSummary = {
   id: 'e1f2a3b4-0000-4000-8000-000000000001',
   slug: 'editor',
   name: 'Editor',
@@ -83,6 +94,29 @@ const PERFIL = {
   isSystem: false,
   description: null,
   permissionCount: 2,
+};
+
+/**
+ * Um slug que PRECISA de codificação — um `/` e um espaço.
+ *
+ * ⚠️ Sem este perfil, o `encodeURIComponent` do href é INERTE: trocar o
+ * `encodeURIComponent` por o slug cru deixa o spec verde, e o link quebra
+ * para o slug com caractere fora do conjunto.
+ */
+const PERFIL_ESCAPADO: ProfileSummary = {
+  ...PERFIL,
+  id: 'e1f2a3b4-0000-4000-8000-000000000002',
+  slug: 'leitor de teste/x',
+  name: 'Leitor de Teste',
+};
+
+/** O ator: um `MeProfileDto` de verdade, e não um `{}`. */
+const ME: MeProfileDto = {
+  profileId: PERFIL.id,
+  profileSlug: PERFIL.slug,
+  profileName: PERFIL.name,
+  isAdmin: true,
+  permissions: [],
 };
 
 function usuario(over: Partial<Usuario> = {}): Usuario {
@@ -98,10 +132,10 @@ function usuario(over: Partial<Usuario> = {}): Usuario {
     deletedAt: null,
     isDeleted: false,
     ...over,
-  } as Usuario;
+  };
 }
 
-async function renderCom(query: { perfil?: string; usuario?: string } = {}) {
+async function renderCom(query: { perfil?: string | string[]; usuario?: string | string[] } = {}) {
   return render(await Page({ searchParams: Promise.resolve(query) }));
 }
 
@@ -109,7 +143,7 @@ beforeEach(() => {
   exigirAdmin.mockReset();
   listarPerfis.mockReset();
   listarUsuarios.mockReset();
-  exigirAdmin.mockResolvedValue({ bloqueio: false, me: {} });
+  exigirAdmin.mockResolvedValue({ bloqueio: false, me: ME });
   listarPerfis.mockResolvedValue([PERFIL]);
   listarUsuarios.mockResolvedValue({ usuarios: [], truncada: false, escopo: 'empresa' });
 });
@@ -455,10 +489,219 @@ describe('admin/profiles — o guard bloqueia a tela inteira', () => {
     // `render` com "Objects are not valid as a React child" — o erro do
     // harness, não do código.
     const tela = { tipo: 'negativa-do-guard' };
-    exigirAdmin.mockResolvedValue({ bloqueio: true, tela });
+    // O `cast` é do objeto-dublê (que não é um elemento React): o TYPE do
+    // guard continua o de verdade, e é o que o mock confere.
+    exigirAdmin.mockResolvedValue({ bloqueio: true, tela: tela as unknown as React.JSX.Element });
 
     expect(await Page({ searchParams: Promise.resolve({}) })).toBe(tela);
     expect(listarPerfis).not.toHaveBeenCalled();
     expect(listarUsuarios).not.toHaveBeenCalled();
+  });
+});
+
+describe('admin/profiles — o que a tela AFIRMA, e o que ela NÃO afirma', () => {
+  it('a contagem do cabeçalho é a das pessoas COM o perfil — não a da página', async () => {
+    listarUsuarios.mockResolvedValue({
+      usuarios: [
+        usuario({ id: 'u1', nome: 'Ana', perfilEfetivoNoEscopo: PERFIL.id }),
+        usuario({ id: 'u2', nome: 'Bruno', perfilEfetivoNoEscopo: 'outro-perfil' }),
+        usuario({ id: 'u3', nome: 'Carla', perfilEfetivoNoEscopo: null }),
+      ],
+      truncada: false,
+      escopo: 'empresa',
+    });
+
+    await renderCom({ perfil: 'editor' });
+
+    // ⚠️ A CONTAGEM é o FILTRO: contando a página, a tela diria "3 pessoas"
+    // com uma só pessoa do perfil. A legenda do cabeçalho é o `<p>` ao lado
+    // do `h1` — e é ela que se mede.
+    const titulo = screen.getByRole('heading', { level: 1, name: 'Pessoas com o perfil Editor' });
+    const legenda = titulo.parentElement?.querySelector('p')?.textContent ?? '';
+    expect(legenda).toContain('1 pessoa');
+    expect(legenda).not.toContain('3 pessoas');
+  });
+
+  it('a ficha é a da pessoa ESCOLHIDA — o nome dela é o `h2` da ficha', async () => {
+    listarUsuarios.mockResolvedValue({
+      usuarios: [
+        usuario({
+          id: 'u1',
+          nome: 'Ana',
+          email: 'ana@exemplo.dev',
+          perfilEfetivoNoEscopo: PERFIL.id,
+        }),
+        usuario({
+          id: 'u2',
+          nome: 'Bruno',
+          email: 'bruno@exemplo.dev',
+          perfilEfetivoNoEscopo: PERFIL.id,
+        }),
+      ],
+      truncada: false,
+      escopo: 'empresa',
+    });
+
+    await renderCom({ perfil: 'editor', usuario: 'u2' });
+
+    // O `h2` da FICHA — e não o nome de qualquer pessoa da página: com o
+    // `h2` trocado pelo nome de outra pessoa, o `<dl>` continuava certo.
+    expect(screen.getByRole('heading', { level: 2, name: 'Bruno' })).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { level: 2, name: 'Ana' })).not.toBeInTheDocument();
+  });
+
+  it('a ficha mostra os OUTROS campos — perfil, versão e datas', async () => {
+    listarUsuarios.mockResolvedValue({
+      usuarios: [usuario({ id: 'u1', nome: 'Ana', perfilEfetivoNoEscopo: PERFIL.id })],
+      truncada: false,
+      escopo: 'empresa',
+    });
+
+    const { container } = await renderCom({ perfil: 'editor', usuario: 'u1' });
+
+    // ⚠️ Só o e-mail era asseverado: trocar `{perfil.name} ({perfil.slug})` por
+    // `{perfil.name}`, ou a versão por `0`, deixava o spec verde.
+    const ficha = container.querySelector('dl');
+    expect(ficha?.textContent).toContain('Editor (editor)');
+    expect(ficha?.textContent).toContain('Versão');
+    expect(ficha?.textContent).toContain('3');
+    expect(ficha?.textContent).toContain('Criado em');
+    expect(ficha?.textContent).toContain('Atualizado em');
+  });
+
+  it('a pessoa que está na LISTA mas tem OUTRO perfil não abre ficha', async () => {
+    listarUsuarios.mockResolvedValue({
+      usuarios: [
+        usuario({ id: 'u1', nome: 'Ana', perfilEfetivoNoEscopo: PERFIL.id }),
+        usuario({ id: 'u2', nome: 'Bruno', perfilEfetivoNoEscopo: 'outro-perfil' }),
+      ],
+      truncada: false,
+      escopo: 'empresa',
+    });
+
+    const { container } = await renderCom({ perfil: 'editor', usuario: 'u2' });
+
+    // ⚠️ O CASO que faltava: o id EXISTE na página, mas com outro perfil. Sem
+    // ele, um filtro que buscasse na PÁGINA (e não no perfil) abriria a ficha
+    // do Bruno — e anunciaria "Perfil Editor" para quem tem outro.
+    expect(screen.getByText(/não está com este perfil nesta lista/)).toBeInTheDocument();
+    expect(container.querySelector('dl')).toBeNull();
+  });
+
+  it('sem `?usuario=`, o aviso de "não está com este perfil" NÃO aparece', async () => {
+    listarUsuarios.mockResolvedValue({
+      usuarios: [usuario({ id: 'u1', nome: 'Ana', perfilEfetivoNoEscopo: PERFIL.id })],
+      truncada: false,
+      escopo: 'empresa',
+    });
+
+    await renderCom({ perfil: 'editor' });
+
+    // A AUSÊNCIA é o que o aviso mede: o aviso mente se aparece na visita
+    // normal ao drill-down.
+    expect(screen.queryByText(/não está com este perfil/)).not.toBeInTheDocument();
+  });
+
+  it('na grade normal, o aviso de slug que não existe NÃO aparece', async () => {
+    await renderCom();
+
+    expect(screen.queryByText(/aponta para o perfil/)).not.toBeInTheDocument();
+  });
+
+  it('no bucket de SISTEMA, a truncagem diz "do sistema"', async () => {
+    listarUsuarios.mockResolvedValue({
+      usuarios: [usuario({ id: 'u1', nome: 'Ana', perfilEfetivoNoEscopo: PERFIL.id })],
+      truncada: true,
+      escopo: 'sistema',
+    });
+
+    await renderCom({ perfil: 'editor' });
+
+    // ⚠️ O ESCOPO entra na frase: com o bucket fixo em "da empresa", a tela
+    // mentia no caso do sistema.
+    expect(screen.getByText(/primeiras 100 pessoas do sistema/)).toBeInTheDocument();
+  });
+
+  it('o slug do card é CODIFICADO no href', async () => {
+    listarPerfis.mockResolvedValue([PERFIL, PERFIL_ESCAPADO]);
+
+    const { container } = await renderCom();
+
+    const card = [...container.querySelectorAll('a[href*="perfil="]')].find((a) =>
+      (a.textContent ?? '').includes('Leitor de Teste'),
+    );
+    // Sem o `encodeURIComponent`, o `/` e o espaço do slug quebrariam a URL.
+    expect(card?.getAttribute('href')).toBe(
+      `/admin/profiles?perfil=${encodeURIComponent(PERFIL_ESCAPADO.slug)}`,
+    );
+  });
+
+  it('o NOME ACESSÍVEL do card do perfil é o nome e o slug — e não as flags', async () => {
+    await renderCom();
+
+    // ⚠️ As FLAGS e a contagem são METADADO: dentro do link elas entravam no
+    // nome acessível ("Editor, editor, Admin: Não, Sistema: Não, 2
+    // permissões, link"). O `getByText` ignora o `aria-hidden` — só o nome
+    // acessível denuncia.
+    const card = screen.getByRole('link', { name: 'Editor editor' });
+    expect(card).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: /permissões/ })).not.toBeInTheDocument();
+  });
+
+  it('a ficha aceita FOCO — é o `tabIndex` que o handler do scroll usa', async () => {
+    listarUsuarios.mockResolvedValue({
+      usuarios: [usuario({ id: 'u1', nome: 'Ana', perfilEfetivoNoEscopo: PERFIL.id })],
+      truncada: false,
+      escopo: 'empresa',
+    });
+
+    const { container } = await renderCom({ perfil: 'editor', usuario: 'u1' });
+
+    expect(container.querySelector('#ficha')).toHaveAttribute('tabindex', '-1');
+  });
+
+  it('o drill-down tem as SAÍDAS — "Todos os perfis" e "Editar perfil"', async () => {
+    listarUsuarios.mockResolvedValue({
+      usuarios: [usuario({ id: 'u1', nome: 'Ana', perfilEfetivoNoEscopo: PERFIL.id })],
+      truncada: false,
+      escopo: 'empresa',
+    });
+
+    await renderCom({ perfil: 'editor' });
+
+    // Sem as duas saídas, a pessoa ficava PRESA no drill-down.
+    expect(screen.getByRole('link', { name: 'Todos os perfis' })).toHaveAttribute(
+      'href',
+      '/admin/profiles',
+    );
+    expect(screen.getByRole('link', { name: 'Editar perfil' })).toHaveAttribute(
+      'href',
+      `/admin/profiles/${PERFIL.slug}`,
+    );
+  });
+
+  it('o aviso do slug que não existe diz o slug INTEIRO', async () => {
+    await renderCom({ perfil: 'nao-existe' });
+
+    // ⚠️ O SLUG está num `<code>` — e o `getByText` só enxerga o texto
+    // DIRETO do elemento (o do `<code>` fica de fora). Por isso a frase
+    // inteira é conferida no `textContent` do parágrafo.
+    const aviso = screen.getByText(/aponta para o perfil/).closest('p');
+    expect(aviso?.textContent).toContain('nao-existe');
+    expect(aviso?.textContent).toContain('que não existe');
+  });
+
+  it('um `?perfil=` REPETIDO usa o primeiro', async () => {
+    listarUsuarios.mockResolvedValue({
+      usuarios: [usuario({ id: 'u1', nome: 'Ana', perfilEfetivoNoEscopo: PERFIL.id })],
+      truncada: false,
+      escopo: 'empresa',
+    });
+
+    await renderCom({ perfil: ['editor', 'outro'] });
+
+    expect(
+      screen.getByRole('heading', { level: 1, name: 'Pessoas com o perfil Editor' }),
+    ).toBeInTheDocument();
   });
 });
