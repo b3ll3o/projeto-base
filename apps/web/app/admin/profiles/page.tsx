@@ -244,6 +244,15 @@ export default async function AdminProfilesPage({
       ) : null}
 
       {usuario !== undefined ? (
+        // ⚠️ A FICHA VEM ANTES DA LISTA, e o clique numa pessoa só muda a
+        // QUERY — e o Next.js não rola a tela quando só a query muda. Numa
+        // lista de 100, quem clica na 40ª vê a ficha renderizada longe
+        // acima, fora do viewport. É a LIMITA CONHECIDA desta tela: o
+        // `aria-current` no card da pessoa aberta diz QUAL é a pessoa, mas
+        // o SCROLL é do browser. Corrigir exigiria um alvo de foco — e um
+        // Client Component de navegação, que a app não tem por decisão (as
+        // 6 que existem são formulários e o error boundary, docs/web/rotas.md
+        // §7). Fica declarado aqui, e não escondido.
         <section className="mt-6">
           <CabecalhoSecao>{usuario.nome}</CabecalhoSecao>
           <dl className="mt-3 text-sm">
