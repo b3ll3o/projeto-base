@@ -214,6 +214,16 @@ describe('admin/profiles — o drill-down do perfil', () => {
     expect(listarUsuarios).not.toHaveBeenCalled();
   });
 
+  it('a URL com `?usuario=` SEM `?perfil=` é DECLARADA — não some em silêncio', async () => {
+    // ⚠️ Sem o perfil, a ficha não tem a quem se ligar: o `?usuario=` ficava
+    // na URL e a tela caía na grade sem dizer nada — o link compartilhado
+    // parecia quebrado.
+    await renderCom({ usuario: 'u1' });
+
+    expect(screen.getByRole('heading', { name: 'Perfis de acesso' })).toBeInTheDocument();
+    expect(screen.getByText(/aponta para uma pessoa sem dizer o perfil dela/)).toBeInTheDocument();
+  });
+
   it('a lista truncada é DECLARADA na tela', async () => {
     listarUsuarios.mockResolvedValue({
       usuarios: [usuario({ id: 'u1', nome: 'Ana', perfilEfetivoNoEscopo: PERFIL.id })],
@@ -297,7 +307,26 @@ describe('admin/profiles — o drill-down do perfil', () => {
 
     await renderCom({ perfil: 'editor' });
 
-    expect(screen.getByText('Nenhuma pessoa com este perfil nesta página')).toBeInTheDocument();
+    expect(screen.getByText('Nenhuma pessoa com este perfil nesta lista')).toBeInTheDocument();
+    // E a negativa absoluta NÃO aparece.
+    expect(screen.queryByText('Nenhuma pessoa com este perfil')).not.toBeInTheDocument();
+  });
+
+  it('o vazio no bucket de SISTEMA também se qualifica — a negativa absoluta seria falsa', async () => {
+    // ⚠️ Sem empresa na sessão, a lista é da base INTEIRA e resolve o perfil
+    // GLOBAL: o perfil de uma EMPRESA vive na membership e NÃO aparece aqui.
+    // O título "Nenhuma pessoa com este perfil" afirmaria que ninguém tem o
+    // perfil — e a pessoa tem, em outra empresa. É a MESMA mentira que a
+    // truncagem produz, e ela se qualifica do mesmo jeito.
+    listarUsuarios.mockResolvedValue({
+      usuarios: [],
+      truncada: false,
+      escopo: 'sistema',
+    });
+
+    await renderCom({ perfil: 'editor' });
+
+    expect(screen.getByText('Nenhuma pessoa com este perfil nesta lista')).toBeInTheDocument();
     // E a negativa absoluta NÃO aparece.
     expect(screen.queryByText('Nenhuma pessoa com este perfil')).not.toBeInTheDocument();
   });

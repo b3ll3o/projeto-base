@@ -110,6 +110,15 @@ export default async function AdminProfilesPage({
     return (
       <Container>
         <CabecalhoPagina titulo="Perfis de acesso" />
+        {/* ⚠️ A URL TROUXE O `?usuario=` SEM O `?perfil=` — e sem o perfil a
+            ficha não tem a quem se ligar. A tela calava, e o link compartilhado
+            parecia quebrado. O aviso diz o que falta. */}
+        {idDoUsuario !== undefined ? (
+          <p className="mt-4 text-sm text-muted-foreground">
+            O link aponta para uma pessoa sem dizer o perfil dela — escolha um perfil abaixo para
+            abrir a ficha.
+          </p>
+        ) : null}
         <div className="mt-4">
           <Botao href="/admin/profiles/new">+ Novo perfil</Botao>
         </div>
@@ -119,8 +128,11 @@ export default async function AdminProfilesPage({
               titulo="Nenhum perfil cadastrado"
               descricao="Crie o primeiro perfil para distribuir permissões."
               acao={
+                // ⚠️ O MESMO RÓTULO do botão do topo ("+ Novo perfil"): são
+                // a MESMA ação e o MESMO destino, e dois nomes para a mesma
+                // coisa fazem a pessoa ler duas vezes para achar a mesma.
                 <Botao href="/admin/profiles/new" variante="secundario">
-                  Criar perfil
+                  + Novo perfil
                 </Botao>
               }
             />
@@ -136,7 +148,11 @@ export default async function AdminProfilesPage({
                       identificador único — o NOME do perfil não é único (só o
                       slug é), e esconder o slug fazia dois cards de mesmo
                       nome announcement idêntico. */}
-                  <div className="break-words text-xs text-muted-foreground">
+                  {/* ⚠️ `wrap-anywhere` (e não `break-words`): o `break-word` NÃO
+                      reduz a contribuição min-content, e o slug é um
+                      identificador em palavra única — o mesmo motivo do
+                      e-mail no card da pessoa (MEDIDO no F20). */}
+                  <div className="wrap-anywhere text-xs text-muted-foreground">
                     <code>{p.slug}</code>
                   </div>
                   {/* ⚠️ `aria-hidden`: as flags e a contagem são METADADO do
@@ -168,10 +184,13 @@ export default async function AdminProfilesPage({
 
   // ── Estado 2: as pessoas do perfil ────────────────────────────────────────
   //
-  // ⚠️ A LISTA É DA EMPRESA DA SESSÃO (o `X-Tenant-Id` do cookie), e o
-  // perfil efetivo de cada pessoa é o DA MEMBERSHIP dessa empresa — é o mesmo
-  // campo que a coluna "Perfil atual" de `/admin/users` mostra, e é por ele que
-  // as DUAS telas concordam.
+  // ⚠️ A LISTA É DA EMPRESA DA SESSÃO (o `X-Tenant-Id` do cookie) — e o
+  // perfil efetivo de cada pessoa é o DA MEMBERSHIP dessa empresa, o mesmo
+  // campo que a coluna "Perfil atual" de `/admin/users` mostra. SEM EMPRESA na
+  // sessão (o admin do SISTEMA), a lista é da base INTEIRA e o perfil
+  // efetivo é o GLOBAL — o de uma empresa vive na membership e não é
+  // alcançável por ela. É o `escopo` (do dono, `lib/usuarios.ts`) que diz em
+  // qual dos dois casos a tela está, e a tela DIZ isso quando é o segundo.
   // ⚠️ A LEITURA DAS PESSOAS TEM O MESMO DONO DE FALHA: uma 401 aqui (o
   // token expirou entre o guard e esta leitura) é sessão expirada, e sem o
   // `catch` ela viraria a página de erro genérica do Next — que manda a pessoa
@@ -205,7 +224,11 @@ export default async function AdminProfilesPage({
       />
       <div className="mt-4 flex flex-wrap items-center gap-4">
         <LinkTexto href="/admin/profiles">Todos os perfis</LinkTexto>
-        <Botao href={`/admin/profiles/${perfil.slug}`} variante="secundario">
+        {/* ⚠️ `encodeURIComponent` no slug, como nos outros dois hrefs da
+            tela: um slug com caractere fora do conjunto não geraizado
+            produziria um href diferente do de `/admin/profiles/[slug]` — e o
+            link quebraria. */}
+        <Botao href={`/admin/profiles/${encodeURIComponent(perfil.slug)}`} variante="secundario">
           Editar perfil
         </Botao>
       </div>
@@ -238,8 +261,11 @@ export default async function AdminProfilesPage({
         // calava. O link pode ter sido compartilhado depois de a pessoa trocar
         // de perfil, ou o id pode estar além das primeiras N.
         <p className="mt-4 text-sm text-muted-foreground">
-          A pessoa do link não está com este perfil nesta lista — ela trocou de perfil ou ficou fora
-          das primeiras {LIMITE_DE_USUARIOS}.
+          A pessoa do link não está com este perfil nesta lista
+          {truncada
+            ? ` — ela trocou de perfil ou ficou fora das primeiras ${LIMITE_DE_USUARIOS}`
+            : ' — ela trocou de perfil'}
+          .
         </p>
       ) : null}
 
@@ -298,11 +324,14 @@ export default async function AdminProfilesPage({
                 pessoa com este perfil" é uma negativa ABSOLUTA, e ela é falsa em
                 dois casos: quando a lista é parcial (a pessoa pode estar além
                 das primeiras N) e quando a lista é do SISTEMA (o perfil de uma
-                empresa vive na membership e não aparece aqui). */}
+                empresa vive na membership e não aparece aqui). ⚠️ O TÍTULO
+                qualifica os DOIS — a negativa absoluta no bucket de SISTEMA
+                afirmaria que ninguém tem o perfil quando a pessoa tem, e está
+                em outra empresa. */}
             <EstadoVazio
               titulo={
-                truncada
-                  ? 'Nenhuma pessoa com este perfil nesta página'
+                truncada || escopo === 'sistema'
+                  ? 'Nenhuma pessoa com este perfil nesta lista'
                   : 'Nenhuma pessoa com este perfil'
               }
               descricao={
