@@ -19,7 +19,7 @@
 | Caminho | Papel | Estado |
 |---|---|---|
 | `.agents/agents/<name>.md` | Definição canônica do agent | 49 arquivos — `ls .agents/agents/*.md \| wc -l` |
-| `.agents/skills/<name>/SKILL.md` | Definição canônica da skill | 36 arquivos — `ls -d .agents/skills/*/ \| wc -l` |
+| `.agents/skills/<name>/SKILL.md` | Definição canônica da skill | 37 arquivos — `ls -d .agents/skills/*/ \| wc -l` |
 | `.agents/memory/<name>.md` | Memória acumulada por agent | 51 arquivos — `ls .agents/memory/*.md \| wc -l` |
 | `.agents/workflows/<id>.md` | Workflow detalhado | 18 arquivos — `ls .agents/workflows/*.md \| wc -l` |
 | `.agents/specs/conventions/*.md` | Convenções do repo | 37 arquivos (30 convenções + o índice e 6 apêndices) — `ls .agents/specs/conventions/*.md \| wc -l` |

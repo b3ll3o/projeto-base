@@ -24,6 +24,7 @@ O guia de integração por ferramenta está dividido em arquivos irmãos:
 | GitHub Copilot | [`integrations/copilot.md`](./integrations/copilot.md) |
 | Cline / Roo Code | [`integrations/cline.md`](./integrations/cline.md) |
 | Cody (Sourcegraph) | [`integrations/cody.md`](./integrations/cody.md) |
+| Obsidian (segundo cérebro) | [`integrations/obsidian.md`](./integrations/obsidian.md) |
 
 ---
 
@@ -203,8 +204,9 @@ R: `.agents/` é vendor-neutral — funciona com qualquer IA (Claude Code, Curso
 | `1.40.2` | **Bump de metadata** — sincronização de versão com STACK.md e MONOREPO.md (1.40.1 → 1.40.2). Sem mudança no conteúdo do guia. |
 | `1.40.3` | **Bump de metadata** — sincronização de versão com STACK.md e MONOREPO.md (1.40.2 → 1.40.3). Sem mudança no conteúdo do guia. |
 | `1.41.0` | **Bump de metadata** — sincronização de versão com STACK.md e MONOREPO.md (1.40.3 → 1.41.0). Sem mudança no conteúdo do guia. |
+| `1.42.0` | **O segundo cérebro (Obsidian) entra como integração** — o doc [`integrations/obsidian.md`](./integrations/obsidian.md) entra no Índice de Integrações, e com ele a skill `obsidian-vault` (o processo) e o [ADR-0013](./adr/0013-segundo-cerebro-no-vault-do-obsidian.md) (a decisão: o vault do Obsidian fica na máquina, **fora** do repo — o repo é dono do fato, o vault é dono do rascunho, da pergunta e do ponteiro). Sem mudança no fluxo de integração: nenhuma dependência nova, nenhum binário novo, nenhum passo novo no checklist. O app derivado herda o **contrato** (a skill e o doc); o **conteúdo** do vault é da máquina de quem usa. |
 
 ---
 
 **Mantido por:** projeto-base contributors
-**Versão do documento:** 1.41.0
+**Versão do documento:** 1.42.0

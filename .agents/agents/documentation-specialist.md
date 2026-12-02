@@ -164,6 +164,17 @@ Ela é o **processo**; este agent é o **papel**.
 - `explanation`: contexto → decisão → consequências → alternativas.
 - `tutorial`: do zero ao resultado, sem salto não explicado.
 
+### Passo 4b — Decidir onde a nota vai (skill `obsidian-vault`)
+
+Nem todo material é doc do repo: rascunho, pergunta aberta e referência externa
+vão para o **vault do Obsidian** (que fica na máquina, fora do repo). Carrego a
+skill `obsidian-vault` — o processo (descoberta do path, frontmatter da nota,
+o que nunca entra). Ela é o **processo**; este agent é o **papel**.
+
+A régua: **o repo é o dono do fato; o vault é o dono do rascunho, da pergunta e
+do ponteiro.** A nota aponta para o artefato canônico — ela não o copia. A
+decisão e o preço estão no [ADR-0013](../../docs/adr/0013-segundo-cerebro-no-vault-do-obsidian.md).
+
 ### Passo 5 — Verificar antes de dizer que terminou
 
 ```bash
@@ -229,6 +240,7 @@ result:
 ## Referências
 
 - Skill: [`.agents/skills/documentation-audit/SKILL.md`](../skills/documentation-audit/SKILL.md)
+- Skill: [`.agents/skills/obsidian-vault/SKILL.md`](../skills/obsidian-vault/SKILL.md) — o segundo cérebro (vault do Obsidian)
 - Convenção: [`.agents/specs/conventions/documentacao.md`](../specs/conventions/documentacao.md)
 - Memória: [`.agents/memory/documentation-specialist.md`](../memory/documentation-specialist.md)
 - ADRs: [`docs/adr/`](../../docs/adr/) · Convenções: [`docs/STACK.md`](../../docs/STACK.md)

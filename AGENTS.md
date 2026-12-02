@@ -154,6 +154,8 @@ Veja `docs/TEMPLATE_USAGE.md` para detalhes de integração com cada ferramenta 
 >
 > **State-Aware Planning (camada 0 do pre-planner, a partir de v1.8.0):** a convenção
 > [`state-aware-planning.md`](./.agents/specs/conventions/state-aware-planning.md) obriga gerar `state-snapshot-<ts>.md` ANTES de planejar.
+>
+> **Segundo cérebro (v1.42.0+):** [`obsidian-vault`](./.agents/skills/obsidian-vault/SKILL.md) — o vault do Obsidian (na máquina, **fora** do repo) é dono do **rascunho, da pergunta e do ponteiro**; o repo é dono do **fato**. Decisão e preço: [ADR-0013](./docs/adr/0013-segundo-cerebro-no-vault-do-obsidian.md) · receita: [`docs/integrations/obsidian.md`](./docs/integrations/obsidian.md).
 
 ---
 
@@ -293,5 +295,5 @@ Após cada **grande atividade** (plano multi-task, bugfix não-trivial, ou adoç
 
 **Mantido por:** projeto-base contributors
 **Licença:** MIT
-**Versão do documento:** 1.41.0
+**Versão do documento:** 1.42.0
 **Status:** Estável

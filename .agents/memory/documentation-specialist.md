@@ -9,6 +9,25 @@ description: Memória acumulada do agent documentation-specialist — a matriz d
 
 ## Decisões Tomadas
 
+### 2026-12-02 — O segundo cérebro é rascunho; o repo é o fato
+
+**Contexto:** o Obsidian está instalado na máquina (flatpak 1.15.1) e o app
+apontava para um vault que não existia no disco. O repo não tinha nada de
+Obsidian — era lacuna nomeada.
+
+**Decisão:** o **vault** (na máquina, fora do repo) é dono do **rascunho, da
+pergunta e do ponteiro**; o **repo** é dono do **fato**. A nota aponta para o
+artefato canônico pelo campo `origem` e **não** o copia — dois donos para o
+mesmo fato é o defeito que a convenção `dry.md` reprova. O vault fica fora do
+repo porque o repo é público e versionado, e porque o binding de path é da
+máquina (como o symlink do Claude Code, ADR-0009).
+
+**Consequências:** eu ganho o **Passo 4b** (decidir onde a nota vai) e a
+skill `obsidian-vault` (o processo: descobrir o path, frontmatter, o que nunca
+entra). O preço declarado: **nenhum gate do CI mede o conteúdo do vault** — ele
+não está no repo — e o instrumento é o frontmatter obrigatório da nota mais a
+revisão humana.
+
 ### 2026-11-18 — O escopo que sobrou depois do kit
 
 **Contexto:** o kit de documentação moderna (14 itens, 5 pilares) deu dono a
