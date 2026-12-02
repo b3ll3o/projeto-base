@@ -56,5 +56,5 @@ esse buraco é a da skill: **nunca cole o valor** — cole o **nome** do
 segredo e o path do dono dele.
 
 E o que **não** entra no vault está na §5 do
-[ADR-0013](../../../docs/adr/0013-segundo-cerebro-no-vault-do-obsidian.md) —
+[ADR-0013](../../../../docs/adr/0013-segundo-cerebro-no-vault-do-obsidian.md) —
 que é a lei; este arquivo é o piso do instrumento.

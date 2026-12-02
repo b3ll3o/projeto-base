@@ -2,7 +2,7 @@
 
 > **Por que este arquivo existe.** O frontmatter da nota é o **instrumento**
 > que substitui o gate que o vault não pode ter (o vault está fora do repo —
-> ver o [ADR-0013](../../../docs/adr/0013-segundo-cerebro-no-vault-do-obsidian.md)
+> ver o [ADR-0013](../../../../docs/adr/0013-segundo-cerebro-no-vault-do-obsidian.md)
 > §7). Ele mora aqui, e o Passo 4 da skill
 > [`obsidian-vault`](../SKILL.md) o linka.
 
