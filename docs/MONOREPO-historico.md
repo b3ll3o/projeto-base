@@ -3,7 +3,19 @@
 > Apêndice apenas-leitura. O histórico de versões do
 > [`MONOREPO.md`](./MONOREPO.md) (as convenções do monorepo) vive aqui
 > para preservar o limite de 300 linhas do doc principal. A partir da
-> `1.23.0` o histórico fica no próprio `MONOREPO.md`.
+> `1.23.0` o histórico fica no próprio `MONOREPO.md` — **exceto** pelas
+> versões que caíram no corte do teto, listadas abaixo.
+>
+> ⚠️ **As `1.28.0` e a `1.29.0` estão AQUI**, e não no
+> [`MONOREPO.md`](./MONOREPO.md): as tags `v1.28.0` e `v1.29.0` existem, mas
+> as linhas caíram no corte do teto de 300 linhas do doc principal (MEDIDO
+> 2026-12-02). A versão **fato** delas está no [`STACK.md` §8](./STACK.md) e
+> na convenção
+> [`estrutura-e-versionamento.md`](../.agents/specs/conventions/estrutura-e-versionamento.md).
+>
+> ⚠️ **As `1.23.0` e `1.24.0` não estão em nenhum dos dois** — o mesmo
+> corte, e a mesma consequência: o fato delas vive na convenção
+> [`estrutura-e-versionamento.md`](../.agents/specs/conventions/estrutura-e-versionamento.md).
 
 | Versão | Mudanças |
 |--------|----------|

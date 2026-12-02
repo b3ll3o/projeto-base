@@ -142,6 +142,20 @@ Declarar todos os Evals desta spec. **Regra 1:1:** cada AC deve ter ≥1 Eval. T
 
 <!-- Decomposição atômica: cada task cabe em 1 agent. Ver WORKFLOWS.md `feature-mode`. -->
 
+<!-- ⚠️ A task é a MENOR unidade, e o depends_on é o MÍNIMO que a correção exige.
+
+     Regra (convenção `subagents.md` §3.1): task menor = subagent mais rápido =
+     mais paralelismo possível. Task grande é a que estoura a cota do modelo e
+     morre; task que declara dependência falsa serializa o plano inteiro.
+
+     - 1 task = 1 agente = 1 arquivo, 1 comando ou 1 número. "Endpoint + teste
+       + doc" NÃO é uma task: são 3, e 2 delas rodam em paralelo.
+     - `depends_on` SÓ quando a correção exige. Duas tasks independentes rodam
+       em PARALELO.
+     - Task que bate em arquivo com parede (schema.prisma, pnpm-lock.yaml,
+       package.json raiz, matriz de roteamento) é SEQUENCIAL — e declara o
+       porquê. Ver `docs/fluxo-desenvolvimento.md` §3.4. -->
+
 - [ ] **T-001** — `<descrição atômica>` (agent: `nestjs-specialist`, depends_on: [])
 - [ ] **T-002** — `<descrição atômica>` (agent: `nestjs-specialist`, depends_on: [T-001])
 - [ ] **T-003** — `<descrição atômica>` (agent: `test-writer`, depends_on: [T-002])
@@ -185,6 +199,7 @@ Declarar todos os Evals desta spec. **Regra 1:1:** cada AC deve ter ≥1 Eval. T
 - [ ] Evals declarados nos 7 arquivos canônicos (quando aplicável)
 - [ ] Plan em fases com composition (sequential/parallel) explícita
 - [ ] Tasks com agent + depends_on
+- [ ] Tasks **mínimas** (1 arquivo, 1 comando ou 1 número) e `depends_on` **mínimo** — task com parede declarada é sequencial (convenção `subagents.md` §3.1)
 - [ ] Out of Scope preenchido
 - [ ] Open Questions respondidas antes da implementação
 - [ ] Cross-refs preenchidas (Bounded Contexts, Context Map, ADRs, state-snapshot)

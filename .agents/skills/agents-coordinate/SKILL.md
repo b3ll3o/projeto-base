@@ -27,11 +27,12 @@ Esta skill está organizada em sub-documentos. Cada um foca em um aspecto:
 | §1 Protocolo de Handoff | [`protocolos/dispatch.md`](./protocolos/dispatch.md) | Schema canônico de dispatch + exemplo real |
 | §2 Mecanismos de Despacho | (nesta skill) | Como invocar dispatch via cada ferramenta — e o tamanho e o prazo do despacho |
 | §3 Modos de Composição | [`protocolos/composicao.md`](./protocolos/composicao.md) | Sequential, parallel, hierarchical |
-| §4 Outputs Estruturados | [`protocolos/outputs.md`](./protocolos/outputs.md) | Schema de retorno de qualquer agent |
-| §5 Quando NÃO Coordenar | (nesta skill) | Casos de bypass da coordenação |
-| §6 Validação do Protocolo | (nesta skill) | Checklist antes de despachar |
-| §7 Exemplo Completo | [`exemplos/feature-mode.md`](./exemplos/feature-mode.md) | feature-mode end-to-end |
-| §8 Versionamento | (nesta skill) | Estabilidade do protocolo |
+| §4 Supervisão do Trabalho | [`protocolos/supervisao.md`](./protocolos/supervisao.md) | O que se mede depois do despacho, o que se corrige, e o que impede o erro de voltar |
+| §5 Outputs Estruturados | [`protocolos/outputs.md`](./protocolos/outputs.md) | Schema de retorno de qualquer agent |
+| §6 Quando NÃO Coordenar | (nesta skill) | Casos de bypass da coordenação |
+| §7 Validação do Protocolo | (nesta skill) | Checklist antes de despachar |
+| §8 Exemplo Completo | [`exemplos/feature-mode.md`](./exemplos/feature-mode.md) | feature-mode end-to-end |
+| §9 Versionamento | (nesta skill) | Estabilidade do protocolo |
 
 ---
 

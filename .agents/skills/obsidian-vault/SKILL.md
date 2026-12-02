@@ -9,8 +9,9 @@ description: "Uso do vault do Obsidian como segundo cérebro do projeto — o va
 
 > **Quem invoca:** `documentation-specialist` (papel e anti-padrões ficam no
 > agent; este arquivo é só o **processo**). Outro agent que precise do vault
-> carrega a skill pelo **Passo 4b** do `documentation-specialist`, ou pede a
-> consulta a ele — a reciprodutidade é o dono, não a skill.
+> **despacha** o `documentation-specialist` via a skill
+> [`agents:coordinate`](../../skills/agents-coordinate/SKILL.md) — o Passo 4b
+> dele é interno à procedure dele, e ninguém executa o passo de outro agent.
 >
 > **Quando invocar:** (a) **antes** de planejar ou decidir, para ler o que o
 > projeto já discutiu; (b) **depois** de uma decisão, para registrar o
@@ -61,34 +62,41 @@ Cada um tem o seu dono.
 ### Passo 1 — Descobrir o vault (path sem hardcode)
 
 O path **nunca** está escrito num arquivo do repo — é binding de máquina.
-Resolva em runtime, nesta ordem:
+Resolva em runtime, nesta ordem: a **env var** primeiro, o **registro** como
+fallback. O script abaixo já resolve os dois — um `VAULT=` que lê só o
+registro ignora a env var, e a env var é o binding explícito da máquina.
 
 ```bash
-# 1) env var (o binding explícito da máquina)
-echo "${OBSIDIAN_VAULT:-<não setada>}"
-
-# 2) o registro do próprio Obsidian (flatpak e nativo)
-cat ~/.var/app/md.obsidian.Obsidian/config/obsidian/obsidian.json 2>/dev/null \
-  || cat ~/.config/obsidian/obsidian.json 2>/dev/null
+REG=$(cat ~/.var/app/md.obsidian.Obsidian/config/obsidian/obsidian.json 2>/dev/null \
+      || cat ~/.config/obsidian/obsidian.json 2>/dev/null)
+VAULT="${OBSIDIAN_VAULT:-}"
+if [ -z "$VAULT" ] && [ -n "$REG" ]; then
+  # `2>/dev/null` no python: sem registro, o JSONDecodeError é um traceback
+  # que polui a tela — e o caso "vault ausente" é uma SAÍDA VÁLIDA.
+  VAULT=$(printf '%s' "$REG" | python3 -c "
+import json, sys
+try:
+    d = json.load(sys.stdin)
+except Exception:
+    sys.exit(0)
+v = [x for x in d.get('vaults', {}).values() if x.get('open')]
+print(sorted(v, key=lambda x: x.get('ts', 0))[-1]['path'] if v else '')
+" 2>/dev/null)
+fi
+[ -n "$VAULT" ] && [ -d "$VAULT" ] && echo "vault: $VAULT" || echo "vault: ausente"
 ```
 
 O registro tem a forma
 `{"vaults":{"<id>":{"path":"<caminho>","open":true,"ts":<epoch>}}}`.
 
-**Para extrair o path** (o comando que o agent precisa, não o JSON cru):
-
-```bash
-REG=$(cat ~/.var/app/md.obsidian.Obsidian/config/obsidian/obsidian.json 2>/dev/null \
-      || cat ~/.config/obsidian/obsidian.json 2>/dev/null)
-VAULT=$(printf '%s' "$REG" | python3 -c "import json,sys; d=json.load(sys.stdin); \
-v=[x for x in d.get('vaults',{}).values() if x.get('open')]; \
-print(sorted(v, key=lambda x: x.get('ts',0))[-1]['path'] if v else '')")
-[ -n "$VAULT" ] && [ -d "$VAULT" ] && echo "vault: $VAULT" || echo "vault: ausente"
-```
-
 > O comando usa `python3` e **não** `jq`: MEDIDO 2026-12-02 nesta máquina,
 > `which jq` → nada. O script acima é o que extrai o path — rodar o `cat` do
 > registro e copiar o path à mão é o erro que a skill quer evitar.
+
+> ⚠️ **O que o comando imprime é uma LINHA DECORADA** (`vault: <path>`), e
+> ela **não** serve para o Passo 2: um `ls "$VAULT/..."` com o
+> `vault: ` na frente não acha nada. O Passo 2 usa a **variável** `$VAULT`,
+> não a saída impressa.
 
 **Vários vaults:** use o marcado com `open`; havendo mais de um com `open` (não
 acontece, mas o formato permite), pegue o de `ts` mais recente e **diga qual
@@ -106,14 +114,25 @@ o vault **não está configurado nesta máquina**. Isso **não** é erro:
 ```bash
 # <assunto> é a PALAVRA-CHAVE do pedido — substitua antes de rodar
 ASSUNTO="<assunto>"
-VAULT="${OBSIDIAN_VAULT:-<saída do Passo 1>}"
-ls "$VAULT/1 Projetos/<projeto>/"              # o mapa do projeto
-grep -ril "$ASSUNTO" "$VAULT/1 Projetos/<projeto>/" | head -20
+# <projeto> é o NOME DO REPOSITÓRIO (o repo é "projeto-base")
+PROJETO="<projeto>"
+VAULT="${OBSIDIAN_VAULT:-}"        # a VARIÁVEL do Passo 1, não a linha decorada
+[ -n "$ASSUNTO" ] || { echo "assunto vazio — o grep casaria com TUDO" >&2; exit 1; }
+PASTA="$VAULT/1 Projetos/$PROJETO"
+[ -d "$PASTA" ] || { echo "projeto ausente no vault: $PASTA" >&2; exit 1; }
+ls "$PASTA"                        # o mapa do projeto
+grep -ril "$ASSUNTO" "$PASTA" | head -20
 ```
 
 `<assunto>` e `<projeto>` são **substituições obrigatórias**: rodados como
 estão, o `grep` casa com o literal e devolve nada — e um agent que lê "nada
 encontrado" como "não existe nada anotado" fecha a busca errado.
+
+⚠️ **Dois guards, porque são dois erros diferentes.** `ASSUNTO` vazio faz o
+`grep` casar com **todo** arquivo (MEDIDO 2026-12-02: 431 arquivos) e o
+Passo 3 conclui "achou → é ponteiro" sem base. E uma **pasta** que não
+existe devolve **vazio** com exit **0** — indistinguível de "não há nada
+anotado". Os guards acima abortam antes.
 
 Leia o que aparecer. Se o assunto já tem resposta anotada, **não redesenhe**:
 reutilize a nota e promova o que virar fato (Passo 4).
@@ -126,7 +145,8 @@ Ordem de leitura: `0 Home.md` (o mapa) → `2 Decisoes/` → `3 Perguntas/` →
 O teste do dono, antes de escrever qualquer coisa:
 
 ```bash
-# o fato já tem dono no repo? (doc canônico, ADR, issue)
+# rode na RAIZ do repo — os paths abaixo são relativos a ela
+cd "$(git rev-parse --show-toplevel)"
 grep -ril "$ASSUNTO" docs/ AGENTS.md README.md .agents/specs/ | head -5
 gh issue list --search "$ASSUNTO" --state all --limit 5
 ```
@@ -142,53 +162,54 @@ gh issue list --search "$ASSUNTO" --state all --limit 5
 **atualize** (`status`, `origem`, uma linha nova) — duas notas do mesmo
 assunto são duas fontes.
 
-O frontmatter é **obrigatório** e inteiro. É o instrumento que substitui o
-gate que o vault não pode ter (§7):
+O frontmatter é **obrigatório** — é o instrumento que substitui o gate que o
+vault não pode ter (§7). Uma **instância concreta**, com os enums, a pasta
+destino e o nome do arquivo:
 
 ```yaml
 ---
-tipo: nota | decisao | pergunta | moc
-status: rascunho | viva | aberta | fechada
-data: AAAA-MM-DD
-origem: <path no repo, URL, ou "" se não houver>
+tipo: nota
+status: rascunho
+data: 2026-12-02
+origem: docs/adr/0013-segundo-cerebro-no-vault-do-obsidian.md
 tags: [projeto-base]
 ---
 ```
 
-- `tipo` — `nota` (material/rascunho), `decisao` (decisão em rascunho),
-  `pergunta` (pergunta aberta), `moc` (o mapa do projeto — `0 Home.md`, que é
-  índice e não tem artefato de origem: nele, `origem` é **opcional**).
-- `status` — `aberta`/`fechada` para pergunta; `rascunho`/`viva` para o resto.
-- `origem` — o path **canônico** do artefato no repo. É o que impede a nota
-  de virar uma segunda fonte.
-- `data` — a data da nota, em ISO.
-
-Pasta destino, por `tipo`, dentro de `1 Projetos/<projeto>/`: `nota` →
-`1 Notas/`; `decisao` → `2 Decisoes/`; `pergunta` → `3 Perguntas/`; `moc` → a
-**raiz** de `1 Projetos/<projeto>/` (o mapa do projeto, `0 Home.md`).
-
-**A subpasta de destino pode ser criada** se faltar (ela é do projeto, não do
-app). **A raiz do vault não** — quem cria a raiz é o Obsidian.
-
-Nome do arquivo: a data e a frase — `2026-12-01 o vault fica fora do repo.md`.
-Título: a frase que **é** a nota ("o vault fica fora do repo"), não um rótulo
-("nota 3").
+O frontmatter inteiro — os 5 campos, os enums de `tipo` e `status`, a pasta
+destino por `tipo` e o nome do arquivo — está em
+[`references/frontmatter-da-nota.md`](./references/frontmatter-da-nota.md).
 
 **Escreva em `.tmp`, cheque, e só então renomeie** — a checagem de segredo
 precisa de um arquivo que **existe**:
 
 ```bash
-NOTA="<caminho da nota>.tmp"
+# O .tmp fica FORA do vault: o vault é sincronizado e backupeado, e um
+# arquivo com segredo dentro dele fica exposto na pasta syncada.
+NOTA_FINAL="<caminho da nota>.md"
+NOTA=$(mktemp)
 # ... escreva a nota em "$NOTA" ...
-grep -nE 'sk-[A-Za-z0-9_-]{20,}|gh[pousr]_[A-Za-z0-9]{20,}|AKIA[0-9A-Z]{16}|-----BEGIN [A-Z ]*PRIVATE KEY-----' "$NOTA" \
-  && { echo "SEGREDO na nota — não renomeie"; rm -f "$NOTA"; exit 1; }
-mv "$NOTA" "<caminho da nota>"
+# `grep -q` NÃO imprime a linha: com `grep -n` o segredo aparece no stdout
+# do agent — e o guard é justamente contra o segredo na tela.
+if grep -qE "$PADRAO" "$NOTA"; then
+  echo "SEGREDO na nota — não mova" >&2; rm -f "$NOTA"; exit 1
+fi
+mv "$NOTA" "$NOTA_FINAL"
 ```
+
+O `PADRAO` (o padrão de secret) está em
+[`references/padrao-de-secret.md`](./references/padrao-de-secret.md) — o
+regex que pega os formatos de token conhecidos **sem** o falso-positivo de
+`task-`.
+
+⚠️ **O `grep` com exit 2 (erro) cai no mesmo ramo do "não achou"**: o `&&`
+/`||` não roda e o `mv` executa sem checagem. O `if ... then` acima trata
+o erro como erro — mas o `mv` só deve rodar se o `grep` **não** achou
+(isto é, exit 1).
 
 A checagem é um **piso**, não um detector completo — a regra é "nunca o
 valor", e ela pega o óbvio. E **não leia** `~/.claude/settings.json` (nem
-`.env`) para achar um path: só a env var `OBSIDIAN_VAULT` interessa — ler o
-arquivo inteiro puxa credencial para a tela.
+`.env`) para achar um path: só a env var `OBSIDIAN_VAULT` interessa.
 
 ### Passo 5 — Promover o que virar fato
 
@@ -216,6 +237,11 @@ result:
 `vault: ausente` é uma saída **válida** — declare-a com o comando que mediu,
 não com um palpite.
 
+⚠️ **O `vault_path` é path de MÁQUINA.** Em uma saída que vai para arquivo
+versionado (PR, issue, relatório), escreva `vault: presente` e **omita** o
+path — o repo proíbe path de máquina em arquivo versionado. O path fica no
+output de terminal, onde é útil.
+
 ## Anti-Padrões (NÃO fazer)
 
 - ❌ **Copiar fato canônico para o vault.** Dois donos para o mesmo fato; a
@@ -230,9 +256,11 @@ não com um palpite.
 - ❌ **Criar a segunda nota do mesmo assunto** em vez de atualizar a
   existente.
 - ❌ **Usar o CLI do Obsidian.** MEDIDO 2026-12-01:
-  `/app/obsidian-cli --help` → `The CLI is unable to find Obsidian. Please
-  make sure Obsidian is running and try again.` — o binário existe, mas exige
-  o app rodando. A automação é sobre **arquivos**.
+  `flatpak run --command=sh md.obsidian.Obsidian -c '/app/obsidian-cli --help'`
+  → `The CLI is unable to find Obsidian. Please make sure Obsidian is
+  running and try again.` — o binário existe, mas exige o app rodando. A
+  automação é sobre **arquivos**. ⚠️ `/app/obsidian-cli` **não existe no
+  host**: o path é do sandbox flatpak, e rodado direto dá `exit 127`.
 - ❌ **Promover tudo.** O vault é rascunho; promote o que é fato do projeto.
 
 ## O que esta skill NÃO faz
@@ -247,6 +275,8 @@ não com um palpite.
 
 - [ADR-0013](../../../docs/adr/0013-segundo-cerebro-no-vault-do-obsidian.md) — a decisão e o preço.
 - [`docs/integrations/obsidian.md`](../../../docs/integrations/obsidian.md) — o setup e o binding.
+- [`references/padrao-de-secret.md`](./references/padrao-de-secret.md) — o regex da checagem de segredo.
+- [`references/frontmatter-da-nota.md`](./references/frontmatter-da-nota.md) — os 5 campos, os enums e a pasta destino.
 - [`dry.md`](../../specs/conventions/dry.md) — um fato, um dono.
 - [`retrospective-capture`](../../specs/conventions/retrospective-capture.md) — a memória do agent (dono diferente).
 

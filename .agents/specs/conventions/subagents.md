@@ -278,3 +278,7 @@ comentário de revisão, e o relatório declara a parte que ficou de fora.
   canônico do dispatch (task/context/expected_output/success_criteria)
 - [`ci-defense-in-depth.md`](./ci-defense-in-depth.md) — a mesma lógica de
   camada: o que não pode depender de uma peça só
+- [`learning-observation`](../../skills/learning-observation/SKILL.md) — a
+  camada DURANTE que captura o achado de supervisão
+- [`tooling/scripts/supervisao-subagents.ts`](../../../tooling/scripts/supervisao-subagents.ts)
+  — o instrumento da §8.1

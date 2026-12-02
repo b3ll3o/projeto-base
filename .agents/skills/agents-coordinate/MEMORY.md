@@ -9,6 +9,31 @@ description: Memória acumulada da skill agents-coordinate — decisões sobre o
 
 ## Decisões Tomadas
 
+### 2026-12-02 — A supervisão do trabalho é parte do protocolo
+
+**Contexto:** MEDIDO em 2026-12-02, no PR #206: 4 subagents despachados em
+paralelo devolveram 2 achados limpos, **2 não falaram** (última entrada do
+transcript = `api-request`), 8 tool calls voltaram com erro, e **2 relatórios
+foram neutralizados pelo harness** — a causa: o reviewer **colou o
+`~/.claude/settings.json`** (com `ANTHROPIC_AUTH_TOKEN` dentro) no texto. Nenhum
+disso era visível para o controller: o `ListAgents` mostra `running` para o
+agente morto, e a saída neutralizada chega truncada.
+
+**Decisão:** o despacho **não** é o fim do trabalho. O protocolo ganha a §4
+([`protocolos/supervisao.md`](./protocolos/supervisao.md)): medir os 4 sinais
+depois da leva, **corrigir** o que deu errado na hora (no main thread), e
+**registrar** a correção para o erro não voltar — o destino de um achado de
+supervisão é a memória + o ledger de cristalização, o mesmo de qualquer
+aprendizado.
+
+**Consequências:** o instrumento é o
+[`supervisao-subagents.ts`](../../../tooling/scripts/supervisao-subagents.ts)
+(`pnpm supervisao:subagents`), que lê o transcript — **fora do repo**, então
+**nenhum gate do CI o mede**; o repo versiona a **obrigação** de rodar e
+tratar. E a task do plano é a **menor** possível, com o grafo o mais
+**paralelo** possível (convenção `subagents.md` §3.1): task pequena é a que
+cabe num despacho e a que pode correr em paralelo.
+
 ### 2026-09-21 — Protocolo v1.0.0 estável
 
 **Contexto:** Lançamento inicial do template projeto-base.

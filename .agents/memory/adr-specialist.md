@@ -1,6 +1,6 @@
 ---
 name: adr-specialist-memory
-description: Memória acumulada do agent adr-specialist — 12 ADRs, 11 Aceito e 1 Substituído (0008 pelo 0009); ADR não se edita, se substitui; docs/agents/domain.md é o índice com um só dono.
+description: Memória acumulada do agent adr-specialist — 13 ADRs, 12 Aceito e 1 Substituído (0008 pelo 0009); ADR não se edita, se substitui; docs/agents/domain.md é o índice com um só dono.
 ---
 
 # Memória: `adr-specialist`

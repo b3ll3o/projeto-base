@@ -64,8 +64,11 @@ escreve o registro; o registro fica em
 `~/.config/obsidian/obsidian.json` (instalação nativa), com esta forma:
 
 ```json
-{ "vaults": { "<id>": { "path": "<vault>", "open": true } } }
+{ "vaults": { "<id>": { "path": "<vault>", "ts": 1777947809149, "open": true } } }
 ```
+
+O `ts` é o epoch de abertura — e é ele que desempata quando há mais de um
+vault no registro (a skill usa o `open` + o `ts` mais recente).
 
 Se a pasta registrada **não existir no disco**, o app abre e não acha o vault —
 é um ponteiro quebrado. MEDIDO 2026-12-01 nesta máquina: o registro apontava
@@ -75,8 +78,25 @@ A estrutura por projeto (as pastas são criadas na máquina; os **modelos** são
 entrega da máquina, não do repo):
 
 ```bash
-mkdir -p "<vault>/1 Projetos/<projeto>/"{1 Notas,2 Decisoes,3 Perguntas} "<vault>/9 Modelos"
+# A raiz do vault NÃO é criada aqui: quem cria é o app (passo 1).
+# O guard abaixo aborta se a pasta registrada não existir — sem ele o
+# `mkdir -p` produziria um vault que o Obsidian não conhece.
+VAULT="<caminho-do-vault>"
+[ -d "$VAULT" ] || { echo "vault não existe: registre-o no Obsidian primeiro" >&2; exit 1; }
+PROJETO="<projeto>"                 # o nome do repositório
+mkdir -p "$VAULT/1 Projetos/$PROJETO/1 Notas" \
+         "$VAULT/1 Projetos/$PROJETO/2 Decisoes" \
+         "$VAULT/1 Projetos/$PROJETO/3 Perguntas" \
+         "$VAULT/9 Modelos"
 ```
+
+> ⚠️ **Brace expansion com espaço não funciona.** A forma
+> `"{1 Notas,2 Decisoes,3 Perguntas}"` **não** expande: o shell trata o
+> `{...}` como texto literal porque o espaço dentro do item quebra o
+> item. MEDIDO 2026-12-02: o comando criado as pastas
+> `{1 Notas,2 Decisoes,3 Perguntas}` (uma só, com o nome inteiro) e
+> `1 Notas,2`, `Decisoes,3`, `Perguntas}` — três pastas órfãs. Cada
+> `mkdir` recebe **um** caminho.
 
 ```text
 <vault>/
@@ -86,6 +106,21 @@ mkdir -p "<vault>/1 Projetos/<projeto>/"{1 Notas,2 Decisoes,3 Perguntas} "<vault
 │   ├── 2 Decisoes/        # decisão em rascunho (o ADR é a lei)
 │   └── 3 Perguntas/       # pergunta aberta
 └── 9 Modelos/             # templates do Obsidian
+```
+
+⚠️ **O `mkdir` cria as pastas, não o conteúdo.** `0 Home.md` (o mapa que a
+skill lê primeiro) e os dois templates (`Nota.md`, `Decisao.md`) são
+**conteúdo**, e o conteúdo é do agent — não do repo. A skill `obsidian-vault`
+ Passo 4 é quem escreve a nota, e o frontmatter do template está lá:
+
+```yaml
+---
+tipo: nota | decisao | pergunta | moc
+status: rascunho | viva | aberta | fechada
+data: AAAA-MM-DD
+origem: <path no repo, URL, ou "" se não houver>
+tags: [projeto-base]
+---
 ```
 
 ### 3. O path, sem hardcode no repo
@@ -104,30 +139,65 @@ VAULT="<caminho-do-vault>"           # substitua pelo path real
 node -e '
 const fs = require("fs"), os = require("os"), path = require("path");
 const home = os.homedir();
-if (!home) { console.error("HOME vazio — abortando"); process.exit(1); }
+// HOME vazio ou RELATIVO aborta: o alvo viraria um caminho relativo ao cwd,
+// e um HOME ausente cai no passwd — que é outro path, não o do usuário.
+if (!home || !path.isAbsolute(home)) { console.error("HOME inválido — abortando"); process.exit(1); }
 const dir = path.join(home, ".claude");
 const file = path.join(dir, "settings.json");
-fs.mkdirSync(dir, { recursive: true });
-const cur = fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, "utf8")) : {};
 const vault = process.argv[1];
-if (!vault || !fs.existsSync(vault)) { console.error("path do vault inválido: " + vault); process.exit(1); }
-if (fs.existsSync(file)) fs.copyFileSync(file, file + ".bak");
+// O path é validado ANTES de criar qualquer pasta: um path inválido não
+// deixa `~/.claude` recém-criado para trás.
+if (!vault || !path.isAbsolute(vault) || !fs.existsSync(vault)) {
+  console.error("path do vault inválido: " + vault); process.exit(1);
+}
+fs.mkdirSync(dir, { recursive: true });
+// O parse nunca ecoa o arquivo: um settings.json corrompido aborta SEM
+// imprimir a linha que contém o token.
+let cur = {};
+if (fs.existsSync(file)) {
+  try { cur = JSON.parse(fs.readFileSync(file, "utf8")); }
+  catch { console.error("settings.json ilegível (JSON inválido) — abortando"); process.exit(1); }
+}
+// O backup é COM TIMESTAMP e rotacionado: um .bak fixo seria sobrescrito na
+// 2ª rodada, sumindo com o estado original — que é o que tem a credencial.
+const stamp = Date.now();
+const baks = fs.readdirSync(dir)
+  .filter((f) => /^settings\.json\.\d+\.bak$/.test(f))
+  .sort()
+  .reverse();
+if (fs.existsSync(file)) {
+  const bak = file + "." + stamp + ".bak";
+  fs.copyFileSync(file, bak);
+  fs.chmodSync(bak, 0o600);
+  for (const old of baks.slice(0, Math.max(0, baks.length - 1))) {
+    fs.unlinkSync(path.join(dir, old));
+  }
+}
 const tmp = file + ".tmp";
-fs.writeFileSync(tmp, JSON.stringify({ ...cur, env: { ...(cur.env || {}), OBSIDIAN_VAULT: vault } }, null, 2) + "\n");
+const mode = fs.existsSync(file) ? fs.statSync(file).mode & 0o777 : 0o600;
+fs.writeFileSync(tmp, JSON.stringify({ ...cur, env: { ...(cur.env || {}), OBSIDIAN_VAULT: vault } }, null, 2) + "\n", { mode });
+fs.chmodSync(tmp, mode);
 fs.renameSync(tmp, file);
 ' "$VAULT"
 ```
 
-Três cuidados desse comando, todos deliberados:
+Cinco cuidados desse comando, todos deliberados:
 
 - **`~/.claude/settings.json` guarda credencial** (`ANTHROPIC_AUTH_TOKEN`,
   `GITHUB_PERSONAL_ACCESS_TOKEN`). O comando **preserva** as outras chaves, faz
-  `.bak` antes de escrever e escreve em `.tmp` + `rename` — uma escrita
+  backup antes de escrever e escreve em `.tmp` + `rename` — uma escrita
   truncada não apaga a credencial da sessão.
-- **`HOME` vazio** aborta o comando (sem ele o alvo viraria um caminho
-  relativo ao diretório atual).
-- **O path é validado** antes de gravar: um placeholder colado sem substituir
-  deixaria a skill resolvendo um vault inexistente.
+- **O parse não ecoa o arquivo.** Um `settings.json` corrompido aborta com
+  mensagem própria; o `SyntaxError` do Node imprimiria a linha do arquivo no
+  stderr — e essa linha é a que tem o token.
+- **O backup é rotacionado** (`settings.json.<epoch>.bak`, os 2 mais
+  recentes): um `.bak` fixo seria sobrescrito na segunda execução, e o estado
+  original — o que tem a credencial — sumiria do disco.
+- **O modo do arquivo é preservado** (`0600` por padrão): o `.tmp` nasce com o
+  umask do processo, e o `rename` trocaria um `600` por um `664`.
+- **`HOME` vazio ou relativo** aborta o comando (sem ele o alvo viraria um
+  caminho relativo ao diretório atual); **`HOME` ausente** cai no passwd, que
+  é outro path, não o do usuário.
 
 ⚠️ O `env` do `settings.json` vale a partir da **próxima sessão** do Claude
 Code — reinicie a sessão depois de rodar o comando. E o arquivo **não** deve
@@ -137,13 +207,27 @@ seção [Segredos](#segredos)).
 ### 4. O binding da skill (para o Claude Code descobrir)
 
 A skill deste repo só é descoberta pelo Claude Code depois do symlink de
-`.agents/skills/` → `~/.claude/skills/` (a receita completa está em
-[`claude-code.md`](./claude-code.md)):
+`.agents/skills/` → `~/.claude/skills/`. A receita **canônica** — symlink de
+**todas** as skills, de todos os agents e dos hooks — está em
+[`claude-code.md`](./claude-code.md) e é o único lugar que deve ser editado;
+este doc mostra só o caso desta skill:
 
 ```bash
+# rode na RAIZ do repo — o symlink aponta para o caminho relativo ao cwd
 mkdir -p ~/.claude/skills
 rm -rf ~/.claude/skills/obsidian-vault
 ln -sfn "$PWD/.agents/skills/obsidian-vault" ~/.claude/skills/obsidian-vault
+```
+
+> ⚠️ O `rm -rf` antes do `ln -sfn` não é decoração: `ln -sfn` sobre um
+> diretório **real** cria o link dentro dele. E `$PWD` exige que o comando
+> rode **na raiz do repo** — o symlink guarda o caminho absoluto de onde foi
+> criado.
+
+**Conferência** (o symlink não é o mesmo que a skill existir):
+
+```bash
+ls -l ~/.claude/skills/obsidian-vault    # → link para .agents/skills/obsidian-vault
 ```
 
 ### 5. O template
@@ -174,9 +258,9 @@ O resumo do contrato:
 
 | dá | não dá |
 |---|---|
-| notas em markdown com frontmatter e `[[wikilinks]]` | o **CLI do app exige o GUI rodando** — MEDIDO 2026-12-01: `/app/obsidian-cli --help` → `The CLI is unable to find Obsidian. Please make sure Obsidian is running and try again.` A automação do agent é sobre **arquivos** |
+| notas em markdown com frontmatter e `[[wikilinks]]` | o **CLI do app exige o GUI rodando** — MEDIDO 2026-12-01: `flatpak run --command=sh md.obsidian.Obsidian -c '/app/obsidian-cli --help'` → `The CLI is unable to find Obsidian. Please make sure Obsidian is running and try again.` A automação do agent é sobre **arquivos** |
 | **Bases** (core plugin, `bases: true` no `core-plugins.json`) — view de tabela sobre as notas | **sem gate**: nada no CI mede o conteúdo do vault |
-| template por pasta (`9 Modelos/`) | **sem sync por padrão**: a parte canônica está no git; a pessoal depende do usuário |
+| template por pasta (`9 Modelos/`) | **sem sync repo↔vault**: o core plugin `sync` do Obsidian está ligado no vault medido, mas ele sincroniza o **vault** entre máquinas — a parte canônica está no **git**, e são dois mecanismos diferentes |
 | um vault para todos os projetos | **segredo**: token, senha e chave **nunca** entram no vault |
 
 ## Segredos
@@ -202,3 +286,7 @@ por isso o `OBSIDIAN_VAULT` pode ir lá, e por isso **nada mais** deveria ir.
 - [`claude-code.md`](./claude-code.md) — a receita do binding por symlink
 - [Plano de 2026-12-01](../superpowers/plans/2026-12-01-obsidian-segundo-cerebro.md)
 - [`dry.md`](../../.agents/specs/conventions/dry.md) — a regra de dono do fato
+
+---
+
+**Mantido por:** projeto-base contributors

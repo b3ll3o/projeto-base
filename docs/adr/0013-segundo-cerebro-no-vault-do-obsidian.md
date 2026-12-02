@@ -152,7 +152,7 @@ skill exige — mais a revisão humana. O preço está declarado em **Consequên
   dependa dele vai funcionar só com o app aberto — a integração do agent é
   sobre arquivos, por isso.
 - **O vault é um arquivo markdown comum.** Ele não tem permissão nem
-  criptografia: segredo dentro dele vaza. Daí a proibição do §4.
+  criptografia: segredo dentro dele vaza. Daí a proibição do §5.
 
 ### O que NÃO mudou
 
