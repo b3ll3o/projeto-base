@@ -20,11 +20,15 @@ vault que **não existia no disco**:
 
 ```text
 $ cat ~/.var/app/md.obsidian.Obsidian/config/obsidian/obsidian.json
-{"vaults":{"9a278e2fbe4d78a4":{"path":"/home/leo/Documentos/Obsidian Vault","ts":1777947809149,"open":true}}}
+{"vaults":{"9a278e2fbe4d78a4":{"path":"<vault>","ts":1777947809149,"open":true}}}
 
-$ ls "/home/leo/Documentos/Obsidian Vault"
-ls: cannot access '/home/leo/Documentos/Obsidian Vault': No such file or directory
+$ ls "<vault>"
+ls: cannot access '<vault>': No such file or directory
 ```
+
+> O path da máquina foi redigido no registro acima (`<vault>`): a **medida** é
+> que o app apontava para uma pasta que **não existia** — o path em si não é
+> informação do projeto, e nenhum arquivo versionado deste repo depende dele.
 
 Duas medições fecham o desenho:
 
@@ -33,9 +37,14 @@ Duas medições fecham o desenho:
   → `The CLI is unable to find Obsidian. Please make sure Obsidian is running
   and try again.` A integração do agent, portanto, é sobre **arquivos** — e
   não sobre o CLI.
-- **O repo não tinha nada de Obsidian.** MEDIDO 2026-12-01:
-  `grep -rli obsidian .agents/ docs/ AGENTS.md README.md` → 0 resultado. Era
-  lacuna nomeada (regra do `AGENTS.md` §1.2).
+- **O repo não tinha CONTRATO de Obsidian.** MEDIDO 2026-12-01:
+  `git grep -l -i obsidian c130cf41 -- .agents/ docs/ AGENTS.md README.md` →
+  **2 arquivos** — a skill [`graphify`](../../.agents/skills/graphify/SKILL.md) e
+  o seu `references/exports.md`. O `graphify` **já exporta para um vault**
+  (`--obsidian`, um arquivo por nó). O que não existia era a regra de
+  **propriedade**: ninguém dizia quem é o dono do que mora num vault, e uma
+  ferramenta que escreve lá e um agent que anota lá disputavam o mesmo espaço
+  sem combinado. Era lacuna nomeada (regra do `AGENTS.md` §1.2).
 
 O risco que este ADR fecha não é técnico: é **de propriedade**. Um "segundo
 cérebro" que guarda fato passa a ter **dois donos** para o mesmo fato — e a
@@ -46,8 +55,8 @@ convenção `dry.md` exige uma representação só.
 ### 1. O vault fica FORA do repo; o repo guarda o CONTRATO
 
 O **conteúdo** (as notas) vive na máquina, em
-`~/Documentos/Obsidian Vault/1 Projetos/projeto-base/`. O **contrato** (como
-usar, o que nunca entra, onde está o dono de cada coisa) vive no repo:
+`<vault>/1 Projetos/<projeto>/`. O **contrato** (como usar, o que nunca entra,
+onde está o dono de cada coisa) vive no repo:
 
 | artefato | o que é |
 |---|---|
@@ -64,37 +73,68 @@ Uma nota **aponta** para o artefato canônico (ADR, doc, issue); ela **não** o
 copia. Se a nota repetir o fato, o fato tem dois donos — e a que perde é a
 cópia, porque não tem dono declarado.
 
-### 3. O path é binding de máquina, e não entra no repo
+### 3. O path é binding de máquina, e nada versionado depende dele
 
 O path do vault é resolvido em runtime: `$OBSIDIAN_VAULT` primeiro, senão o
-registro do próprio Obsidian. **Nenhum arquivo versionado escreve um path de
-máquina** — é o mesmo movimento do symlink do Claude Code
+registro do próprio Obsidian. **Nenhum arquivo versionado depende de um path
+de máquina** — nenhum doc, gate ou script deste repo lê o path do vault; a
+menção a path em arquivo versionado é **registro de medição**, nunca
+instrução. É o mesmo movimento do symlink do Claude Code
 ([ADR-0009](./0009-pasta-unica-de-tooling-de-ia.md)).
 
-### 4. O que NUNCA entra no vault
+### 4. O caminho: rascunho → fato, e o vault ausente
+
+Dois casos resolvidos aqui, porque os dois são decisão e não detalhe de
+execução:
+
+- **Promoção.** O rascunho vira fato pelo fluxo normal do repo — ADR em
+  `docs/adr/`, doc canônico ou issue — e a nota passa a **apontar** para o
+  artefato (campo `origem`). A nota guarda o rastro, não a lei. O processo é o
+  Passo 5 da skill `obsidian-vault`.
+- **Vault ausente.** Numa máquina sem vault configurado, isso é uma **saída
+  válida**, não um erro: a task segue sem o vault e a skill declara
+  `vault: ausente` na saída, com o comando que mediu. Nenhum agent cria a
+  pasta do app no lugar do usuário.
+
+### 5. O que NUNCA entra no vault
 
 - segredo, token, senha, chave de API;
 - cópia de um fato que já tem dono no repo;
 - dado pessoal de terceiro;
-- documento gerado (o repo é o dono do artefato).
+- documento gerado (o repo é o dono do artefato);
+- conteúdo que uma **ferramenta** já tem por dono — o export do `graphify` é
+  dono dos arquivos que ele escreve, e o agent não os reescreve.
 
-### 5. Nenhum gate novo
+### 6. O que já escrevia num vault: o `graphify`
+
+O `graphify` exporta um arquivo por nó para um vault (`--obsidian
+--obsidian-dir <dir>`). O contrato novo **não muda esse comportamento** — ele
+declara quem é o dono de cada coisa:
+
+| material | dono |
+|---|---|
+| nota escrita por um agent (decisão, pergunta, referência) | o **vault**, com o frontmatter da skill |
+| arquivo gerado pelo `graphify` | o **`graphify`** — entra no vault como está, e o agent não o reescreve |
+| fato do projeto | o **repo** |
+
+### 7. Nenhum gate novo
 
 O vault não está no repo, então **nenhum gate do CI poderia medir o
 conteúdo dele**. Em vez de fabricar um gate cego (uma classe que o
 [`guard-classes.md`](../../.agents/specs/conventions/guard-classes.md) reprova
 por construção), o instrumento é o **frontmatter obrigatório da nota** — que a
-skill exige — mais a revisão humana. O preço está declarado na §3.
+skill exige — mais a revisão humana. O preço está declarado em **Consequências**.
 
 ## Consequências
 
 ### O que mudou
 
 - O repo ganhou uma skill (`obsidian-vault`), um doc de integração e este
-  ADR — e **nenhum** path de máquina, nenhum gate novo, nenhuma dependência.
+  ADR — e **nenhum** arquivo que dependa de um path de máquina, nenhum gate
+  novo, nenhuma dependência.
 - A máquina ganhou o vault com a estrutura por projeto
-  (`1 Projetos/projeto-base/`, com `1 Notas`, `2 Decisoes`, `3 Perguntas` e
-  `9 Modelos`).
+  (`<vault>/1 Projetos/<projeto>/`, com `1 Notas`, `2 Decisoes` e
+  `3 Perguntas`) e os modelos na raiz do vault (`<vault>/9 Modelos/`).
 - O `AGENTS.md` §3.2 indexa a skill; os 6 rodapés de versão subiram para
   `1.42.0`.
 
@@ -105,6 +145,9 @@ skill exige — mais a revisão humana. O preço está declarado na §3.
   sobrou — e é menos do que um gate mediria.
 - **Sem sync por padrão.** A parte canônica está no git; a pessoal depende do
   usuário (o Obsidian Sync ou um backup próprio).
+- **O material do vault morre com a máquina.** Quem sai do projeto leva o
+  rascunho; o que sobrevive é o **fato**, porque ele foi promovido para o
+  repo. É o motivo de a promoção não ser opcional.
 - **O CLI do app não serve para automação headless.** Qualquer integração que
   dependa dele vai funcionar só com o app aberto — a integração do agent é
   sobre arquivos, por isso.

@@ -35,7 +35,7 @@ matrix_specialist_routing_warnings: 0
 matrix_specialist_routing_warnings_detail: ""
 proceed: true
 gaps_detectados:
-  - "**O vault registrado pelo Obsidian não existia no disco.** MEDIDO 2026-12-01: `cat ~/.var/app/md.obsidian.Obsidian/config/obsidian/obsidian.json` → `{\"vaults\":{\"9a278e2fbe4d78a4\":{\"path\":\"/home/leo/Documentos/Obsidian Vault\",\"ts\":1777947809149,\"open\":true}}}` e `ls \"/home/leo/Documentos/Obsidian Vault\"` → `No such file or directory`. Um vault que o app aponta e que não existe é um ponteiro quebrado: o Obsidian abre e não acha o vault."
+  - "**O vault registrado pelo Obsidian não existia no disco.** MEDIDO 2026-12-01: `cat ~/.var/app/md.obsidian.Obsidian/config/obsidian/obsidian.json` → `{\"vaults\":{\"9a278e2fbe4d78a4\":{\"path\":\"<vault>\",\"ts\":1777947809149,\"open\":true}}}` e `ls \"/home/leo/Documentos/Obsidian Vault\"` → `No such file or directory`. Um vault que o app aponta e que não existe é um ponteiro quebrado: o Obsidian abre e não acha o vault."
   - "**O CLI do Obsidian não serve para um agente sem tela.** MEDIDO 2026-12-01: `flatpak run --command=sh md.obsidian.Obsidian -c '/app/obsidian-cli --help'` → `The CLI is unable to find Obsidian. Please make sure Obsidian is running and try again.` — o binário existe no flatpak, mas exige o app GUI rodando e a opção de CLI ligada na Settings. A integração do agente tem de ser sobre ARQUIVOS, não sobre o CLI."
   - "**Não existe no repo qualquer artefato de Obsidian.** MEDIDO 2026-12-01: `ls .agents/skills | grep -i obsidian` → vazio; `grep -rli obsidian .agents/ docs/ AGENTS.md README.md` → 0 resultado. O segundo cérebro, se existe, não está registrado em lugar nenhum do padrão."
   - "**A contagem de skills aparece em três lugares e uma delas já mente.** MEDIDO 2026-12-01: `README.md:16` diz 35 skills, `README.md:36` e o rodapé dizem 36, e `.agents/skills/find-skills/SKILL.md:28` diz 35 skills e 48 agents. A contagem é um claim: ela morre com a próxima skill."
@@ -66,8 +66,8 @@ gaps_detectados:
 | medida | valor | comando |
 |--------|-------|---------|
 | instalação | flatpak `md.obsidian.Obsidian`, **1.15.1** | `flatpak info md.obsidian.Obsidian` |
-| vault registrado | `/home/leo/Documentos/Obsidian Vault` (`open: true`) | `cat ~/.var/app/md.obsidian.Obsidian/config/obsidian/obsidian.json` |
-| pasta do vault | **não existia** (criada nesta demanda) | `ls \"/home/leo/Documentos/Obsidian Vault\"` |
+| vault registrado | `<vault>` (`open: true`) — path redigido | `cat ~/.var/app/md.obsidian.Obsidian/config/obsidian/obsidian.json` |
+| pasta do vault | **não existia** (criada nesta demanda) | `ls "<vault>"` |
 | CLI do app | `/app/obsidian-cli` existe, mas exige o GUI rodando | `flatpak run --command=sh md.obsidian.Obsidian -c '/app/obsidian-cli --help'` |
 | core plugins | `bases: true` (Bases é core desde 1.9) | `cat "<vault>/.obsidian/core-plugins.json"` |
 

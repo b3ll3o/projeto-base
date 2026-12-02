@@ -22,7 +22,7 @@
 | `.agents/skills/<name>/SKILL.md` | Definição canônica da skill | 37 arquivos — `ls -d .agents/skills/*/ \| wc -l` |
 | `.agents/memory/<name>.md` | Memória acumulada por agent | 51 arquivos — `ls .agents/memory/*.md \| wc -l` |
 | `.agents/workflows/<id>.md` | Workflow detalhado | 18 arquivos — `ls .agents/workflows/*.md \| wc -l` |
-| `.agents/specs/conventions/*.md` | Convenções do repo | 37 arquivos (30 convenções + o índice e 6 apêndices) — `ls .agents/specs/conventions/*.md \| wc -l` |
+| `.agents/specs/conventions/*.md` | Convenções do repo | 38 arquivos (31 convenções + o índice e 6 apêndices) — `ls .agents/specs/conventions/*.md \| wc -l` |
 | `.agents/hooks/pretooluse-block-pnpm-lock.mjs` | Guard de escrita no lockfile | pipe-testado; inerte até `/hooks` |
 | `.agents/hooks/posttooluse-stack-review.sh` | Reviewer pós-edição, em modo feedback | pipe-testado; inerte até `/hooks` |
 | `.agents/settings.json` | Registra os dois hooks | válido; recarrega no `/hooks` |

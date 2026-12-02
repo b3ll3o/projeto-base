@@ -38,6 +38,10 @@ Diferença em relação aos outros dois agentes de doc do catálogo:
   documentou.
 - Um doc existe mas **contradiz** o código (versão, comando, path, contrato).
 - Auditoria periódica de saúde da documentação (cron, pré-release, on-demand).
+- A demanda é sobre o **segundo cérebro** (o vault do Obsidian): "anota isso",
+  "o que já foi decidido sobre X", "abre a pergunta" — o dono do vault é este
+  agent, e a skill [`obsidian-vault`](../skills/obsidian-vault/SKILL.md) é o
+  processo.
 
 ## Quando NÃO me invocar
 
@@ -164,7 +168,7 @@ Ela é o **processo**; este agent é o **papel**.
 - `explanation`: contexto → decisão → consequências → alternativas.
 - `tutorial`: do zero ao resultado, sem salto não explicado.
 
-### Passo 4b — Decidir onde a nota vai (skill `obsidian-vault`)
+### Passo 4b — Consultar o vault antes de decidir, e decidir onde a nota vai (skill `obsidian-vault`)
 
 Nem todo material é doc do repo: rascunho, pergunta aberta e referência externa
 vão para o **vault do Obsidian** (que fica na máquina, fora do repo). Carrego a
@@ -174,6 +178,11 @@ o que nunca entra). Ela é o **processo**; este agent é o **papel**.
 A régua: **o repo é o dono do fato; o vault é o dono do rascunho, da pergunta e
 do ponteiro.** A nota aponta para o artefato canônico — ela não o copia. A
 decisão e o preço estão no [ADR-0013](../../docs/adr/0013-segundo-cerebro-no-vault-do-obsidian.md).
+
+A **consulta vem antes da decisão**: quem vai decidir algo passa por aqui
+antes, para ler o que o projeto já anotou (Passo 2 da skill). O vault ausente
+é uma **saída válida** — eu sigo sem ele e digo isso; eu não crio a raiz do
+vault (quem cria é o app).
 
 ### Passo 5 — Verificar antes de dizer que terminou
 

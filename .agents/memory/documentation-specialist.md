@@ -11,9 +11,12 @@ description: Memória acumulada do agent documentation-specialist — a matriz d
 
 ### 2026-12-02 — O segundo cérebro é rascunho; o repo é o fato
 
-**Contexto:** o Obsidian está instalado na máquina (flatpak 1.15.1) e o app
-apontava para um vault que não existia no disco. O repo não tinha nada de
-Obsidian — era lacuna nomeada.
+**Contexto:** o Obsidian está instalado na máquina (MEDIDO 2026-12-02:
+`flatpak info md.obsidian.Obsidian` → `Versão: 1.15.1`) e o app apontava para
+um vault que **não existia** no disco (MEDIDO: `cat
+~/.var/app/md.obsidian.Obsidian/config/obsidian/obsidian.json` → o registro
+aponta para uma pasta; `ls "<vault>"` → `No such file or directory`). O repo
+não tinha **contrato** de Obsidian — era lacuna nomeada.
 
 **Decisão:** o **vault** (na máquina, fora do repo) é dono do **rascunho, da
 pergunta e do ponteiro**; o **repo** é dono do **fato**. A nota aponta para o

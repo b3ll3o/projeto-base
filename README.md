@@ -287,10 +287,10 @@ O `AGENTS.md` da raiz é o ponto de entrada de **todas** as ferramentas. Os arqu
 | GitHub Copilot | ✅ | `.github/copilot-instructions.md` — [receita](./docs/integrations/copilot.md) |
 | Cline / Roo Code | ✅ | `.clinerules` (legado) — [receita](./docs/integrations/cline.md) |
 | Cody | ✅ | `.vscode/cody.json` (recipes) — [receita](./docs/integrations/cody.md) |
+| Obsidian (segundo cérebro) | ✅ (skill `obsidian-vault`) | **não** lê `AGENTS.md` — o vault (rascunho, pergunta, ponteiro) fica na **máquina, fora do repo**; o repo guarda o **fato**: [receita](./docs/integrations/obsidian.md) · [ADR-0013](./docs/adr/0013-segundo-cerebro-no-vault-do-obsidian.md) |
 
 Detalhes em [`docs/TEMPLATE_USAGE.md`](./docs/TEMPLATE_USAGE.md).
 
-> **Segundo cérebro (Obsidian).** O vault do Obsidian — rascunho, pergunta e ponteiro — fica na **máquina, fora do repo**; o repo guarda o **fato** (ADR, doc canônico, issue), e a skill [`obsidian-vault`](./.agents/skills/obsidian-vault/SKILL.md) diz qual material vai para onde. Decisão: [ADR-0013](./docs/adr/0013-segundo-cerebro-no-vault-do-obsidian.md) · receita: [`docs/integrations/obsidian.md`](./docs/integrations/obsidian.md).
 > **Uma pasta só.** Toda a tooling de IA do template vive em **`.agents/`** — agents, skills, memórias, workflows, convenções, hooks e o binding. **Não existe `.claude/`**: se a ferramenta criar a pasta por acidente, o conteúdo é migrado para `.agents/` e a pasta removida (regra em [`AGENTS.md` §1.3](./AGENTS.md), gate `check-pasta-unica`).
 
 ## Versão & Licença
