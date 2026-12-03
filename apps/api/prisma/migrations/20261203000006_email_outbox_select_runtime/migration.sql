@@ -1,0 +1,31 @@
+-- Migration: email_outbox — o runtime passa a PODER LER a própria fila
+-- (T3 do plano de email transacional, 2026-12-03).
+--
+-- POR QUE ESTA MIGRATION EXISTE
+--
+-- A migration `20261203000000_email_outbox` deu ao papel `app_runtime` só o
+-- verbo INSERT — a ideia era que o runtime só ESCREVE a linha (é o `save()`
+-- da mutação) e que quem lê é o worker, com a credencial de sistema.
+--
+-- MEDIDO 2026-12-03: com o SELECT negado, a policy de leitura da outbox
+-- (`email_outbox_leitura`) é uma GUARDA QUE NUNCA DISPARA. O `REVOKE`
+-- já barra a leitura por completo — e a policy, que existe para separar
+-- "a linha da minha empresa" de "a linha global" e "a linha da empresa
+-- vizinha", não é exercitada por ninguém. Uma policy que não pode disparar
+-- é a mesma classe de defeito do gate que passa verde porque nunca roda
+-- (ver `guard-classes.md`): ela documenta uma garantia que o banco não
+-- pratica.
+--
+-- A correção é dar o verbo ao papel e DEIXAR A POLICY SEPARAR: o runtime
+-- lê, e o que ele lê é exatamente a fila da empresa dele. A linha global (o
+-- token do reset de senha) continua INVISÍVEL — e isso agora é medido pelo
+-- spec (`email-outbox-rls.integration.spec.ts`), em vez de ser trivial.
+--
+-- ⚠️ POR QUE ISSO NÃO ABRE A SUPERFÍCIE QUE PARECE:
+-- - o runtime não tem UPDATE nem DELETE (quem despacha e marca enviado é o
+--   worker, com a credencial de sistema);
+-- - o que ele lê é a fila DA EMPRESA DELE — a RLS filtra;
+-- - o `payload` da linha global (o token cru do reset) segue invisível
+--   para qualquer sessão de empresa, e a spec mede isso.
+
+GRANT SELECT ON email_outbox TO app_runtime;
