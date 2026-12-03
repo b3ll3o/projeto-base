@@ -27,6 +27,7 @@
     "pr:marker": "tsx tooling/scripts/pr-refresh-gate.ts",
     "pr:review-check": "tsx tooling/scripts/pr-review-gate.ts",
     "stack:review": "tsx tooling/scripts/stack-code-reviewer.ts",
+    "supervisao:subagents": "tsx tooling/scripts/supervisao-subagents.ts",
     "docs:sync": "tsx tooling/scripts/doc-sync.ts",
     "weekly:docs-sync": "tsx tooling/scripts/weekly-docs-sync.ts",
     "tooling:bump-version": "tsx tooling/scripts/bump-version.ts",

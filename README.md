@@ -13,7 +13,7 @@ Um **monorepo base reutilizável** que implementa o **padrão genérico de agent
 **Diferencial:** enquanto o template anterior era genérico para qualquer projeto, este é um **monorepo base opinativo** com:
 
 - Apps `apps/api` (NestJS) + `apps/web` (Next.js) **já implementados** — **6 módulos** em `apps/api/src/modules/` (`auth`, `feature-flags`, `health`, `profiles`, `tenancy`, `users`), em camadas `domain/`, `application/`, `infrastructure/`. O app é **multi-tenant por empresa** (RLS no Postgres), com **RBAC por perfil**, **feature flags** e **administração de sistema** (usuários, empresas, perfis).
-- **49 agents** (12 genéricos + 2 routers + 8 specialists de stack + 7 de auditoria + 1 de documentação + 19 do kit) + 3 arquivos companheiros em `telemetry-specialist/`, interoperáveis via skill `agents:coordinate`; **35 skills + 18 workflows + 31 convenções canônicas**
+- **49 agents** (12 genéricos + 2 routers + 8 specialists de stack + 7 de auditoria + 1 de documentação + 19 do kit) + 3 arquivos companheiros em `telemetry-specialist/`, interoperáveis via skill `agents:coordinate`; **37 skills + 18 workflows + 31 convenções canônicas**
 - **Paradigma DDD + Hexagonal** canônico (ADR-0001) com guardiões automáticos
 - **OpenTelemetry cross-stack** (backend + frontend + Collector)
 - **CI Defense-in-Depth** em 3 camadas
@@ -31,9 +31,9 @@ projeto-base/
 ├── CHANGELOG.md           # o histórico das versões (Keep a Changelog)
 ├── .agents/
 │   ├── agents/            # 49 agents (12 genéricos + 2 routers + 8 de stack + 7 de auditoria + 1 de documentação + 19 do kit)
-│   │                      # catálogo nominal, com papel e memória: AGENTS.md §3
+│   │                      # catálogo nominal, com papel e memória: AGENTS-catalogo.md
 │   ├── memory/            # 51 memórias (49 agents + state-aware-planning + _template)
-│   ├── skills/            # 36 skills — coordenação, routing, auditoria, UI, terceiro adaptadas (agent↔skill: AGENTS.md §3.2)
+│   ├── skills/            # 37 skills — coordenação, routing, auditoria, UI, terceiro adaptadas (agent↔skill: AGENTS-catalogo.md §3.2)
 │   ├── hooks/             # 2 hooks do Claude Code (guard do lockfile + reviewer pós-edição)
 │   ├── settings.json      # binding do Claude Code: registra os 2 hooks
 │   ├── specs/conventions/ # 31 convenções (ver AGENTS.md §6)
@@ -62,7 +62,7 @@ projeto-base/
     ├── TEMPLATE_USAGE.md  # Guia principal (≤ 300 linhas)
     ├── MONOREPO.md        # convenções de monorepo
     ├── STACK.md           # stack escolhida e justificativas
-    └── integrations/      # Integração por ferramenta: claude-code, cursor, windsurf, aider, continue, copilot, cline, cody
+    └── integrations/      # Integração por ferramenta: claude-code, cursor, windsurf, aider, continue, copilot, cline, cody, obsidian
 ```
 
 ## Como executar localmente
@@ -241,12 +241,12 @@ Detalhes completos em [`AGENTS.md`](./AGENTS.md) (seção §1).
 
 ## Agents Inclusos
 
-**48 agents** no catálogo — o catálogo nominal (agent, papel e memória de cada um) é o [`AGENTS.md` §3 e §3.2](./AGENTS.md); o README só aponta, não duplica.
+**49 agents** no catálogo — o catálogo nominal (agent, papel e memória de cada um) é o [`AGENTS.md` §3 e §3.2](./AGENTS.md); o README só aponta, não duplica.
 
 - **Genéricos (12):** `agent-architect`, `orchestrator`, `explorer`, `code-reviewer`, `stack-code-reviewer`, `security-auditor`, `doc-sync`, `refactorer`, `test-writer`, `tdd-enforcer`, `doc-writer`, `task-manager`
 - **Routers (2):** `review-router` (dispensa reviewers em paralelo após task DONE), `specialist-router` (pré-planejamento; bloqueia se `gap_detected`)
 - **Specialists de stack (8):** `monorepo-specialist`, `nestjs-specialist`, `nextjs-specialist`, `docker-specialist`, `telemetry-specialist`, `ux-design-specialist`, `multi-tenant-specialist`, `e2e-specialist`
-- **Specialists de auditoria (6):** `prisma-db-specialist`, `openapi-contract-specialist`, `otelcol-infra-specialist`, `docker-prod-specialist`, `release-versioning-specialist`, `finding-orchestrator`
+- **Specialists de auditoria (7):** `prisma-db-specialist`, `openapi-contract-specialist`, `otelcol-infra-specialist`, `docker-prod-specialist`, `release-versioning-specialist`, `finding-orchestrator`, `event-driven-auditor`
 - **Documentação (1):** `documentation-specialist` — dono da doc da aplicação (matriz de cobertura, drift, frescor); carrega a skill `documentation-audit`
 - **Kit de documentação (19):** 14 specialists (um por item do kit) + 5 auditadores (um por pilar) — a matriz está em [`kit-documentacao.md`](./.agents/specs/conventions/kit-documentacao.md)
 
@@ -287,6 +287,7 @@ O `AGENTS.md` da raiz é o ponto de entrada de **todas** as ferramentas. Os arqu
 | GitHub Copilot | ✅ | `.github/copilot-instructions.md` — [receita](./docs/integrations/copilot.md) |
 | Cline / Roo Code | ✅ | `.clinerules` (legado) — [receita](./docs/integrations/cline.md) |
 | Cody | ✅ | `.vscode/cody.json` (recipes) — [receita](./docs/integrations/cody.md) |
+| Obsidian (segundo cérebro) | ⚙️ parcial (doc + skill `obsidian-vault`) | **não** lê `AGENTS.md` — o vault (rascunho, pergunta, ponteiro) fica na **máquina, fora do repo**; o repo guarda o **fato**: [receita](./docs/integrations/obsidian.md) · [ADR-0013](./docs/adr/0013-segundo-cerebro-no-vault-do-obsidian.md). O ⚙️ é **a integração existir como doc + skill**, não o app funcionar: o CLI do Obsidian exige o Obsidian **rodando** (MEDIDO 2026-12-01: `flatpak run --command=sh md.obsidian.Obsidian -c '/app/obsidian-cli --help'` → `The CLI is unable to find Obsidian. Please make sure Obsidian is running and try again.`), e a integração do agent é sobre **arquivos** |
 
 Detalhes em [`docs/TEMPLATE_USAGE.md`](./docs/TEMPLATE_USAGE.md).
 
@@ -294,6 +295,6 @@ Detalhes em [`docs/TEMPLATE_USAGE.md`](./docs/TEMPLATE_USAGE.md).
 
 ## Versão & Licença
 
-**Versão:** 1.41.0 — re-medido do disco em **2026-12-01**: `ls .agents/agents/*.md | wc -l` = **49** agents · `ls .agents/memory/*.md | wc -l` = **51** memórias (1 por agent + `state-aware-planning` + `_template`) · `ls .agents/skills/*/SKILL.md | wc -l` = **36** skills · `ls .agents/workflows/*.md | wc -l` = **18** workflows · `ls .agents/specs/conventions/*.md | grep -vE 'README|gaps|examples|historico|apendice' | wc -l` = **31** convenções (o número inclui a convenção `estilizacao` e os companions `estilizacao-acessibilidade` e `estilizacao-contraste`) · `ls apps/api/src/modules/ | wc -l` = **6** módulos · `ls .agents/hooks/ | wc -l` = **2** hooks · **0** wrappers — a pasta `.claude/` saiu do repo (2026-11-09); o binding do Claude Code é o symlink em `~/.claude/`, que aponta para `.agents/` (receita em [`docs/integrations/claude-code.md`](./docs/integrations/claude-code.md)).
+**Versão:** 1.42.0 — re-medido do disco em **2026-12-02**: `ls .agents/agents/*.md | wc -l` = **49** agents · `ls .agents/memory/*.md | wc -l` = **51** memórias (1 por agent + `state-aware-planning` + `_template`) · `ls .agents/skills/*/SKILL.md | wc -l` = **37** skills · `ls .agents/workflows/*.md | wc -l` = **18** workflows · `ls .agents/specs/conventions/*.md | grep -vE 'README|gaps|examples|historico|apendice' | wc -l` = **31** convenções (o número inclui a convenção `estilizacao` e os companions `estilizacao-acessibilidade` e `estilizacao-contraste`) · `ls apps/api/src/modules/ | wc -l` = **6** módulos · `ls .agents/hooks/ | wc -l` = **2** hooks · **0** wrappers — a pasta `.claude/` saiu do repo (2026-11-09); o binding do Claude Code é o symlink em `~/.claude/`, que aponta para `.agents/` (receita em [`docs/integrations/claude-code.md`](./docs/integrations/claude-code.md)).
 
 A `1.14.0` adiciona o `documentation-specialist` (+1 agent, +1 memória), a skill `documentation-audit` (+1) e a convenção `documentacao` (+1) — e corrige os fatos errados da versão anterior: Node ≥ 20 → ≥ 22.6.0, `openssl rand -base64 48` → `-hex 32` nas senhas de papel, "três modos" → dois, e a lista de agents (faltavam os 6 de auditoria). A **tag do template** é a dos 6 footers (o de [`docs/MONOREPO.md`](./docs/MONOREPO.md) manda), extraída pelo `release-template.yml` — este rodapé não a define. A `1.26.0` adiciona o conjunto de system design canônico ([`docs/system-design/`](./docs/system-design/README.md) — 7 documentos: contexto, módulo, dados, segurança, operação, extensão e o índice) com o **ADR-0010** e o **template** que um app derivado copia; nenhum arquivo de `apps/`, `packages/` ou `infra/` mudou. A `1.27.0` faz o **código casar com esse desenho**: a rota de health sai do rate limit global, a escrita aceita `Idempotency-Key` (a tabela `idempotency_keys` + um interceptor global), o papel de runtime ganha `statement_timeout = '8s'` e a correlação da auditoria passa a ser a mesma da resposta — com os **ADRs 0011 e 0012** e 2 migrations. **Licença:** MIT.

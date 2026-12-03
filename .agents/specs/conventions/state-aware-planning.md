@@ -53,7 +53,7 @@ composto por:
 
 ## §2. Quem é obrigado a aplicar
 
-Lista **exata** (atualizar em `AGENTS.md §3` se catálogo mudar):
+Lista **exata** (atualizar em [`AGENTS-catalogo.md`](../../../AGENTS-catalogo.md) se catálogo mudar):
 
 - **Gatekeepers/orquestradores:**
   - `specialist-router` (pré-planner camada 1)

@@ -9,6 +9,56 @@ description: Memória acumulada do agent documentation-specialist — a matriz d
 
 ## Decisões Tomadas
 
+### 2026-12-03 — O dono do vault é o dono do segundo cérebro — e o roteador precisa saber
+
+**Contexto:** MEDIDO 2026-12-03, no PR #206: a matriz canônica
+`specialist-routing.md` **não tinha nenhuma** `demand_keyword` de vault, e as
+4 demandas do dono do segundo cérebro ("anota isso no vault do obsidian",
+"abre a pergunta", "o que já foi decidido sobre tenancy", "segundo cérebro do
+projeto") caíam todas em `monorepo-specialist`, com `gap_detected: false` — ou
+seja, **silenciosamente no agent errado**. A skill `obsidian-vault` já
+declarava o gatilho ("anota isso", "o que já foi decidido sobre X", "abre a
+pergunta"), mas a matriz não o reflectia: o dono estava escrito no `AGENTS.md`
+e no frontmatter do agent, e em nenhum lugar que o classificador lê.
+
+**Decisão:** a matriz `specialist-routing.md` ganha a `demand_keyword` do
+segundo cérebro (com as frases de gatilho da skill `obsidian-vault`, e **sem**
+"nota" genérica — `nota` puxaria qualquer demanda de anotação) e o
+`path_glob` de `.agents/skills/obsidian-vault/**`. E os **Passos** do meu
+corpo foram **renumerados**: o "Passo 4b — Consultar o vault" (numerado
+DEPOIS do "Passo 4 — Escrever", mas com o texto dizendo "consultar o vault
+**antes de decidir**") virou **Passo 4**, e a escrita virou **Passo 5** — os
+passos são numerados 1..N sem letra, e a consulta vem ANTES da escrita.
+
+**Consequências:** MEDIDO 2026-12-03, com o classificador headless
+(`pnpm specialist:route`), as 4 demandas devolvem `documentation-specialist` e
+`gap_detected: false`. O `description` do meu frontmatter passou a citar o
+segundo cérebro — o frontmatter é o que o harness lê para **descobrir e
+escolher** o agent, e o dono do segundo cérebro que não se anuncia não é
+descoberto.
+
+### 2026-12-02 — O segundo cérebro é rascunho; o repo é o fato
+
+**Contexto:** o Obsidian está instalado na máquina (MEDIDO 2026-12-02:
+`flatpak info md.obsidian.Obsidian` → `Versão: 1.15.1`) e o app apontava para
+um vault que **não existia** no disco (MEDIDO: `cat
+~/.var/app/md.obsidian.Obsidian/config/obsidian/obsidian.json` → o registro
+aponta para uma pasta; `ls "<vault>"` → `No such file or directory`). O repo
+não tinha **contrato** de Obsidian — era lacuna nomeada.
+
+**Decisão:** o **vault** (na máquina, fora do repo) é dono do **rascunho, da
+pergunta e do ponteiro**; o **repo** é dono do **fato**. A nota aponta para o
+artefato canônico pelo campo `origem` e **não** o copia — dois donos para o
+mesmo fato é o defeito que a convenção `dry.md` reprova. O vault fica fora do
+repo porque o repo é público e versionado, e porque o binding de path é da
+máquina (como o symlink do Claude Code, ADR-0009).
+
+**Consequências:** eu ganho o **Passo 4** (consultar o vault antes de decidir,
+e decidir onde a nota vai) e a skill `obsidian-vault` (o processo: descobrir o
+path, frontmatter, o que nunca entra). O preço declarado: **nenhum gate do CI
+mede o conteúdo do vault** — ele não está no repo — e o instrumento é o
+frontmatter obrigatório da nota mais a revisão humana.
+
 ### 2026-11-18 — O escopo que sobrou depois do kit
 
 **Contexto:** o kit de documentação moderna (14 itens, 5 pilares) deu dono a

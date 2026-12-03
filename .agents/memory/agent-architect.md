@@ -79,7 +79,7 @@ description: Memória acumulada do agent-architect — decisões sobre criação
 ## Lições Aprendidas
 
 - ❌ Criar agent sem pesquisar referências canônicas gera inconsistência
-- ❌ Esquecer de atualizar AGENTS.md §3 quebra o catálogo
+- ❌ Esquecer de atualizar AGENTS-catalogo.md quebra o catálogo
 - ❌ Memory file sem template inicial fica vazio indefinidamente
 
 ## Sugestões de Evolução

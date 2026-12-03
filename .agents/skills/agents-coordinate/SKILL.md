@@ -27,11 +27,12 @@ Esta skill está organizada em sub-documentos. Cada um foca em um aspecto:
 | §1 Protocolo de Handoff | [`protocolos/dispatch.md`](./protocolos/dispatch.md) | Schema canônico de dispatch + exemplo real |
 | §2 Mecanismos de Despacho | (nesta skill) | Como invocar dispatch via cada ferramenta — e o tamanho e o prazo do despacho |
 | §3 Modos de Composição | [`protocolos/composicao.md`](./protocolos/composicao.md) | Sequential, parallel, hierarchical |
-| §4 Outputs Estruturados | [`protocolos/outputs.md`](./protocolos/outputs.md) | Schema de retorno de qualquer agent |
-| §5 Quando NÃO Coordenar | (nesta skill) | Casos de bypass da coordenação |
-| §6 Validação do Protocolo | (nesta skill) | Checklist antes de despachar |
-| §7 Exemplo Completo | [`exemplos/feature-mode.md`](./exemplos/feature-mode.md) | feature-mode end-to-end |
-| §8 Versionamento | (nesta skill) | Estabilidade do protocolo |
+| §4 Supervisão do Trabalho | [`protocolos/supervisao.md`](./protocolos/supervisao.md) | O que se mede depois do despacho, o que se corrige, e o que impede o erro de voltar |
+| §5 Outputs Estruturados | [`protocolos/outputs.md`](./protocolos/outputs.md) | Schema de retorno de qualquer agent |
+| §6 Quando NÃO Coordenar | (nesta skill) | Casos de bypass da coordenação |
+| §7 Validação do Protocolo | (nesta skill) | Checklist antes de despachar |
+| §8 Exemplo Completo | [`exemplos/feature-mode.md`](./exemplos/feature-mode.md) | feature-mode end-to-end |
+| §9 Versionamento | (nesta skill) | Estabilidade do protocolo |
 
 ---
 
@@ -122,7 +123,7 @@ está pronto, o que falta e o comando que retoma (convenção `subagents.md`
 
 ---
 
-## §5. Quando NÃO Coordenar
+## §6. Quando NÃO Coordenar
 
 Use agents individuais (sem `agents:coordinate`) apenas quando:
 
@@ -135,7 +136,7 @@ Em todos os outros casos, **coordene**.
 
 ---
 
-## §6. Validação do Protocolo
+## §7. Validação do Protocolo
 
 Antes de despachar, verifique:
 
@@ -149,11 +150,12 @@ Se algum item falhar, **revise o dispatch antes de enviar**.
 
 ---
 
-## §8. Versionamento do Protocolo
+## §9. Versionamento do Protocolo
 
 | Versão | Mudanças |
 |--------|----------|
 | `1.0.0` | Lançamento inicial do protocolo |
+| `1.1.0` | A **§4 Supervisão do Trabalho** entrou no índice (protocolo [`supervisao.md`](./protocolos/supervisao.md)) e o corpo foi renumerado para acompanhá-lo: §5 Outputs → §6 Quando NÃO → §7 Validação → §9 Versionamento. Nenhum campo do schema `dispatch` mudou — os campos estáveis seguem estáveis |
 
 **Estabilidade:** Os campos `dispatch.from`, `dispatch.to`, `dispatch.task`, `dispatch.expected_output` e `dispatch.success_criteria` são **estáveis**. Mudanças incompatíveis exigirão major bump.
 

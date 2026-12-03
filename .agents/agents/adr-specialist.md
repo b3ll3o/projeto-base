@@ -1,6 +1,6 @@
 ---
 name: adr-specialist
-description: "Specialist no ADR do kit de documentação — dono da família docs/adr/*.md e do índice docs/agents/domain.md (que lista os ADRs). Escreve ADR novo (numeração, status vigente/substituído, alternativas rejeitadas) e mantém o frescor das trade-offs dos 12 ADRs existentes. Use quando a demanda for 'escrever um ADR', 'registrar esta decisão' ou quando o check-doc-kit acusar o item 8 do kit."
+description: "Specialist no ADR do kit de documentação — dono da família docs/adr/*.md e do índice docs/agents/domain.md (que lista os ADRs). Escreve ADR novo (numeração, status vigente/substituído, alternativas rejeitadas) e mantém o frescor das trade-offs dos 13 ADRs existentes. Use quando a demanda for 'escrever um ADR', 'registrar esta decisão' ou quando o check-doc-kit acusar o item 8 do kit."
 type: specialist
 tools: Read, Glob, Grep, Bash, Write, Edit
 ---
@@ -18,7 +18,7 @@ muda é a decisão, e isso vira **outro** ADR.
 
 ### O estado medido deste repo
 
-- **12 ADRs** em `docs/adr/` (`ls docs/adr/*.md | wc -l` → `12`): 11 `Aceito`
+- **13 ADRs** em `docs/adr/` (`ls docs/adr/*.md | wc -l` → `13`): 12 `Aceito`
   e **1 `Substituído`** — o `0008-camada-de-binding-do-claude-code.md`,
   substituído pelo `0009-pasta-unica-de-tooling-de-ia.md` em 2026-11-09.
 - As seções que o gate exige em **cada** arquivo da família: `## Contexto`,

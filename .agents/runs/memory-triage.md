@@ -141,6 +141,10 @@ entre "somei do disco" e "decidi que ela vai embora" precisa registrar.
 | `sudo-env-reset-descarta-ssh-original-command` | `citada` | `docs/runbooks/deploy-vps.md` | `env_reset` |
 | `t7-rbac-feature-flag` | `removida` | memória ausente do corpus local; a âncora `listAllPermissions` existe em `apps/api/src/shared/auth/permissions-catalog.ts` | — |
 | `absent-tool-reads-as-approval` | `citada` | `.agents/runs/2026-10-05-guard-classes-autoauditoria.md` | `não há sintoma nenhum` |
+| `claim-negativa-e-refutada-pela-propria-evidencia` | `pendente` | — | — |
+| `supervisao-do-trabalho-dos-agents` | `citada` | `.agents/skills/agents-coordinate/protocolos/supervisao.md` | `O transcript fica FORA do repo` |
+| `conhecimento-fora-do-repo-nao-e-medido-por-gate` | `citada` | `docs/adr/0013-segundo-cerebro-no-vault-do-obsidian.md` | `nenhum gate do CI poderia medir` |
+| `contagem-de-skill-vive-em-varios-lugares` | `pendente` | — | — |
 | `a-detector-that-fabricates-its-finding` | `pendente` | — | — |
 | `a-ordem-dos-fatos-no-cenario-decide-se-a-mutacao-e-observavel` | `pendente` | — | — |
 | `agent-evolution-and-memory` | `citada` | `.agents/specs/conventions/evolucao-agents.md` | `Agents e skills são entidades VIVAS` |

@@ -8,11 +8,10 @@ description: "Matriz canônica de roteamento de demanda — mapeia paths/keyword
 
 # Convenção: specialist-routing
 
-> Fonte da verdade que o `specialist-router` consulta para classificar
-> uma demanda (texto + paths + scope) e despachar os specialists.
-> Edite aqui quando: novo specialist for criado, nova classe de arquivos
-> surgir, regra de skip precisar ajuste, ou demand keyword/escopo novo
-> for identificado (≥ 3 demandas).
+> Fonte da verdade que o `specialist-router` consulta para classificar uma demanda
+> (texto + paths + scope) e despachar os specialists. Edite aqui quando: novo
+> specialist for criado, nova classe de arquivos surgir, regra de skip precisar
+> ajuste, ou demand keyword/escopo novo for identificado (≥ 3 demandas).
 
 ## 1. PATH GLOBS
 ```yaml
@@ -77,6 +76,8 @@ path_globs:
 
   - pattern: "tsconfig*.json"
     specialists: [monorepo-specialist]
+
+  - { pattern: ".agents/skills/obsidian-vault/**", specialists: [documentation-specialist], rationale: "A skill do segundo cérebro (vault do Obsidian) — o dono do rascunho, da pergunta e do ponteiro" }
 
   - { pattern: "**/Dockerfile*", specialists: [docker-specialist] }
   - { pattern: "**/docker-compose*.yml", specialists: [docker-specialist] }
@@ -202,6 +203,9 @@ demand_keywords:
     specialists: [e2e-specialist]
   - regex: "(?i)\\bdoc(umenta[çc][ãa]o)?\\b|readme|adr|spec(ification)?|catálogo de rotas"
     specialists: [doc-writer, documentation-specialist]
+  - regex: "(?i)obsidian|vault|segundo c[ée]rebro|anota isso|abre a pergunta|o que j[áa] foi decidid"
+    specialists: [documentation-specialist]
+    rationale: "Segundo cérebro (vault do Obsidian) — o dono do rascunho, da pergunta e do ponteiro; as frases de gatilho são as da skill `obsidian-vault`"
   - regex: "(?i)event.?driven|evento de domínio|handler de evento|publicar o evento"
     specialists: [event-driven-auditor]
   - regex: "(?i)telemetry|tracing|opentelemetry|\\botel\\b|spans?"
@@ -269,17 +273,16 @@ always_on:
 
 > [specialist-routing-examples.md](./specialist-routing-examples.md) traz os 3 cenários
 > E2E (D: docker+monorepo, E: security+test, F: refactor simples) com demands, paths,
-> scopes, expected output e justificativas.
-> O **histórico de gaps conhecidos (v1.0)** foi migrado para
-> [`specialist-routing-gaps-v1.0.md`](./specialist-routing-gaps-v1.0.md)
+> scopes, expected output e justificativas. O **histórico de gaps conhecidos (v1.0)**
+> foi migrado para [`specialist-routing-gaps-v1.0.md`](./specialist-routing-gaps-v1.0.md)
 > (apenas leitura), preservando o limite de 300 linhas deste spec.
 
 ## 6. DERIVED TAGS (v1.1)
 
 > Tags derivadas de paths que sinalizam requisitos técnicos. O classificador
-> `tooling/scripts/specialist-router.ts` expoe `derived_tags` em
-> `ClassifyResult` para o controller aplicar convenções (ex: ENTRYPOINT usa
-> `pnpm exec prisma`, compose precisa de healthcheck block).
+> `tooling/scripts/specialist-router.ts` expoe `derived_tags` em `ClassifyResult`
+> para o controller aplicar convenções (ex: ENTRYPOINT usa `pnpm exec prisma`,
+> compose precisa de healthcheck block).
 
 ```yaml
 derived_tags:
@@ -293,6 +296,5 @@ derived_tags:
 
 ## 7. Histórico de Versões
 
-> Completo em [`specialist-routing-historico.md`](./specialist-routing-historico.md)
-> (apenas leitura), para preservar o limite de 300 linhas deste spec.
-
+> Completo em [`specialist-routing-historico.md`](./specialist-routing-historico.md) (apenas leitura),
+> para preservar o limite de 300 linhas deste spec.

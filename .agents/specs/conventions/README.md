@@ -30,7 +30,7 @@ desenho, apêndices.
 | Convenção | Arquivo | Descrição |
 |-----------|---------|-----------|
 | Idioma pt-BR | [`idioma.md`](./idioma.md) | Português Brasileiro como idioma padrão |
-| Tamanho & Revisão | [`tamanho-e-revisao.md`](./tamanho-e-revisao.md) | Limite de 300 linhas (medido pelo gate `check-doc-size`) + checklist de revisão; as 3 categorias fora do escopo do teto estão declaradas em §O que o teto cobre |
+| Tamanho & Revisão | [`tamanho-e-revisao.md`](./tamanho-e-revisao.md) | Limite de 300 linhas (medido pelo gate `check-doc-size`) + checklist de revisão; as 3 categorias fora do escopo do teto estão declaradas em §O que o teto cobre. ⛔ **O conteúdo NÃO se reduz por causa do teto** — arquivo acima vira **arquivos irmãos** de nome semântico, com referência cruzada nos dois sentidos |
 | TDD | [`tdd.md`](./tdd.md) | Desenvolvimento orientado a testes (Kent Beck) |
 | Evolução de Agents | [`evolucao-agents.md`](./evolucao-agents.md) | Agents e skills evoluem junto com a aplicação |
 | Git Workflow | [`git-workflow.md`](./git-workflow.md) | `main` protegida; merge apenas via PR; branch cujo PR saiu de `open` (merged **ou** closed) é apagada ([apêndice](./git-workflow-apendice.md)) |
@@ -44,7 +44,7 @@ desenho, apêndices.
 | CI Defense in Depth — dentes | [`ci-defense-in-depth-dentes.md`](./ci-defense-in-depth-dentes.md) | Registro de dentes por gate + taxonomia dos níveis de prova (companion; extraído em 2026-10-16 pelo teto de 300 linhas) |
 | Retrospective Capture | [`retrospective-capture.md`](./retrospective-capture.md) | Captura estruturada de aprendizados pós-atividade (T1/T2/T3 + threshold confidence ≥ 70). Camada **DURANTE** = [`learning-observation`](../../skills/learning-observation/SKILL.md); uma linha por memória no ledger [`memory-triage.md`](../../runs/memory-triage.md), lido pelo gate `check-memory-crystallization` nas duas direções |
 | State-Aware Planning (v1.8.0+) | [`state-aware-planning.md`](./state-aware-planning.md) | Camada 0 do pre-planner — `state-snapshot-<ts>.md` antes de planejar; alimenta `specialist-router` camada 1 |
-| Subagents (v1.41.0+) | [`subagents.md`](./subagents.md) | O **prazo** de cada subagent e o **tamanho** da tarefa que ele recebe; o 429 **pausa** o trabalho e o reset o retoma do ponto nomeado |
+| Subagents (v1.41.0+) | [`subagents.md`](./subagents.md) | O **prazo** de cada subagent e o **tamanho** da tarefa que ele recebe (a task é a menor unidade e o grafo é o mais paralelo possível — §3.1); o 429 **pausa** o trabalho e o reset o retoma do ponto nomeado. A **supervisão** do trabalho (medir, corrigir, registrar para não voltar) é o protocolo [`supervisao.md`](../../skills/agents-coordinate/protocolos/supervisao.md) |
 | Evals (v1.9.0+) | [`evals.md`](./evals.md) | 7 tipos de eval; `specs/<feature>/evals/*.evals.yaml`; gate rules por severidade |
 | Engineering Loop (v1.9.0+) | [`engineering-loop.md`](./engineering-loop.md) | Ciclo UNDERSTAND → IMPLEMENT → TEST → REVIEW → OBSERVE → LEARN; fecha via workflow `feedback-to-spec` |
 | Demand Archiving | [`demand-archiving.md`](./demand-archiving.md) | Quando e como arquivar uma demanda; frontmatter canônico validado por `archive:lint` |

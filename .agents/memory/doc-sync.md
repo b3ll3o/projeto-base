@@ -99,6 +99,20 @@ o gate não pode.
 ação que exige leitura da IR antes de escrever — mais cara que as outras, e o custo disso é
 justamente o custo de um diagrama que descreve comportamento.
 
+### 2026-12-03 — O catálogo de agents saiu do `AGENTS.md` para o arquivo irmão
+
+**Contexto:** o `AGENTS.md` chegou a **299 de 300** linhas, e a regra nova
+(`tamanho-e-revisao.md`) proíbe **cortar** conteúdo para caber — a saída é
+**dividir** em arquivos irmãos com referência cruzada nos dois sentidos. O
+catálogo nominal (§3) foi para o [`AGENTS-catalogo.md`](../../AGENTS-catalogo.md);
+o `AGENTS.md` §3 ficou como o índice que aponta para lá, e o **§3.4 Skills**
+(que o gate `check-skill-coverage` mede como índice agent↔skill) ficou no
+`AGENTS.md`.
+
+**Consequências:** a tabela de mapeamento code→doc do meu Passo 1 aponta agora
+para `AGENTS-catalogo.md` — o dono da tabela de agents. O `AGENTS.md` §3
+continua sendo a seção que o leitor segue; o **conteúdo** é o do arquivo irmão.
+
 ## Padrões Descobertos
 
 - 4 ações por finding: `review` (padrão), `update` (auto-aplicado se info/minor), `create` (arquivo novo), `alert` (blocker/major → humano).

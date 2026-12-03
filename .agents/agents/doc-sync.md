@@ -80,7 +80,7 @@ apps/api/prisma/schema.prisma         → docs/STACK.md §2, apps/api/prisma/REA
                                           ADR de model
 apps/web/app/<rota>/**                → apps/web/README.md, docs/web/<rota>-flow.md
 packages/<pkg>/**                     → <pkg>/README.md, docs/MONOREPO.md
-.agents/agents/**                     → AGENTS.md §3
+.agents/agents/**                     → AGENTS-catalogo.md
 .agents/skills/**                     → .agents/skills/README.md
 docs/superpowers/specs/**             → docs/superpowers/specs/README.md
 pnpm-workspace.yaml                   → docs/MONOREPO.md §1

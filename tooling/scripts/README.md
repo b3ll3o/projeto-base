@@ -11,6 +11,7 @@ revisões de qualidade e sincronização de documentação.
 | `doc-sync.ts` | `pnpm docs:sync --files=<lista>` | pre-commit + CI `sync-docs.yml` (D12) — só reprova quando um doc **mapeado não existe** (`alerts > 0`); severidade `minor` nunca bloqueia |
 | `weekly-docs-sync.ts` | `pnpm weekly:docs-sync --since=<ISO> --until=<ISO>` | o cron semanal: gera o artefato de `.agents/runs/weekly-docs-sync-<ts>.md` (a análise da semana + o parecer do `doc-sync`) |
 | `contraste-token.ts` | `pnpm estilo:contraste` | mede a razão de contraste dos tokens do padrão de estilização (a tabela da §2.2 da convenção `estilizacao.md`) |
+| `supervisao-subagents.ts` | `pnpm supervisao:subagents` | lê o **transcript** dos subagents e mede 4 sinais: `agente-sem-falar`, `prazo-estourado`, `erro-de-tool` e `eco-de-credencial` — o instrumento da supervisão (protocolo `agents:coordinate` §4) |
 
 ### O relatório semanal (`weekly-docs-sync.ts`)
 

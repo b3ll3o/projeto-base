@@ -61,6 +61,19 @@ tarefa**. É o que o §3 mede.
 | Medidor de uma claim | **3 min** | Rodar UM comando e devolver o número |
 | Implementador de uma tarefa | **10 min** | Escrever o diff e rodar o teste da tarefa |
 
+⚠️ **Esta tabela é a referência do instrumento.** O
+[`supervisao-subagents.ts`](../../../tooling/scripts/supervisao-subagents.ts)
+(`pnpm supervisao:subagents`) mede o sinal `prazo-estourado` contra o prazo do
+**PAPEL** do agent — e o papel vem do `agentType` do `agent-*.meta.json`, ao
+lado do transcript.
+
+⚠️ **O tempo medido é o do ÚLTIMO SEGMENTO de trabalho**, não o da vida do
+arquivo: a pausa ociosa (429, reset de cota, controller voltando depois) **não**
+conta, porque a §4 diz que o 429 **pausa** o agent — e a pausa não é culpa
+dele. MEDIDO 2026-12-03 (a medição e o corpus estão no cabeçalho do próprio
+instrumento): sem isso, a classe acusava **179 de 342** transcripts — o pior
+com **37,7 HORAS**, que era o agent **PARADO**, não trabalhando.
+
 ⚠️ **O prazo é do controller, não do subagent.** Ele não cancela ninguém:
 ele decide **não esperar**. Passado o prazo, o controller:
 
@@ -112,6 +125,19 @@ uma vez, e o que ele lê é o que existe.
 2026-11-19: um reviewer com prompt estreito ("faça só a medida Y") atravessa
 a cota; o mesmo reviewer com "revise a parte X do PR" morre. **O prompt
 estreito não é um atalho — é o que funciona.**
+
+### 3.1 A task do plano é a MENOR unidade possível
+
+> **A task do plano é a MENOR unidade possível — e o grafo é o mais paralelo possível.**
+
+| Regra | Por quê |
+|---|---|
+| **1 task = 1 arquivo, 1 comando ou 1 número** | "Endpoint + teste + doc" **NÃO** é uma task: são 3, e 2 delas rodam em paralelo |
+| **`depends_on` só quando a correção exige** | Task que declara dependência falsa serializa o plano inteiro |
+| **O grafo é o mais paralelo possível** | Task menor = subagent mais rápido = mais paralelismo |
+| **Task com PAREDE declarada é SEQUENCIAL** | `schema.prisma`, `pnpm-lock.yaml`, `package.json` raiz e a matriz de roteamento: uma task por vez, e ela declara o porquê |
+
+⚠️ **Task mínima E parede declarada é task sequencial** — e ela declara o porquê.
 
 ## §4. O 429 pausa o trabalho — e o reset o retoma de onde parou
 
@@ -187,42 +213,29 @@ remeasurado**. O subagent retomado recebe a linha "o que JÁ está medido" do
 
 ## §5. O despacho, na forma que funciona
 
-⚠️ **Este é o SCHEMA CANÔNICO de dispatch** ([`agents-coordinate` §1](../../skills/agents-coordinate/protocolos/dispatch.md)),
-**especializado** para o escopo estreito — os campos são os de lá, e a
-especialização é o que muda dentro deles (a task de UMA ação e o
-`prior_outputs` com o que já está medido):
+⚠️ **O SCHEMA CANÔNICO de dispatch tem UM dono** —
+[`agents-coordinate` §1](../../skills/agents-coordinate/protocolos/dispatch.md).
+Este doc **não** repete o schema: ele só declara a **especialização** para o
+escopo estreito (a task de UMA ação, o `prior_outputs` com o que já está
+medido e o `on_failure` sem retry):
 
 ```yaml
-dispatch:
-  from: <controller>
-  to: <specialist>
-  composition: parallel          # ou sequential
+# DELTA sobre o schema canônico — os campos são os de dispatch.md §1
+task:
+  description: "UMA ação. Um arquivo, um comando, um número."
 
-  task:
-    description: "UMA ação. Um arquivo, um comando, um número."
+context:
+  files: [<os 3 arquivos, e só eles>]     # ← o escopo ESTREITO
+  prior_outputs:
+    - "o que JÁ está medido (não refaça)"  # ← ← ← a linha que atravessa a cota
+  constraints:
+    - "Repo: <path>. Branch: <branch>. Base: <base>."
+    - "Não modificar nada fora do escopo."
 
-  context:
-    files: [<os 3 arquivos, e só eles>]     # ← o escopo ESTREITO
-    code_snippets: []
-    prior_outputs:
-      - "o que JÁ está medido (não refaça)"  # ← ← ← a linha que atravessa a cota
-    constraints:
-      - "Repo: <path>. Branch: <branch>. Base: <base>."
-      - "Não modificar nada fora do escopo."
-
-  expected_output:
-    format: "markdown"
-    schema:
-      sections: ["achados", "veredito"]
-
-  success_criteria:
-    - "<critério verificável>."
-    - "\"NO FINDINGS\" é resposta válida."
-
-  on_failure:
-    fallback_agent: null          # a tarefa é PEQUENA: o main thread refaz (§2)
-    retry_policy: "none"          # o 429 PAUSA (§4) — não é retry em loop
-    max_retries: 0
+on_failure:
+  fallback_agent: null          # a tarefa é PEQUENA: o main thread refaz (§2)
+  retry_policy: "none"          # o 429 PAUSA (§4) — não é retry em loop
+  max_retries: 0
 ```
 
 E o despacho vai ao Agent tool com `subagent_type: <to>`,
@@ -250,14 +263,16 @@ sobreviver.** Se a revisão é parcial, o relatório diz qual parte ficou de
 fora — um relatório que declara a lacuna vale mais que um relatório que
 inventa a cobertura.
 
-⚠️ **O LIMITE DESTE DOC: o prazo não tem instrumento aqui.** Ele é do
-CONTROLLER (o agente que despacha), e o que mede o prazo passado é o
-`ListAgents` (o tempo de início) somado ao transcript (a última entrada
-`api-request` = o agente que não falou). **Não existe gate que reprove um
-subagent lento** — e não pode haver: o timeout do subagent é do HARNESS
-(Claude Code), não deste repo. O que o repo versiona é a **obrigação de
-agir** quando o prazo passa, e ela é verificável: o PR não fecha sem o
-comentário de revisão, e o relatório declara a parte que ficou de fora.
+⚠️ **O PRAZO TEM INSTRUMENTO — e ele mora fora do repo.** O que mede o prazo
+passado é o [`supervisao-subagents.ts`](../../../tooling/scripts/supervisao-subagents.ts)
+(`pnpm supervisao:subagents`), que lê o **transcript** do subagent e mede o
+sinal `prazo-estourado` contra o prazo do **PAPEL** (§2). O transcript vive na
+máquina, então **nenhum gate do CI o mede** — e não pode haver: o conteúdo
+está fora do repositório. O que o repo versiona é a **obrigação de rodar o
+instrumento e tratar do que ele achou** (protocolo
+[`supervisao.md` §4](../../skills/agents-coordinate/protocolos/supervisao.md)),
+e ela é verificável: o PR não fecha sem o comentário de revisão, e o relatório
+declara a parte que ficou de fora.
 
 ## §7. Checklist antes de despachar
 
@@ -278,3 +293,8 @@ comentário de revisão, e o relatório declara a parte que ficou de fora.
   canônico do dispatch (task/context/expected_output/success_criteria)
 - [`ci-defense-in-depth.md`](./ci-defense-in-depth.md) — a mesma lógica de
   camada: o que não pode depender de uma peça só
+- [`learning-observation`](../../skills/learning-observation/SKILL.md) — a
+  camada DURANTE que captura o achado de supervisão
+- [`tooling/scripts/supervisao-subagents.ts`](../../../tooling/scripts/supervisao-subagents.ts)
+  — o instrumento da supervisão (protocolo
+  [`supervisao.md` §4](../../skills/agents-coordinate/protocolos/supervisao.md))

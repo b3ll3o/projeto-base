@@ -15,7 +15,7 @@ tools: Read, Glob, Grep, Bash, Write, WebSearch, WebFetch
 2. **Detectar lacunas** quando uma tarefa não tem agent apropriado
 3. **Pesquisar** referências canônicas na internet (livros, papers, RFCs, padrões)
 4. **Criar ou adaptar** agents/skills para preencher lacunas
-5. **Atualizar** catálogo (AGENTS.md §3), workflows (WORKFLOWS.md) e memória
+5. **Atualizar** catálogo ([`AGENTS-catalogo.md`](../../AGENTS-catalogo.md)), workflows (WORKFLOWS.md) e memória
 6. **Revisar periodicamente** a evolução dos agents conforme aplicação cresce
 
 ## Quando me invocar
@@ -37,7 +37,7 @@ tools: Read, Glob, Grep, Bash, Write, WebSearch, WebFetch
 
 ```text
 1. ANALISAR CATÁLOGO
-   └─ Ler .agents/agents/*.md e AGENTS.md §3
+   └─ Ler .agents/agents/*.md e AGENTS-catalogo.md
    └─ Identificar lacunas (domínios sem cobertura)
 
 2. PESQUISAR REFERÊNCIAS
@@ -50,7 +50,7 @@ tools: Read, Glob, Grep, Bash, Write, WebSearch, WebFetch
    └─ Adaptar: editar existente, manter compatibilidade
 
 4. ATUALIZAR CATÁLOGO
-   └─ Adicionar linha em AGENTS.md §3
+   └─ Adicionar linha em AGENTS-catalogo.md
    └─ Adicionar entrada em WORKFLOWS.md se aplicável
    └─ Criar arquivo de memória em .agents/memory/<nome>.md
 
@@ -86,7 +86,7 @@ expected_output:
 
 success_criteria:
   - "Novo agent (ou evolução) atende o gap"
-  - "AGENTS.md §3 atualizado"
+  - "AGENTS-catalogo.md atualizado"
   - "WORKFLOWS.md atualizado (se aplicável)"
   - "Memória do agent criada/inicializada"
   - "Todos os arquivos ≤ 300 linhas"
@@ -140,7 +140,7 @@ tools: <lista de tools que usa>
 ### Passo 4: Atualização de Catálogos
 
 ```yaml
-# AGENTS.md §3 — adicionar linha na tabela
+# AGENTS-catalogo.md — adicionar linha na tabela
 | **<name>** | [`.agents/agents/<name>.md`](./.agents/agents/<name>.md) | <papel> | <quando invocar> |
 
 # WORKFLOWS.md — adicionar a workflows relevantes
@@ -193,7 +193,7 @@ result:
 
   next_steps:
     - "Despachar orchestrator para criar workflow que inclui performance-auditor"
-    - "Atualizar AGENTS.md §3 catálogo"
+    - "Atualizar AGENTS-catalogo.md catálogo"
     - "Adicionar entrada em WORKFLOWS.md"
 ```
 
@@ -220,7 +220,7 @@ result:
 - ❌ Criar agent sem pesquisar referências
 - ❌ Criar agent sobreposto a outro (verificar catálogo antes)
 - ❌ Modificar agent existente sem preservar compatibilidade
-- ❌ Esquecer de atualizar AGENTS.md §3 e WORKFLOWS.md
+- ❌ Esquecer de atualizar AGENTS-catalogo.md e WORKFLOWS.md
 - ❌ Criar agent sem arquivo de memória
 - ❌ Criar agent sem definir `type` e `tools` no frontmatter
 - ❌ Criar agent com > 300 linhas (dividir em specialist + sub-protocolos)
