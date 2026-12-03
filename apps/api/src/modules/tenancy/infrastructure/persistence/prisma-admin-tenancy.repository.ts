@@ -41,28 +41,11 @@
 
 import { Injectable } from '@nestjs/common';
 import { comEscopoDeSistema } from '../../../../shared/infrastructure/prisma/escopo.js';
-import { temPerfilEfetivo } from '../../domain/perfil-efetivo.js';
+import { slugEfetivo } from '../../domain/perfil-efetivo.js';
 import type {
   AdminTenancyRepositoryPort,
   InventarioAdminTenancy,
 } from '../../domain/ports/admin-tenancy-repository.port.js';
-
-/**
- * O slug do perfil EFETIVO — ou `null` quando o perfil não é efetivo aqui.
- *
- * ⚠️ O DONO do critério é `domain/perfil-efetivo.ts` — o mesmo que o
- * `findProfileId` e o `perfilEfetivoPorUsuario` importam. Uma cópia local do
- * critério envelheceria em silêncio: o defeito é invisível (todo o resto da
- * tela funciona, e a API resolve um perfil que ela não resolve para aquela
- * empresa).
- */
-function slugEfetivo(
-  profile: { slug: string; tenantId: string | null } | null,
-  tenantId: string,
-): string | null {
-  if (profile === null) return null;
-  return temPerfilEfetivo(profile, tenantId) ? profile.slug : null;
-}
 
 /**
  * O PRAZO da transação do inventário.

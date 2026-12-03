@@ -15,10 +15,10 @@
 > Medido em 2026-10-29: os 2 endpoints deste BC conferem com
 > `apps/api/openapi.json`. Contagem por
 > `grep -hoE "@(Get|Post|Patch|Put|Delete)\(" apps/api/src/modules/feature-flags/infrastructure/http/*.controller.ts | wc -l`
-> → `2`. O contrato inteiro tem 24 paths e 30 operações
-> (`node -e "const d=require('./apps/api/openapi.json');console.log(Object.keys(d.paths).length)"` → `24`;
-> `node -e "const d=require('./apps/api/openapi.json');console.log(Object.values(d.paths).flatMap(p=>Object.keys(p).filter(k=>['get','post','put','patch','delete'].includes(k))).length)"` → `30`),
-> das quais 18 são de `tenancy`, `profiles`, `feature-flags` e `health`.
+> → `2`. O contrato inteiro tem 25 paths e 31 operações
+> (`node -e "const d=require('./apps/api/openapi.json');console.log(Object.keys(d.paths).length)"` → `25`;
+> `node -e "const d=require('./apps/api/openapi.json');console.log(Object.values(d.paths).flatMap(p=>Object.keys(p).filter(k=>['get','post','put','patch','delete'].includes(k))).length)"` → `31`),
+> das quais 19 são de `tenancy`, `profiles`, `feature-flags` e `health`.
 
 ## §1. Visão geral
 

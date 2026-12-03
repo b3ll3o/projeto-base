@@ -1,9 +1,11 @@
 // apps/web/app/users/page.spec.tsx
 //
-// O FURO que este spec fecha: o LINK da listagem é do ADMINISTRADOR DO
-// SISTEMA. O `isAdmin` da EMPRESA é o do DONO (`true` em toda empresa nova),
-// e usá-lo abriria o detalhe de uma pessoa — e as empresas em que ela está —
-// para um gerente que a API recusa com 403.
+// O FURO que este spec fecha: o LINK da listagem é de QUEM ADMINISTRA EM
+// ALGUM ESCOPO — o administrador do SISTEMA (bucket global) e o DONO da
+// empresa (bucket da empresa, o `isAdmin` do perfil `gerente`). E o furo
+// continua sendo o de não abrir para quem não administra: o `isAdmin` do
+// DONO não abre o INVENTÁRIO (bucket global), e a tela do detalhe lê o
+// escopo de quem pergunta.
 //
 // E o segundo furo: a LEITURA DO PERFIL não pode derrubar a LISTAGEM. Uma API
 // fora do ar no perfil tem de devolver a lista SEM link — não a página de erro.
@@ -19,6 +21,7 @@ import { beforeEach, afterEach, describe, expect, it, vi } from 'vitest';
 import { render, screen, cleanup } from '@testing-library/react';
 
 const obterMeuPerfilGlobal = vi.fn();
+const obterMeuPerfil = vi.fn();
 const exigirSessao = vi.fn();
 const get = vi.fn();
 
@@ -30,6 +33,10 @@ vi.mock('../../lib/sessao', () => ({
 
 vi.mock('../../lib/perfil', () => ({
   obterMeuPerfilGlobal: (accessToken?: string) => obterMeuPerfilGlobal(accessToken),
+  // ⚠️ O bucket DA EMPRESA também é lido: a página decide o link por DOIS
+  // escopos, e o global é consultado PRIMEIRO (o administrador do sistema
+  // continua sendo o do sistema mesmo com cookie de empresa).
+  obterMeuPerfil: () => obterMeuPerfil(),
 }));
 
 // ⚠️ O `ApiClient` é dublê: o que esta spec mede é a DECISÃO da página (link
@@ -69,6 +76,9 @@ const PAGINA = {
 describe('users — a listagem só é clicável pelo ADMINISTRADOR DO SISTEMA', () => {
   beforeEach(() => {
     obterMeuPerfilGlobal.mockReset();
+    // O bucket DA EMPRESA, por padrão, é o mesmo veredito do global: quem
+    // não administra em nenhum escopo. Cada caso muda o que precisa.
+    obterMeuPerfil.mockReset().mockResolvedValue({ isAdmin: false });
     exigirSessao.mockReset().mockResolvedValue('token');
     get.mockReset().mockResolvedValue(PAGINA);
   });
@@ -90,8 +100,23 @@ describe('users — a listagem só é clicável pelo ADMINISTRADOR DO SISTEMA', 
     );
   });
 
-  it('para quem não é administrador do sistema, a linha é texto — e a lista continua', async () => {
+  it('para o DONO da empresa, a pessoa também abre o detalhe — no escopo DELE', async () => {
+    // O bucket GLOBAL diz que não; o bucket DA EMPRESA diz que sim — e o
+    // segundo é o do DONO (`gerente`, `isAdmin: true` na empresa dele).
     obterMeuPerfilGlobal.mockResolvedValue({ isAdmin: false });
+    obterMeuPerfil.mockResolvedValue({ isAdmin: true });
+
+    render(await Page());
+
+    expect(screen.getByRole('link', { name: /Dona Da Empresa/ })).toHaveAttribute(
+      'href',
+      '/users/u1',
+    );
+  });
+
+  it('para quem não administra em nenhum escopo, a linha é texto — e a lista continua', async () => {
+    obterMeuPerfilGlobal.mockResolvedValue({ isAdmin: false });
+    obterMeuPerfil.mockResolvedValue({ isAdmin: false });
 
     render(await Page());
 
@@ -111,12 +136,13 @@ describe('users — a listagem só é clicável pelo ADMINISTRADOR DO SISTEMA', 
     // resposta dos dois — e o administrador via a lista sem link sem
     // explicação nenhuma.
     expect(screen.getByRole('alert')).toHaveTextContent(
-      'Não foi possível confirmar seu acesso de administrador do sistema',
+      'Não foi possível confirmar seu acesso de administrador',
     );
   });
 
-  it('quem NÃO é admin do sistema não recebe aviso — a resposta da API É o veredito', async () => {
+  it('quem NÃO administra em nenhum escopo não recebe aviso — a resposta da API É o veredito', async () => {
     obterMeuPerfilGlobal.mockResolvedValue({ isAdmin: false });
+    obterMeuPerfil.mockResolvedValue({ isAdmin: false });
 
     render(await Page());
 

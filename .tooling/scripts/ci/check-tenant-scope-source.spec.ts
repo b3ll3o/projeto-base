@@ -166,7 +166,14 @@ describe('checkTenantScopeSource', () => {
     // diz "o tenantId é nulo" onde a forma direta diz "isto é o bucket de
     // SISTEMA", e ainda conta 2 call sites que não abrem mais nenhuma
     // empresa. O gate conta o que ele conta; a escolha é do repositório.
-    expect(r.advisories?.[0]).toContain('43 call site(s)');
+    //
+    // MEDIDO 2026-12-03: **44**. A alta de 1 é do detalhe de UMA pessoa
+    // (`prisma-usuario-com-empresas.repository.ts`): ele abre o escopo com
+    // `comEscopoDeEmpresa(this.prisma, escopoDoTenant, fn)`, e o escopo é o
+    // do ATOR (o `tenantId` do bucket de SISTEMA ou o da empresa da sessão) —
+    // o mesmo `comEscopoDeEmpresa` do `prisma-tenant-membership.repository.ts`,
+    // que já contava.
+    expect(r.advisories?.[0]).toContain('44 call site(s)');
   });
 
   it('🔴 corpus VAZIO é vermelho — o gate não pode reportar verde sem medir', () => {

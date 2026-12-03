@@ -1,0 +1,237 @@
+commit 8d5f09cd4108b5b9fa12ce0427224c7dc69c99eb
+Author:     Leonardo Andreazzi <andreazzi-leonardo@hotmail.com>
+AuthorDate: Thu Dec 3 11:10:34 2026 -0300
+Commit:     GitHub <noreply@github.com>
+CommitDate: Thu Dec 3 11:10:34 2026 -0300
+
+    feat(agents): o Obsidian vira o segundo cérebro, e o contrato fica no repo (#206)
+    
+    * feat(agents): o Obsidian vira o segundo cérebro, e o contrato fica no repo
+    
+    O vault do Obsidian fica na MÁQUINA, fora do repo. O repo é o dono do FATO
+    (o ADR, o doc canônico, a issue); o vault é o dono do RASCUNHO, da PERGUNTA e
+    do PONTEIRO. A nota aponta para o artefato canônico pelo campo `origem` e
+    NÃO o copia — dois donos para o mesmo fato é o defeito que a convenção `dry.md`
+    reprova.
+    
+    Entrega: a skill `obsidian-vault` (o processo: descobrir o path do vault, o
+    frontmatter da nota, o que nunca entra), o doc `docs/integrations/obsidian.md`
+    (a receita e o binding) e o ADR-0013 (a decisão e o preço). O path do vault
+    NÃO está escrito em nenhum arquivo versionado: é binding de máquina
+    (`$OBSIDIAN_VAULT` ou o registro do próprio Obsidian), como o symlink do
+    Claude Code (ADR-0009).
+    
+    O PREÇO, declarado: o vault fica fora do repo, então nenhum gate do CI mede o
+    conteúdo dele. O instrumento é o frontmatter obrigatório da nota mais a revisão
+    humana — e nenhum gate cego foi fabricado para fingir o contrário.
+    
+    MEDIDO 2026-12-01: Obsidian 1.15.1 (flatpak `md.obsidian.Obsidian`); o vault
+    registrado pelo app (`/home/leo/Documentos/Obsidian Vault`, `open: true`) NÃO
+    existia no disco — ponteiro quebrado; `/app/obsidian-cli --help` →
+    `The CLI is unable to find Obsidian. Please make sure Obsidian is running and
+    try again.` (o CLI exige o GUI, então a integração do agent é sobre ARQUIVOS).
+    Os 6 rodapés de versão subiram para 1.42.0 (minor bump: adição de skill) e as
+    contagens de skill foram re-medidas para 37 — duas delas diziam 35, e o drift
+    era anterior.
+    
+    Co-Authored-By: Claude Opus 4.8 (1M context) <noreply@anthropic.com>
+    
+    * fix(docs): o path do vault sai dos arquivos versionados, e a claim volta a ser verdade
+    
+    A revisão do PR #206 (5 specialists, 1 por parte do diff) convergiu num achado:
+    o path absoluto do home do usuário estava escrito em 4 arquivos versionados — e
+    a claim do PR ("nenhum path de máquina no repo") era FALSA por causa disso. Um
+    doc que mente é defeito (§1.2 do AGENTS.md).
+    
+    O path foi redigido (`<vault>`) e a claim reescrita: nada versionado DEPENDE do
+    path — a resolução é em runtime, e a menção a path em doc versionado é registro
+    de medição.
+    
+    Junto, os outros achados da revisão:
+    
+    - segurança: o comando que grava `OBSIDIAN_VAULT` em `~/.claude/settings.json`
+      (que tem credencial) agora guarda `.bak`, escreve em `.tmp` + `rename`,
+      valida `HOME` e o path, e aborta; e a skill ganhou um grep de padrão de
+      segredo que roda no `.tmp`, ANTES do rename;
+    - `doc-writer`: o doc de integração ganhou os passos que faltavam (registrar o
+      vault no app, `mkdir -p`, a origem dos modelos, o `templates.json`, o symlink
+      da skill, o "env vale na próxima sessão"); e o ADR ganhou §4 (promoção e
+      "vault ausente") e o preço "o material do vault morre com a máquina";
+    - `doc-sync`: `CHANGELOG.md` dizia 1.41.0 no cabeçalho; `.agents/README.md`
+      contava 37 arquivos de convenções (são 38); a linha 1.42.0 do `MONOREPO.md`
+      não mencionava a descida da 1.26.0; e o plano afirmava "0 artefato de
+      Obsidian no repo" — são 2 (o `graphify` e o seu `references/exports.md`),
+      então o claim foi corrigido e o `graphify` virou precedente registrado no
+      ADR;
+    - `documentation-specialist`: `GLOSSARY.md` ganhou "segundo cérebro" e "vault";
+      o README ganhou a linha do Obsidian na tabela de compatibilidade;
+    - `agent-architect`: o `VAULT` era placeholder e não havia comando que
+      extraísse o path (agora existe, em `python3` — `jq` não existe nesta
+      máquina); a checagem de segredo rodava sobre arquivo inexistente; faltava o
+      `gh issue list --search` no teste de dono; `moc` não tinha pasta de destino;
+      a skill distinguia mal "criar subpasta" de "criar a raiz"; o agent não mandava
+      consultar o vault ANTES de decidir; e a memória afirmava claim sem comando.
+    
+    MEDIDO 2026-12-02: `pnpm ci:preflight` → 0 erro(s); `pnpm tooling:test` →
+    1254 testes verdes; `pnpm format:check` → "All matched files use Prettier
+    code style!".
+    
+    Co-Authored-By: Claude Opus 4.8 (1M context) <noreply@anthropic.com>
+    
+    * chore(memory): o ledger ganha a memória da claim negativa refutada pela evidência
+    
+    A memória `claim-negativa-e-refutada-pela-propria-evidencia` entrou no corpus
+    da máquina (o que a revisão do PR #206 provou: a tabela de medidas citava o
+    path de máquina enquanto a frase ao lado afirmava que "nenhum path de máquina
+    está no repo"). O ledger de cristalização exige a linha — sem ela, o gate
+    `check-memory-crystallization` acusa memória evaporada.
+    
+    Disposição `pendente`: a regra é reutilizável e ninguém a escreveu no repo
+    ainda — dívida declarada, não resolvida.
+    
+    Co-Authored-By: Claude Opus 4.8 (1M context) <noreply@anthropic.com>
+    
+    * fix(agents): o trabalho dos agents passa a ser supervisionado, e a task vira a menor unidade
+    
+    O PR #206 já tinha uma revisão de 5 specialists, e ela achou defeitos
+    reais — mas o PR **também** expôs um furo que ninguém tinha medido: o
+    trabalho dos subagents **não era supervisionado**. MEDIDO 2026-12-02, neste
+    PR: 4 subagents em paralelo devolveram 2 achados limpos, **2 não falaram**
+    (última entrada do transcript = `api-request`), 8 tool calls voltaram com
+    `is_error`, e **2 dos 4 relatórios foram neutralizados pelo harness** — a
+    mensagem era *"subagent output matched instruction-shaped pattern(s):
+    settings-json"*. A causa do aviso: o reviewer **colou o `~/.claude/settings.json`**
+    (com `ANTHROPIC_AUTH_TOKEN` dentro) no texto do relatório. O `ListAgents`
+    **não** é o instrumento — ele mostra `running` para o agente que já morreu.
+    
+    Entregas:
+    
+    - **O instrumento** — `tooling/scripts/supervisao-subagents.ts` (`pnpm
+      supervisao:subagents`) lê o **transcript** do subagent e mede 4 sinais:
+      `agente-sem-falar`, `prazo-estourado`, `erro-de-tool` e
+      `eco-de-credencial`. 14 testes, com **dente verificado por mutação**:
+      neutralizar o detector de credencial deixa 2 testes vermelhos.
+    - **A regra** — o protocolo `agents:coordinate` §4
+      (`protocolos/supervisao.md`): medir → **corrigir na hora** (no main
+      thread) → **registrar** para o erro não voltar. O destino de um achado é a
+      memória + o ledger de cristalização — o mesmo de qualquer aprendizado.
+    - **A task mínima** — a convenção `subagents.md` §3.1 e o template de spec
+      §8: as tasks de um plano são as **menores possíveis** e o `depends_on` é o
+      **mínimo** que a correção exige. Task pequena é a que cabe num despacho e
+      a que roda em **paralelo**; e quem tem parede (schema, lockfile,
+      `package.json`, matriz de roteamento) é **sequencial**, com o porquê
+      declarado.
+    - **O conteúdo da doc NÃO se reduz por causa do teto** — a convenção
+      `tamanho-e-revisao.md`: arquivo acima de 300 linhas vira **arquivos irmãos**
+      de **nome semântico**, com referência cruzada nos **dois** sentidos. O
+      `fluxo-desenvolvimento.md` (300 exatos) deu 2 apêndices em vez de ser
+      enxugado.
+    - **A etapa 15 do fluxo** — popular o Obsidian (consultar → escrever a nota
+      → promover o fato), com o apêndice do procedimento.
+    
+    Os defeitos do PR #206 que a revisão achou também foram corrigidos: o
+    `mkdir` do doc **criava a raiz do vault** (e o brace expansion com espaço
+    não expande — MEDIDO: criava `{1 Notas,2 Decisoes,3 Perguntas}` literal);
+    o script que grava o `settings.json` **vazava o token no stderr** (o
+    `JSON.parse` sem try/catch) e **perdia o modo do arquivo** (600 → 664) e
+    **sobrescrevia o `.bak`**; a skill **ignorava o `$OBSIDIAN_VAULT`** (o
+    Passo 1 lia só o registro) e o frontmatter mostrava a **união** como valor
+    literal; o `grep` de secret **imprimia a linha com o segredo** (`-n` → `-q`);
+    e o snapshot versionado **continuava com o path de máquina**, o que
+    refutava a claim "nenhum path no repo" — o mesmo furo que a memória
+    `claim-negativa-e-refutada-pela-propria-evidencia` descreve.
+    
+    O vault foi **populado**: o mapa do projeto (stack, 6 módulos, as ports, as
+    telas, os 13 models), a decisão da supervisão, o `0 Home.md` e 2 perguntas
+    novas — todas com o frontmatter obrigatório, e o `grep` de secret rodado
+    antes de cada escrita.
+    
+    MEDIDO 2026-12-02: `pnpm ci:preflight` → 0 erro(s) · `pnpm tooling:test` →
+    1254 testes verdes (60 arquivos) · `pnpm format:check` → "All matched files
+    use Prettier code style!" · `pnpm supervisao:subagents` → 7 achados nos 4
+    subagents desta sessão.
+    
+    Co-Authored-By: Claude Code <noreply@anthropic.com>
+    
+    * fix(docs): o path relativo dos references da skill aponta para o ADR certo
+    
+    O pre-push reprovou: de `references/` são 4 níveis até a raiz, não 3 —
+    o `check-doc-refs` mede o link e acusou os 2 arquivos novos.
+    
+    Co-Authored-By: Claude Code <noreply@anthropic.com>
+    
+    * fix(agents): o instrumento mede o defeito que foi criado para medir
+    
+    A revisão do PR #206 achou 46 defeitos (4 P0 · 15 ALTO · 19 MÉDIO · 8 BAIXO).
+    O P0 central era o próprio instrumento: `falou` era `true` em 339 de 339
+    transcripts — a primeira entrada de todo transcript real é `type: 'user'` com
+    `message.content` STRING (o PROMPT do controller), e ela contava como fala do
+    agente. A classe `agente-sem-falar` nunca disparava, e o spec passava 14/14
+    com a lógica desligada.
+    
+    O instrumento:
+    - mede a fala só do AGENTE (`type: 'assistant'`) — `falou` é `false` em 9
+      de 342 transcripts;
+    - compara o prazo do PAPEL (reviewer 5 / medidor 3 / implementador 10 min,
+      de `subagents.md` §2) contra o ÚLTIMO SEGMENTO de trabalho — a pausa
+      ociosa (429, reset) não é trabalho, e sem isso a classe acusava 179 de 342
+      (o pior com 37,7 HORAS de "duração", que era o agent PARADO);
+    - usa o marcador que o HARNESS mede (`settings*.json`) — MEDIDO contra os 11
+      agents que ele de fato neutralizou: 11 de 11, 0 perdido;
+    - deduplica o `tool_result` pelo `tool_use_id`, guarda o PRIMEIRO erro e
+      REDIGE o token antes de ele entrar no relatório versionado;
+    - devolve "nada foi medido" (exit 2) quando o diretório existe e não tem
+      transcript — "todo agent falou" sobre uma tabela de zero linhas mentia;
+    - escreve o NOME do repo, nunca o path de máquina.
+    
+    O spec foi reescrito com fixtures que reproduzem o formato REAL (a entrada
+    `user` com `content` string, o `api-request` final, o `tool_result`
+    duplicado) e 11 mutações foram executadas — cada uma cai em ao menos um
+    teste. A versão anterior não tinha dente.
+    
+    A skill `obsidian-vault`: o Passo 2 consumia a variável que o Passo 1 apagava;
+    o `$PADRAO` nunca era definido (e `grep -qE ""` casaria qualquer linha); o
+    guard falhava ABERTO (grep exit 2 = "não achou" → o `mv` rodava sem checagem);
+    o frontmatter tinha 3 regras incompatíveis (agora é UMA: os 5 campos sempre,
+    `origem: ""` quando não há artefato); e o `vault_path` saiu do contrato de
+    saída.
+    
+    A camada agents-meta: a §3.1 de `subagents.md` foi ESCRITA (9 docs a citavam
+    e ela não existia); o corpo do `agents:coordinate` foi renumerado para bater
+    com o índice; a matriz de roteamento ganhou a `demand_keyword` do vault (as 4
+    demandas caíam no `monorepo-specialist`); e o §6 deixou de afirmar que o prazo
+    não tem instrumento.
+    
+    O histórico: o `CHANGELOG.md` absorbia material do `v1.41.0` (a `1.41.0`
+    agora tem a sua seção, e a `1.42.0` só o que é novo); o
+    `MONOREPO-historico.md` declarava presença falsa; a linha da `1.27.0` foi
+    restaurada ao texto publicado na tag.
+    
+    Os dois arquivos que passaram do teto foram DIVIDIDOS (a regra é dividir, nunca
+    cortar): `AGENTS.md` §3 → `AGENTS-catalogo.md`, e o §Setup de
+    `docs/integrations/obsidian.md` → `docs/integrations/obsidian-setup.md`.
+    
+    MEDIDO 2026-12-03: `pnpm tooling:test` → 1254 testes verdes (60 arquivos) ·
+    `pnpm ci:preflight` → 0 erro(s) · `npx prettier --check` → "All matched files
+    use Prettier code style!".
+    
+    Co-Authored-By: Claude Code <noreply@anthropic.com>
+    
+    * fix(docs): o link do ADR no apêndice de setup aponta para o arquivo certo
+    
+    Co-Authored-By: Claude Code <noreply@anthropic.com>
+    
+    * chore(agents): dispara a CI com o corpo do PR corrigido
+    
+    O gate do marcador `pr-refresh` leu o corpo ANTIGO (o run reusa o payload do
+    evento `pull_request`): a frase "1254 testes verdes (60 arquivos)" tem a
+    FORMA de uma claim sobre o diff — "60 arquivos" — e o gate compara com os 50
+    arquivos da base. A frase é sobre a SUÍTE, não sobre o diff, e agora está
+    reescrita ("em 60 arquivos de spec"), o que o gate não mede contra o diff.
+    
+    Co-Authored-By: Claude Code <noreply@anthropic.com>
+    
+    ---------
+    
+    Co-authored-by: CEO Agent <ceo@paperclip.ai>
+    Co-authored-by: Claude Opus 4.8 (1M context) <noreply@anthropic.com>

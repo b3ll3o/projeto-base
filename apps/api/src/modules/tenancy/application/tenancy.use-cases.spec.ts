@@ -23,12 +23,14 @@ import type {
 } from '../domain/ports/tenant-onboarding.port.js';
 import type { TenantMembershipRepositoryPort } from '../domain/ports/tenant-membership-repository.port.js';
 import type { AdminTenancyRepositoryPort } from '../domain/ports/admin-tenancy-repository.port.js';
+import type { UsuarioComEmpresasRepositoryPort } from '../domain/ports/usuario-com-empresas.port.js';
 import {
   ConviteInvalidoException,
   NaoAdministraEmpresaException,
 } from '../domain/exceptions/tenancy.exceptions.js';
 import { User } from '../../users/domain/user.aggregate.js';
 import { UserNotFoundException } from '../../users/domain/exceptions/user.exceptions.js';
+import { UserValidationException } from '../../users/domain/exceptions/user.exceptions.js';
 import { PasswordHash } from '../../users/domain/value-objects/password-hash.vo.js';
 import type { UserRepositoryPort } from '../../users/domain/ports/user-repository.port.js';
 
@@ -114,6 +116,9 @@ describe('TenancyUseCases — entrada na empresa (D5)', () => {
   let admin: {
     listarInventario: ReturnType<typeof vi.fn>;
   };
+  let usuarioComEmpresas: {
+    detalhar: ReturnType<typeof vi.fn>;
+  };
   let useCases: TenancyUseCases;
   let agora: Date;
 
@@ -142,12 +147,16 @@ describe('TenancyUseCases — entrada na empresa (D5)', () => {
     admin = {
       listarInventario: vi.fn().mockResolvedValue({ empresas: [], usuarios: [] }),
     };
+    usuarioComEmpresas = {
+      detalhar: vi.fn().mockResolvedValue(null),
+    };
 
     useCases = new TenancyUseCases(
       onboarding as unknown as TenantOnboardingPort,
       memberships as unknown as TenantMembershipRepositoryPort,
       users as unknown as UserRepositoryPort,
       admin as unknown as AdminTenancyRepositoryPort,
+      usuarioComEmpresas as unknown as UsuarioComEmpresasRepositoryPort,
     );
   });
 
@@ -472,5 +481,113 @@ describe('TenancyUseCases — entrada na empresa (D5)', () => {
 
       expect(admin.listarInventario).not.toHaveBeenCalled();
     });
+  });
+});
+
+// ⚠️ O DETALHE de uma pessoa tem UM PORTÃO e DOIS ESCOPOS — e o escopo é o que
+// decide o filtro da leitura. Estes testes seguram a DECISÃO (quem abre, e de
+// que bucket a leitura é feita); o FILTRO em si é do Postgres, e é provado
+// contra o banco de verdade no spec de integração do repositório.
+describe('TenancyUseCases — o detalhe de uma pessoa, no escopo do ator', () => {
+  const ADMIN_DO_SISTEMA = { userId: DONO, tenantId: null, isAdmin: true };
+  const GERENTE_DE_EMPRESA = { userId: DONO, tenantId: ACME, isAdmin: true };
+  const MEMBRO_DA_EMPRESA = { userId: DONO, tenantId: ACME, isAdmin: false };
+  const COMUM = { userId: DONO, tenantId: null, isAdmin: false };
+
+  let onboarding: {
+    provisionarEmpresaPropria: ReturnType<typeof vi.fn>;
+    abrirEmpresaParaUsuario: ReturnType<typeof vi.fn>;
+    entrarPorConvite: ReturnType<typeof vi.fn>;
+    criarContaPorConvite: ReturnType<typeof vi.fn>;
+    emitirConvite: ReturnType<typeof vi.fn>;
+    buscarConvitePorToken: ReturnType<typeof vi.fn>;
+  };
+  let memberships: {
+    findRole: ReturnType<typeof vi.fn>;
+    listarEmpresasDoUsuario: ReturnType<typeof vi.fn>;
+  };
+  let users: { findById: ReturnType<typeof vi.fn> };
+  let admin: { listarInventario: ReturnType<typeof vi.fn> };
+  let usuarioComEmpresas: { detalhar: ReturnType<typeof vi.fn> };
+  let useCases: TenancyUseCases;
+
+  beforeEach(() => {
+    onboarding = {
+      provisionarEmpresaPropria: vi.fn(),
+      abrirEmpresaParaUsuario: vi.fn(),
+      entrarPorConvite: vi.fn(),
+      criarContaPorConvite: vi.fn(),
+      emitirConvite: vi.fn(),
+      buscarConvitePorToken: vi.fn(),
+    };
+    memberships = { findRole: vi.fn(), listarEmpresasDoUsuario: vi.fn() };
+    users = { findById: vi.fn() };
+    admin = { listarInventario: vi.fn() };
+    usuarioComEmpresas = { detalhar: vi.fn().mockResolvedValue(null) };
+
+    useCases = new TenancyUseCases(
+      onboarding as unknown as TenantOnboardingPort,
+      memberships as unknown as TenantMembershipRepositoryPort,
+      users as unknown as UserRepositoryPort,
+      admin as unknown as AdminTenancyRepositoryPort,
+      usuarioComEmpresas as unknown as UsuarioComEmpresasRepositoryPort,
+    );
+  });
+
+  it('o ADMIN DO SISTEMA lê no bucket de SISTEMA — e vê todas as empresas da pessoa', async () => {
+    const pessoa = {
+      id: VISITANTE,
+      nome: 'Ana',
+      email: 'ana@acme.com',
+      empresas: [{ id: ACME, nome: 'ACME', slug: 'acme', role: 'gerente', perfil: 'gerente' }],
+    };
+    usuarioComEmpresas.detalhar.mockResolvedValue(pessoa);
+
+    await expect(useCases.detalharUsuario(ADMIN_DO_SISTEMA, VISITANTE)).resolves.toEqual(pessoa);
+    // ⚠️ O escopo `null` é o bucket de SISTEMA — e é o que devolve as
+    // empresas da pessoa em TODAS as empresas. Um uuid aqui estreitaria o
+    // administrador do sistema na empresa do cookie dele.
+    expect(usuarioComEmpresas.detalhar).toHaveBeenCalledWith(VISITANTE, null);
+  });
+
+  it('o DONO da empresa lê no escopo DA EMPRESA DELE — e o escopo é o tenant do ator', async () => {
+    const pessoa = {
+      id: VISITANTE,
+      nome: 'Ana',
+      email: 'ana@acme.com',
+      empresas: [{ id: ACME, nome: 'ACME', slug: 'acme', role: 'member', perfil: 'membro' }],
+    };
+    usuarioComEmpresas.detalhar.mockResolvedValue(pessoa);
+
+    await expect(useCases.detalharUsuario(GERENTE_DE_EMPRESA, VISITANTE)).resolves.toEqual(pessoa);
+    // ⚠️ O escopo é o `tenantId` do ATOR — o da empresa do header. É este
+    // uuid que a RLS usa para devolver SÓ as memberships desta empresa.
+    expect(usuarioComEmpresas.detalhar).toHaveBeenCalledWith(VISITANTE, ACME);
+  });
+
+  it('o MEMBRO da empresa (sem isAdmin) é recusado — e a leitura NÃO acontece', async () => {
+    await expect(useCases.detalharUsuario(MEMBRO_DA_EMPRESA, VISITANTE)).rejects.toThrow(
+      ForbiddenException,
+    );
+    expect(usuarioComEmpresas.detalhar).not.toHaveBeenCalled();
+  });
+
+  it('quem não é admin de nada é recusado', async () => {
+    await expect(useCases.detalharUsuario(COMUM, VISITANTE)).rejects.toThrow(ForbiddenException);
+    expect(usuarioComEmpresas.detalhar).not.toHaveBeenCalled();
+  });
+
+  it('um id que NÃO é um UUID v7 é erro do CALLER (400), e não "não existe"', async () => {
+    await expect(useCases.detalharUsuario(ADMIN_DO_SISTEMA, 'nao-e-um-id')).rejects.toThrow(
+      UserValidationException,
+    );
+    expect(usuarioComEmpresas.detalhar).not.toHaveBeenCalled();
+  });
+
+  it('a pessoa que não existe NO ESCOPO é `null` — e a leitura foi feita no escopo pedido', async () => {
+    usuarioComEmpresas.detalhar.mockResolvedValue(null);
+
+    await expect(useCases.detalharUsuario(GERENTE_DE_EMPRESA, VISITANTE)).resolves.toBeNull();
+    expect(usuarioComEmpresas.detalhar).toHaveBeenCalledWith(VISITANTE, ACME);
   });
 });

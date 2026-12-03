@@ -13,9 +13,12 @@ import { Module } from '@nestjs/common';
 import { TenancyInvitationsController } from './infrastructure/http/tenancy-invitations.controller.js';
 import { TenancyEmpresasController } from './infrastructure/http/tenancy-empresas.controller.js';
 import { AdminTenancyController } from './infrastructure/http/admin-tenancy.controller.js';
+import { TenancyUsuarioController } from './infrastructure/http/tenancy-usuario.controller.js';
 import { TENANCY_USE_CASES, TenancyUseCases } from './application/tenancy.use-cases.js';
 import { PrismaAdminTenancyRepository } from './infrastructure/persistence/prisma-admin-tenancy.repository.js';
 import { ADMIN_TENANCY_REPOSITORY_PORT } from './domain/ports/admin-tenancy-repository.port.js';
+import { PrismaUsuarioComEmpresasRepository } from './infrastructure/persistence/prisma-usuario-com-empresas.repository.js';
+import { USUARIO_COM_EMPRESAS_PORT } from './domain/ports/usuario-com-empresas.port.js';
 import { PrismaPersistenceModule } from '../users/infrastructure/prisma-persistence.module.js';
 import { AuthModule } from '../auth/auth.module.js';
 import { PrismaModule } from '../../shared/infrastructure/prisma/prisma.module.js';
@@ -35,7 +38,12 @@ import { ProfilesModule } from '../profiles/profiles.module.js';
   // que o `FeatureFlagsModule` já documenta, e a mesma aresta (module → module),
   // sem ciclo: o `ProfilesModule` não importa o `TenancyModule`.
   imports: [AuthModule, PrismaPersistenceModule, PrismaModule, FeatureFlagsModule, ProfilesModule],
-  controllers: [TenancyInvitationsController, TenancyEmpresasController, AdminTenancyController],
+  controllers: [
+    TenancyInvitationsController,
+    TenancyEmpresasController,
+    AdminTenancyController,
+    TenancyUsuarioController,
+  ],
   providers: [
     { provide: TENANCY_USE_CASES, useClass: TenancyUseCases },
     // ⚠️ pt-BR (2026-10-29): o binding do INVENTÁRIO mora AQUI, e não no
@@ -54,6 +62,16 @@ import { ProfilesModule } from '../profiles/profiles.module.js';
     {
       provide: ADMIN_TENANCY_REPOSITORY_PORT,
       useExisting: PrismaAdminTenancyRepository,
+    },
+    // pt-BR (2026-12-03): o detalhe de UMA pessoa, no escopo do ator. O
+    // binding mora AQUI pelo mesmo motivo do inventário: o portão (D2 OU o
+    // dono da empresa) está na camada de aplicação, e a porta não pode ser
+    // injetada por fora do módulo — uma leitura que devolve o nome e o e-mail
+    // de uma pessoa não pode ser chamada sem passar por ele.
+    PrismaUsuarioComEmpresasRepository,
+    {
+      provide: USUARIO_COM_EMPRESAS_PORT,
+      useExisting: PrismaUsuarioComEmpresasRepository,
     },
   ],
   exports: [TENANCY_USE_CASES],

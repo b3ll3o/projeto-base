@@ -1,10 +1,13 @@
 // apps/web/app/users/[id]/page.spec.tsx
 //
-// O FURO que este spec fecha: trocar `exigirAdminDoSistema()` por
-// `exigirAdmin()` no detalhe do usuário deixaria a suíte INTEIRA verde e a
-// tela errada — o `isAdmin` do DONO é `true` em toda empresa nova, então o
-// gerente de empresa passaria pelo guard e veria as empresas de uma pessoa,
-// que a API recusa por D2.
+// O FURO que este spec fecha: a ESCOLHA do escopo. A tela abre para o
+// administrador do SISTEMA e para o DONO da empresa — e o que muda entre os
+// dois NÃO é quem entra, e sim DE QUE BUCKET a pessoa é lida: o
+// administrador do sistema lê o inventário (bucket GLOBAL, D8) e o dono lê o
+// endpoint do detalhe (`GET /users/:id/tenants`, bucket DA EMPRESA). Sem a
+// escolha explícita, o dono passaria pelo guard do sistema e veria as
+// empresas de uma pessoa em TODAS as empresas — o vazamento cross-tenant que
+// a tela precisa evitar.
 //
 // É o mesmo furo que `app/admin/tenancy/page.spec.tsx` fecha, do outro lado: as
 // DUAS telas do admin do sistema leem o bucket GLOBAL, e nenhuma spec ligava
@@ -32,9 +35,9 @@ import { beforeEach, afterEach, describe, expect, it, vi } from 'vitest';
 import { render, screen, cleanup } from '@testing-library/react';
 import { ApiError } from '../../../lib/api-client';
 
-const exigirAdminDoSistema = vi.fn();
-const exigirAdmin = vi.fn();
+const exigirAdminGlobalOuDaEmpresa = vi.fn();
 const listarInventario = vi.fn();
+const listarDetalheDoUsuario = vi.fn();
 const listarHistoricoDoUsuario = vi.fn();
 const exigirSessao = vi.fn();
 
@@ -128,8 +131,8 @@ vi.mock('../../admin/guard-admin', async (importOriginal) => {
   const real = await importOriginal<typeof import('../../admin/guard-admin')>();
   return {
     ...real,
-    exigirAdminDoSistema: (accessToken?: string) => exigirAdminDoSistema(accessToken),
-    exigirAdmin: () => exigirAdmin(),
+    exigirAdminGlobalOuDaEmpresa: (accessToken?: string) =>
+      exigirAdminGlobalOuDaEmpresa(accessToken),
   };
 });
 // ⚠️ A sessão é lida PELA PÁGINA (`exigirSessao`), e é ela que entrega o
@@ -150,6 +153,8 @@ vi.mock('../../../lib/tenancy', async (importOriginal) => {
   return {
     ...real,
     listarInventario: (accessToken: string) => listarInventario(accessToken),
+    listarDetalheDoUsuario: (accessToken: string, id: string, escopo: 'sistema' | 'empresa') =>
+      listarDetalheDoUsuario(accessToken, id, escopo),
     // ⚠️ O `limite` só vai quando EXISTE: a chamada da página completa é a de
     // TRÊS argumentos, e um quarto `undefined` mudaria a assinatura
     // observada pelo spy.
@@ -181,8 +186,7 @@ const query = (cursor?: string) => ({ searchParams: Promise.resolve(cursor ? { c
 
 describe('users/[id] — o detalhe do usuário usa o guard do ADMINISTRADOR DO SISTEMA', () => {
   beforeEach(() => {
-    exigirAdminDoSistema.mockReset();
-    exigirAdmin.mockReset();
+    exigirAdminGlobalOuDaEmpresa.mockReset();
     listarInventario.mockReset().mockResolvedValue({
       empresas: [],
       usuarios: [
@@ -194,13 +198,17 @@ describe('users/[id] — o detalhe do usuário usa o guard do ADMINISTRADOR DO S
         },
       ],
     });
+    listarDetalheDoUsuario.mockReset().mockResolvedValue({
+      id: 'u1',
+      nome: 'Dona Da Empresa',
+      email: 'dona@exemplo.dev',
+      empresas: [{ id: 'e1', nome: 'Acme', slug: 'acme', role: 'gerente', perfil: 'gerente' }],
+    });
     listarHistoricoDoUsuario.mockReset().mockResolvedValue(HISTORICO);
     exigirSessao.mockReset().mockResolvedValue('token-admin');
-    // As DUAS funções devolvem o MESMO veredito de "liberado": um spec que só
-    // afirmasse "a página renderizou" passaria nas duas — o que dá o dente ao
-    // simétrico abaixo.
-    exigirAdminDoSistema.mockResolvedValue({ bloqueio: false, me: { isAdmin: true } });
-    exigirAdmin.mockResolvedValue({ bloqueio: false, me: { isAdmin: true } });
+    // O guard devolve o ESCOPO, e não um booleano: o escopo é o que decide a
+    // LEITURA (o inventário ou o endpoint do detalhe).
+    exigirAdminGlobalOuDaEmpresa.mockResolvedValue({ bloqueio: false, escopo: 'sistema' });
   });
 
   // O projeto não usa `globals: true`: sem `cleanup`, o DOM acumulado faz o
@@ -209,18 +217,23 @@ describe('users/[id] — o detalhe do usuário usa o guard do ADMINISTRADOR DO S
     cleanup();
   });
 
-  it('chama `exigirAdminDoSistema()` e NUNCA `exigirAdmin()`', async () => {
+  it('chama o guard de DOIS escopos — e o escopo que ele devolve decide a leitura', async () => {
     await Page({ ...params('u1'), ...query() });
 
-    expect(exigirAdminDoSistema).toHaveBeenCalledTimes(1);
-    expect(exigirAdmin).not.toHaveBeenCalled();
+    expect(exigirAdminGlobalOuDaEmpresa).toHaveBeenCalledTimes(1);
+    // ⚠️ E O ESCOPO 'sistema' LÊ O INVENTÁRIO: é o caminho de hoje, e o
+    // inventário é o bucket GLOBAL (D8).
+    expect(listarInventario).toHaveBeenCalledWith('token-admin');
+    // E o endpoint do detalhe NÃO é chamado no escopo do sistema — ele é o
+    // caminho do DONO, e chamar os dois seria uma leitura a mais por visita.
+    expect(listarDetalheDoUsuario).not.toHaveBeenCalled();
   });
 
   it('manda o MESMO token para o guard e para a leitura — a sessão é lida UMA vez', async () => {
     await Page({ ...params('u1'), ...query() });
 
     expect(exigirSessao).toHaveBeenCalledTimes(1);
-    expect(exigirAdminDoSistema).toHaveBeenCalledWith('token-admin');
+    expect(exigirAdminGlobalOuDaEmpresa).toHaveBeenCalledWith('token-admin');
     expect(listarInventario).toHaveBeenCalledWith('token-admin');
     // E o histórico leva o MESMO token — é a mesma sessão, e um token
     // diferente seria a segunda leitura sem sessão.
@@ -232,7 +245,7 @@ describe('users/[id] — o detalhe do usuário usa o guard do ADMINISTRADOR DO S
     // e a página não reescreve esse texto: são DUAS cópias do mesmo texto que
     // divergem sozinhas.
     const tela = { tipo: 'negativa-do-guard' };
-    exigirAdminDoSistema.mockResolvedValue({ bloqueio: true, tela });
+    exigirAdminGlobalOuDaEmpresa.mockResolvedValue({ bloqueio: true, tela });
 
     expect(await Page({ ...params('u1'), ...query() })).toBe(tela);
     expect(listarInventario).not.toHaveBeenCalled();
@@ -295,7 +308,10 @@ describe('users/[id] — o detalhe do usuário usa o guard do ADMINISTRADOR DO S
  */
 describe('users/[id] — o histórico da pessoa', () => {
   beforeEach(() => {
-    exigirAdminDoSistema.mockReset().mockResolvedValue({ bloqueio: false, me: { isAdmin: true } });
+    exigirAdminGlobalOuDaEmpresa.mockReset().mockResolvedValue({
+      bloqueio: false,
+      escopo: 'sistema',
+    });
     exigirSessao.mockReset().mockResolvedValue('token-admin');
     listarInventario.mockReset().mockResolvedValue({
       empresas: [],
@@ -767,5 +783,69 @@ describe('users/[id] — o histórico da pessoa', () => {
     // E a saída: o caminho de volta para o início da trilha.
     const saida = screen.getByRole('link', { name: /histórico do início/i });
     expect(saida).toHaveAttribute('href', '/users/u1');
+  });
+});
+
+/**
+ * O DONO da empresa — o segundo escopo do guard.
+ *
+ * ⚠️ O que este bloco segura: a LEITURA muda com o escopo, e a lista de
+ * empresas é a DO ESCOPO (e não o inventário inteiro). Sem isto, o dono
+ * abriria a tela e veria as empresas da pessoa em TODAS as empresas — o
+ * vazamento cross-tenant que a tela precisa evitar.
+ */
+describe('users/[id] — o DONO da empresa abre o detalhe, no escopo DELE', () => {
+  beforeEach(() => {
+    exigirAdminGlobalOuDaEmpresa.mockReset().mockResolvedValue({
+      bloqueio: false,
+      escopo: 'empresa',
+    });
+    exigirSessao.mockReset().mockResolvedValue('token-admin');
+    listarInventario.mockReset();
+    listarDetalheDoUsuario.mockReset().mockResolvedValue({
+      id: 'u1',
+      nome: 'Colega Da Empresa',
+      email: 'colega@exemplo.dev',
+      empresas: [{ id: 'e1', nome: 'Acme', slug: 'acme', role: 'member', perfil: 'membro' }],
+    });
+    listarHistoricoDoUsuario.mockReset().mockResolvedValue(HISTORICO);
+  });
+
+  afterEach(() => {
+    cleanup();
+  });
+
+  it('lê o endpoint do DETALHE — e NÃO o inventário', async () => {
+    render(await Page({ ...params('u1'), ...query() }));
+
+    // ⚠️ O endpoint novo, com o escopo 'empresa': o header `X-Tenant-Id` é o
+    // que faz a API ler no bucket da empresa (e devolver só as empresas
+    // dela).
+    expect(listarDetalheDoUsuario).toHaveBeenCalledWith('token-admin', 'u1', 'empresa');
+    // E o inventário NÃO é lido: ele é do bucket de SISTEMA, e uma leitura a
+    // mais por visita seria o preço de um dado que o dono não pode ter.
+    expect(listarInventario).not.toHaveBeenCalled();
+  });
+
+  it('mostra a pessoa e o card da empresa do escopo — e o card NÃO é link', async () => {
+    render(await Page({ ...params('u1'), ...query() }));
+
+    expect(
+      screen.getByRole('heading', { level: 1, name: 'Colega Da Empresa' }),
+    ).toBeInTheDocument();
+    // ⚠️ O CARD NÃO É LINK NO ESCOPO DA EMPRESA: a tela da empresa
+    // (`/empresa/[id]`) é do administrador do SISTEMA, e um card clicável
+    // que leva a "Acesso restrito" é pior do que um card que não é link.
+    expect(screen.queryByRole('link', { name: /Acme/ })).not.toBeInTheDocument();
+    // E o conteúdo do card continua lá — o nome e o vínculo.
+    expect(screen.getByText('Acme')).toBeInTheDocument();
+    expect(screen.getByText('papel: membro · perfil: membro')).toBeInTheDocument();
+  });
+
+  it('a pessoa que NÃO está no seu escopo é 404 — e a tela some', async () => {
+    listarDetalheDoUsuario.mockRejectedValue(new ApiError('Not Found', 'NOT_FOUND', 404, PROBLEMA));
+
+    // O `notFound` do Next lança — e a página NÃO renderiza.
+    await expect(Page({ ...params('u1'), ...query() })).rejects.toThrow();
   });
 });

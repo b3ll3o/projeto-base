@@ -13,11 +13,11 @@
 // admin do sistema não é dono de ninguém, e a rota do DONO é a única que ele
 // pode usar.
 //
-// ⚠️ O QUE ESTE SPEC SEGURA É O PAR RECUSA/LIBERDADE. O que separa o
-// administrador do SISTEMA dos demais é o `isAdmin` GLOBAL — e o histórico é
-// dado pessoal (o nome e o e-mail de cada versão da pessoa). Sem o par, "o
-// admin vê o histórico" e "qualquer um vê o histórico" passam no mesmo
-// arquivo.
+// ⚠️ O QUE ESTE SPEC SEGURA É O PAR RECUSA/LIBERDADE. O histórico é do
+// administrador do SISTEMA — e o DONO da empresa abre o detalhe (a tela tem
+// DOIS escopos), mas NÃO recebe a trilha: ela é dado pessoal (o nome e o
+// e-mail de cada versão da pessoa) e atravessa empresas. Sem o par, "o admin
+// vê o histórico" e "qualquer um vê o histórico" passam no mesmo arquivo.
 //
 // ⚠️ E O QUE O SPEC MEDE É O QUE A PESSOA LÊ: a versão, o que houve, o nome e
 // o e-mail DAQUELA VERSÃO, e quem mudou. A API devolvendo o dado não prova
@@ -233,7 +233,7 @@ test.describe('F21 — O histórico de auditoria de uma pessoa (admin do sistema
     expect(medida.scrollWidth).toBeLessThanOrEqual(medida.clientWidth);
   });
 
-  test('quem não é admin do sistema não abre o detalhe — e o histórico não é entregue', async ({
+  test('o DONO da empresa abre o detalhe — mas o HISTÓRICO não é entregue', async ({
     irPara,
     page,
     semear,
@@ -241,11 +241,9 @@ test.describe('F21 — O histórico de auditoria de uma pessoa (admin do sistema
     const { emailDono, id, empresa, tokens } = await semearEmpresaComDono(semear);
 
     await plantarSessao(page, tokens);
-    // ⚠️ O COOKIE DA EMPRESA NÃO é o que recusa: o guard desta tela
-    // (`exigirAdminDoSistema`) lê o perfil GLOBAL — `obterMeuPerfilGlobal` usa
-    // o `clientDoToken`, que envia `getTenant: () => null` — e o DONO de uma
-    // empresa é recusado nos DOIS casos, porque o perfil global DELE não é
-    // `isAdmin` (o `isAdmin` dele é o do perfil efetivo DA EMPRESA).
+    // ⚠️ O COOKIE DA EMPRESA é o que coloca o ator no bucket DA EMPRESA: o
+    // guard desta tela tem DOIS escopos, e o dono administra o segundo (o
+    // `isAdmin` do perfil efetivo DA EMPRESA DELE — o `gerente`).
     //
     // O cookie muda o que a LISTAGEM mostra (`/users` manda `X-Tenant-Id`), e é
     // o cenário real do dono navegando dentro da empresa dele.
@@ -256,13 +254,22 @@ test.describe('F21 — O histórico de auditoria de uma pessoa (admin do sistema
     await irPara('/users');
     await expect(page.getByText('Dona Do Historico')).toBeVisible();
 
-    // E a página de detalhe, aberta pelo path, recusa.
+    // E a página de detalhe, aberta pelo path, ABRE — o dono administra a
+    // empresa, e a pessoa é o próprio dono.
     await irPara(`/users/${id}`);
-    await expect(page.getByRole('heading', { name: 'Acesso restrito' })).toBeVisible();
+    await expect(page.getByRole('heading', { level: 1, name: 'Dona Do Historico' })).toBeVisible();
 
-    // O HISTÓRICO NÃO É ENTREGUE: nem a tabela, nem o dado que ela carrega.
+    // ⚠️ MAS O HISTÓRICO NÃO É ENTREGUE: ele é do administrador do SISTEMA
+    // (a trilha de auditoria atravessa empresas), e a API recusa o dono com
+    // 403. A tela DIZ isso — e não esconde a seção.
     await expect(tabelaDoHistorico(page)).toHaveCount(0);
-    await expect(page.getByText('Dona Do Historico')).toHaveCount(0);
-    await expect(page.getByText(emailDono)).toHaveCount(0);
+    // ⚠️ O ALERTA pelo TEXTO, e não por `getByRole('alert')`: o Next
+    // announce tem o próprio `role="alert"` (o `__next-route-announcer__`), e
+    // dois elementos com o mesmo papel fariam a asserção cair em strict mode.
+    await expect(page.getByText(/não tem permissão de ler o histórico/i)).toBeVisible();
+    // E a pessoa continua na tela: a falha do histórico é SECUNDÁRIA, e ela
+    // vira um `Alerta` DENTRO da seção.
+    await expect(page.getByRole('heading', { level: 1, name: 'Dona Do Historico' })).toBeVisible();
+    await expect(page.locator('main h1 + p')).toHaveText(emailDono);
   });
 });

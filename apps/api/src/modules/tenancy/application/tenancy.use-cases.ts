@@ -12,7 +12,7 @@
 // E o caminho do quem JÁ tem conta, que é o comum sob D4 (1 conta, N
 // empresas): `POST /invitations/accept` → aceitaConvite.
 
-import { Inject, Injectable, Logger } from '@nestjs/common';
+import { ForbiddenException, Inject, Injectable, Logger } from '@nestjs/common';
 import { randomBytes } from 'node:crypto';
 
 import {
@@ -33,8 +33,14 @@ import {
   ADMIN_TENANCY_REPOSITORY_PORT,
   type AdminTenancyRepositoryPort,
   type InventarioAdminTenancy,
+  type UsuarioComEmpresas,
 } from '../domain/ports/admin-tenancy-repository.port.js';
 import {
+  USUARIO_COM_EMPRESAS_PORT,
+  type UsuarioComEmpresasRepositoryPort,
+} from '../domain/ports/usuario-com-empresas.port.js';
+import {
+  escopoDoAtorAdministrador,
   exigeAdministradorDeSistema,
   type AtorAutenticado,
 } from '../../../shared/auth/eh-administrador-de-sistema.js';
@@ -83,6 +89,12 @@ export class TenancyUseCases {
     // protege.
     @Inject(ADMIN_TENANCY_REPOSITORY_PORT)
     private readonly admin: AdminTenancyRepositoryPort,
+    // pt-BR (2026-12-03): o detalhe de UMA pessoa, no escopo do ATOR. É a
+    // ÚNICA porta daqui que NÃO atravessa empresas por decisão do bucket — o
+    // escopo do ator é o filtro, e a porta devolve `null` para quem não é
+    // membro da empresa pedida.
+    @Inject(USUARIO_COM_EMPRESAS_PORT)
+    private readonly usuarioComEmpresas: UsuarioComEmpresasRepositoryPort,
   ) {}
 
   // ───────────────────────── empresa própria ─────────────────────────
@@ -176,8 +188,49 @@ export class TenancyUseCases {
     return inventario;
   }
 
-  // ───────────────────────── emitir convite ─────────────────────────
+  // ─────────────── o detalhe de UMA pessoa, no escopo do ator ───────────────
 
+  /**
+   * A PESSOA e as empresas que o ATOR pode ver — o detalhe que a tela
+   * `/users/[id]` mostra.
+   *
+   * ⚠️ O PORTÃO é o ESCOPO, e não o bucket: o administrador do SISTEMA vê a
+   * pessoa com TODAS as empresas dela, e o DONO da empresa vê a pessoa com as
+   * empresas DO ESCOPO DELE. A mesma pessoa, respostas diferentes — e a
+   * diferença é o filtro, não a consulta.
+   *
+   * ⚠️ O DONO não vê as empresas da pessoa que estão em OUTRAS empresas: a
+   * leitura é do escopo, e o escopo é o bucket de SISTEMA (o
+   * administrador do sistema) ou o bucket DA EMPRESA (o dono). Ver as empresas
+   * de uma empresa vizinha é o vazamento cross-tenant que a tela precisa
+   * evitar — e o nome da empresa vizinha é dado da vizinha.
+   *
+   * `null` no retorno é RESPOSTA: a pessoa não existe no escopo pedido (não
+   * existe, foi apagada, ou não é membro da empresa do escopo).
+   */
+  async detalharUsuario(ator: AtorAutenticado, userId: string): Promise<UsuarioComEmpresas | null> {
+    const escopo = escopoDoAtorAdministrador(ator);
+    // ⚠️ A RECUSA É AQUI, e antes de qualquer leitura: recusar depois de ler
+    // seria devolver o dado e o 403 no mesmo pedido.
+    if (escopo === null) {
+      throw new ForbiddenException({
+        code: 'FORBIDDEN',
+        detail: 'só o administrador do sistema ou o dono da empresa abre o detalhe de uma pessoa',
+      });
+    }
+
+    // O bucket de SISTEMA é `null`; o da empresa é o `tenantId` do ATOR — e
+    // ele veio do header, que o `JwtAuthGuard` só aceitou porque a conta é
+    // membro daquela empresa.
+    //
+    // ⚠️ O id é validado ANTES da leitura: um id malformado é erro do
+    // CALLER (400), e não "a pessoa não existe" (404) — o `UserId.create`
+    // recusa com `UserValidationException`, que o mapper traduz em 400.
+    UserId.create(userId);
+    return this.usuarioComEmpresas.detalhar(userId, escopo === 'sistema' ? null : ator.tenantId);
+  }
+
+  // ───────────────────────── emitir convite ─────────────────────────
   async emitirConvite(input: {
     tenantId: string;
     convidadorId: string;
