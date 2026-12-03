@@ -1,8 +1,8 @@
 ---
 name: kit-documentacao
 itens: 14
-version: 1.0
-updated: 2026-11-18
+version: 1.1
+updated: 2026-12-03
 maintainer: documentation-specialist
 description: "Convenção do kit completo de documentação moderna (Docs as Code) — os 5 pilares, os 14 itens, o doc canônico de cada um, o specialist dono, o auditor responsável e o gate que cobra. Um item do kit sem doc canônico é lacuna nomeada; um doc que mente é defeito P0."
 ---
@@ -138,7 +138,7 @@ declarada, nunca inferida).
 
 | Item | Gatilho | Sonda (glob) | Padrão | Controle positivo | Não aplicável declarado |
 |---|---|---|---|---|---|
-| AsyncAPI | item 10 do kit — existe canal assíncrono (broker de mensageria ou emissor de evento) | `package.json`; `apps/*/package.json`; `packages/*/package.json` | `"bullmq":\|"kafkajs":\|"amqplib":\|"@aws-sdk/client-sqs":\|"@nestjs/microservices":\|"amqp-connection-manager":\|"@cloudamqp/amqp-client":\|"nats":\|"@google-cloud/pubsub":` | `"name":` | **sim** — em 2026-11-18: o repo não tem broker; a fila está registrada como lacuna em [`docs/system-design/dados.md`](../../../docs/system-design/dados.md) §3 |
+| AsyncAPI | item 10 do kit — existe canal assíncrono (broker de mensageria ou emissor de evento) | `package.json`; `apps/*/package.json`; `packages/*/package.json` | `"bullmq":\|"kafkajs":\|"amqplib":\|"@aws-sdk/client-sqs":\|"@nestjs/microservices":\|"amqp-connection-manager":\|"@cloudamqp/amqp-client":\|"nats":\|"@google-cloud/pubsub":` | `"name":` | **não** — o gatilho disparou em 2026-12-03: a fila de email (BullMQ sobre Redis) entrou no repo e o doc canônico é [`docs/api/asyncapi.yaml`](../../../docs/api/asyncapi.yaml) |
 
 A **sonda** é um glob de arquivos e o **padrão** é uma expressão regular: o
 gatilho disparou se **algum** arquivo da sonda casa com o padrão. As duas
@@ -260,4 +260,5 @@ Dizer que o gate cobre frescor **todo** seria a classe 1 de
 
 | Versão | Data | Mudança |
 |---|---|---|
+| 1.1 | 2026-12-03 | A declaração de não-aplicabilidade do item 10 (AsyncAPI) **parou de valer**: a fila de email (BullMQ sobre Redis) disparou o gatilho. O doc canônico passou a existir — [`docs/api/asyncapi.yaml`](../../../docs/api/asyncapi.yaml). Aditivo.
 | 1.0 | 2026-11-18 | Criação. Os 5 pilares, os 14 itens, a matriz (§2), os tipos medidos (§3), os itens condicionais e a declaração de não-aplicabilidade (§4), os gates (§5) e os auditores por pilar (§5.1). |

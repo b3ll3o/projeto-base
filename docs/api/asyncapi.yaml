@@ -1,0 +1,63 @@
+asyncapi: 3.0.0
+info:
+  title: Fila de email do projeto-base
+  version: 1.0.0
+  description: >-
+    Canal assíncrono ÚNICO da aplicação: a fila de envio de email (BullMQ sobre
+    Redis). O canal não transporta o email — transporta o identificador da
+    linha da outbox; o conteúdo (destinatário, template, payload) é carregado
+    do Postgres pelo worker no momento do envio. Isso mantém o segredo fora
+    do broker (ED7) e torna o reenvio idempotente: `jobId` = `outboxId`.
+  license:
+    name: MIT
+servers:
+  local:
+    host: redis://redis:6379
+    protocol: redis
+    description: >-
+      Redis do serviço `redis` do compose base (produção e dev). Sem senha e sem
+      `requirepass` — a rede `backend` é a fronteira. BullMQ exige
+      `--appendonly yes` e `--maxmemory-policy noeviction`: sem os dois, o job
+      confirmado some no restart.
+channels:
+  mailEnvio:
+    address: 'bullmq:mail'
+    title: Fila de envio de email
+    description: >-
+      Fila global (uma só, para todas as empresas). O escopo do envio é decidido
+      pelo PRODUTOR — a linha de `email_outbox` — e nunca pelo worker. Cada job
+      carrega apenas o id da linha; o worker carrega o payload no Postgres.
+    messages:
+      enviarEmail:
+        $ref: '#/components/messages/EnviarEmail'
+operations:
+  despacharEmail:
+    action: send
+    channel:
+      $ref: '#/channels/mailEnvio'
+    description: >-
+      O dispatcher reclama linhas de `email_outbox` com `FOR UPDATE SKIP LOCKED`
+      e enfileira um job por linha, com `jobId = outboxId`. Reenfileirar o mesmo
+      id é seguro: o job não é executado duas vezes.
+    messages:
+      - $ref: '#/channels/mailEnvio/messages/enviarEmail'
+components:
+  messages:
+    EnviarEmail:
+      name: EnviarEmail
+      title: Envio de um email da outbox
+      summary: Carrega o identificador da linha da outbox — e nada mais.
+      contentType: application/json
+      payload:
+        type: object
+        additionalProperties: false
+        required:
+          - outboxId
+        properties:
+          outboxId:
+            type: string
+            format: uuid
+            description: >-
+              Id da linha de `email_outbox`. É o `jobId` da fila — é ele que
+              torna o envio idempotente. NÃO leva destinatário, template,
+              token ou qualquer outro dado: o segredo não sai do Postgres.
