@@ -56,10 +56,10 @@ a ausência foi pensada, e sabe o que ela custaria.
 
 ## Padrões Descobertos
 
-- A topologia são **7 serviços** no Compose: **3 sem profile** (web, api,
-  postgres) e **4 no profile `observability`** (otel-collector, tempo,
+- A topologia são **8 serviços** no Compose: **4 sem profile** (web, api,
+  postgres, redis) e **4 no profile `observability`** (otel-collector, tempo,
   prometheus, grafana). O comando:
-  `docker compose --profile observability config --services` → 7.
+  `docker compose --profile observability config --services` → 8.
 - As **3 redes** são parte do desenho, não detalhe do Compose: `frontend`
   (web, api, otel-collector), `backend` (postgres, api) e `observability`
   (otel-collector, tempo, prometheus, grafana). A justificativa da terceira

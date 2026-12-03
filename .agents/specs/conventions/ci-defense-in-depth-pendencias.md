@@ -270,3 +270,19 @@
   → **0**. **Latente**: nenhum tooling lê `.github/workflows/**`, então um PR
   que reintroduza o alias passa sem ninguém ver (o conserto é a dívida do
   `Nenhum tooling lê .github/workflows/ci.yml`).
+
+- **O Redis da fila (BullMQ) não tem `requirepass`, e o `protected-mode` da
+  imagem é `no`.** (medido 2026-12-03, T2 do plano de email transacional). O
+  serviço `redis` do compose base só tem `expose` (nenhuma porta no host), mas
+  o `bind * -::*` default da imagem `redis:7.4-alpine` + `requirepass` vazio
+  significam que **qualquer** processo que alcance o IP do container conecta
+  sem credencial — na VPS, a rede `backend` é bridge com egress para o host.
+  Comando: `docker compose exec -T redis redis-cli config get requirepass` →
+  `requirepass` / `` (vazio). **Decisão registrada**: a fronteira de confiança
+  do redis é a própria máquina — quem já tem o shell da VPS lê o
+  `SMTP_PASSWORD` e o `JWT_SECRET` do ambiente, então a senha do Redis não
+  fecha nada que ainda esteja aberto. **Pendência real**: se o Redis passar a
+  receber dado de PII (hoje é só `{ outboxId }`), a decisão muda. O conserto
+  seria `requirepass` + `REDIS_URL` com credencial — e as 6 chaves de
+  `.env.production.example` viram 7.
+

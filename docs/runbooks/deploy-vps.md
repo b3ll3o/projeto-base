@@ -250,7 +250,7 @@ O que o deploy espera encontrar na máquina:
 | Caminho | Papel |
 |---|---|
 | `/srv/projeto-base` | clone do repo — o script de deploy faz o `git fetch` |
-| `/srv/projeto-base/.env.production` | os 17 segredos e URLs — **fora do repo**, `root:root`, `600` |
+| `/srv/projeto-base/.env.production` | as 23 chaves (segredos e URLs) — **fora do repo**, `root:root`, `600` |
 | `/etc/projeto-base/docker-compose.vps.yml` | override de portas (loopback) |
 | `/etc/nginx/sites-available/base.andreazzi.tech` | vhost do subdomínio |
 | `/usr/local/bin/deploy-projeto-base` | o script que o `command=` chama — `root:root`, `755` |
@@ -264,7 +264,7 @@ deploy não o apaga — o arquivo é ignorado, não rastreado.
 
 ### §5.1 Os segredos que o `.env.production` precisa
 
-As 17 chaves do template (`.env.production.example`) — as que **não** podem ficar
+As 23 chaves do template (`.env.production.example`) — as que **não** podem ficar
 com o valor do exemplo:
 
 | Chave | Como gerar |
@@ -273,6 +273,8 @@ com o valor do exemplo:
 | `DATABASE_URL` (papel `app_runtime`) e `SYSTEM_DATABASE_URL` (papel `app_system`) | `openssl rand -hex 32` cada |
 | `JWT_SECRET` | `openssl rand -base64 48` |
 | `GF_SECURITY_ADMIN_PASSWORD` | `openssl rand -base64 18` |
+| `SMTP_PASSWORD` | `openssl rand -base64 18` |
+| `SMTP_USER` | o usuário da conta SMTP do provedor (o `SMTP_HOST` também sai do provedor — nenhum dos dois é um segredo, mas os dois precisam sair do valor de exemplo) |
 
 A senha do papel `app_runtime` **não** é a do dono: `migrate deploy` e o
 `prepara-papeis.sh` (no entrypoint da imagem) aplicam a senha do arquivo no papel
