@@ -2,7 +2,7 @@
 
 > **Apêndice de** [`obsidian.md`](./obsidian.md) (§Setup). A **decisão** e o
 > **preço** estão no
-> [ADR-0013](../../adr/0013-segundo-cerebro-no-vault-do-obsidian.md); o
+> [ADR-0013](../adr/0013-segundo-cerebro-no-vault-do-obsidian.md); o
 > **processo** do agent está na skill
 > [`obsidian-vault`](../../.agents/skills/obsidian-vault/SKILL.md).
 >
@@ -225,7 +225,7 @@ modelos, e o ajuste fica em `<vault>/.obsidian/templates.json`:
 ---
 
 **Ver também:** [`obsidian.md`](./obsidian.md) — o índice da integração ·
-[ADR-0013](../../adr/0013-segundo-cerebro-no-vault-do-obsidian.md) — a decisão e o preço.
+[ADR-0013](../adr/0013-segundo-cerebro-no-vault-do-obsidian.md) — a decisão e o preço.
 
 ---
 
