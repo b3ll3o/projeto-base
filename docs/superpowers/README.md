@@ -1,7 +1,7 @@
 # `docs/superpowers/` — índice
 
-> Índice do diretório de **histórico** do repo. Medido em **2026-11-09**:
-> **120 planos** em `plans/` e **13 specs** em `specs/`.
+> Índice do diretório de **histórico** do repo. Medido em **2026-12-03**:
+> **130 planos** em `plans/` e **13 specs** em `specs/`.
 
 ## §1. O que é este diretório
 
@@ -30,7 +30,7 @@ o `sort` por nome devolve a linha do tempo.
 ## §3. Famílias de planos
 
 A contagem abaixo vem do prefixo do slug (a primeira palavra depois da data),
-que **particiona** os 120 planos — a soma das linhas dá o total:
+que **particiona** os 130 planos — a soma das linhas dá o total:
 
 ```bash
 ls docs/superpowers/plans/*.md \
@@ -43,24 +43,30 @@ ls docs/superpowers/plans/*.md \
 | `cadastro` | 39 | O plano de "cadastro de usuário com auditoria": 10 fases (`fase-01` a `fase-10`, cada uma em partes) + o plano. O maior bloco do repo. |
 | `melhorias` | 12 | "Melhorias do fluxo de desenvolvimento", em 4 fases (`fase-1-p0`, `fase-2-p1`, `fase-3-p1`, `fase-4-p2`). |
 | `review` | 11 | O `review-router`, em 6 fases (`fase-01` a `fase-06`: foundation, catalog, pilot, memories, migration, consolidation) + o plano. |
-| `revisao` | 7 | Revisões adversarial de PR (PR #108, #109, #114, a da branch de documentação, a do PR #144 em 2 rodadas e a do PR #147). |
+| `revisao` | 8 | Revisões adversarial de PR (PR #108, #109, #114, a da branch de documentação, a do PR #144 em 2 rodadas e a do PR #147). |
 | `specialist` | 5 | O `specialist-router` + a especialidade de Docker: `fase-01-infra-router`, `fase-02-docker-specialist`, `fase-03a-dockerfiles-compose`, `fase-03b-apps-health-docs-pr` + o plano. |
-| `pendencias` | 3 | Pendências antes do gate (pré-gate) e de feature flags. |
+| `pendencias` | 4 | Pendências antes do gate (pré-gate) e de feature flags. |
 | `guard` | 3 | As classes de guard (baseline, decisões, plano). |
 | `feature` | 3 | Feature flags (plano + revisões). |
 | `admin` | 3 | Visão de admin do sistema (editar perfil, empresas × usuários, correções de tenancy). |
 | `observabilidade` | 2 | Correções de observabilidade (rounds 1 e 3). |
 | `multi` | 2 | Multi-tenant (plano + revisões). |
-| `issues` | 2 | Issues abertas (P0/P1 e issues #110/#111). |
+| `issues` | 3 | Issues abertas (P0/P1 e issues #110/#111). |
 | `fix` | 2 | Correções de issues abertas (+ apêndice). |
 | `correcoes` | 2 | Correções de observabilidade r3, de tenancy/admin e do PR #129 e do PR #145. |
 | `ci` | 2 | Robustez de CI e CI local com e2e. |
 | `auditoria` | 2 | Auditoria de 6 defeitos + o plano de cadastro com auditoria (as 4 primeiras fases). |
 | `system` | 1 | O system design padrão e extensível (ADR-0010). |
 | `conformidade` | 1 | A conformidade do código com o system design: as 4 divergências medidas (health no rate limit, correlação, timeout do papel, idempotência) fechadas, com os ADRs 0011 e 0012. |
+| `detalhe` | 1 | O detalhe de uma pessoa: os DOIS escopos (o admin do SISTEMA e o DONO da empresa) e a lista de empresas do escopo de quem pergunta. |
+| `estilizacao` | 1 | A estilização do frontend: tokens, primitivas e o que é proibido numa tela. |
+| `event` | 1 | A aplicação event-driven: os eventos de domínio e o que os consome. |
+| `historico` | 1 | O histórico de auditoria de uma pessoa e a tela que o mostra. |
+| `obsidian` | 1 | O Obsidian como segundo cérebro: o vault na máquina e o contrato no repo. |
+| `password` | 1 | A senha do usuário: o hash, a troca e o seed. |
 | `teto` | 1 | Teto de linhas e dívidas de código. |
 | `start` | 1 | Start local sem o erro P1001. |
-| `atualizacao` | 1 | Atualização de dependências. |
+| `atualizacao` | 2 | Atualização de dependências. |
 | `as` | 1 | As 10 issues P1 do scan de 2026-11-02. |
 | `acertos` | 1 | Os acertos da revisão do PR #147. |
 | `issue` | 1 | A instrumentação da camada de binding (issue #149). |
@@ -77,9 +83,9 @@ ls docs/superpowers/plans/*.md \
 | `b23.2` | 1 | Polish do backlog (B23.2/B23.3). |
 | `archify` | 1 | Subcomando `archify` de flow. |
 
-**Total: 120** (`ls docs/superpowers/plans/*.md | wc -l`).
+**Total: 130** (`ls docs/superpowers/plans/*.md | wc -l`).
 
-Período coberto: **2026-09-21 a 2026-11-10**.
+Período coberto: **2026-09-21 a 2026-12-03**.
 
 ## §4. As specs
 

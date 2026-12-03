@@ -239,5 +239,5 @@ Após cada **grande atividade** (plano multi-task, bugfix não-trivial, ou adoç
 
 **Mantido por:** projeto-base contributors
 **Licença:** MIT
-**Versão do documento:** 1.42.0
+**Versão do documento:** 1.43.0
 **Status:** Estável

@@ -1,25 +1,36 @@
-// FLUXO: F20 — Detalhe do usuário e as empresas em que ele está (admin do sistema)
+// FLUXO: F20 — Detalhe do usuário e as empresas em que ele está (admin do sistema e dono da empresa)
 //
-// Cobre: `/users` → `/users/[id]` → `/empresa/[id]` — a tela do ADMINISTRADOR
-// DO SISTEMA que abre UMA pessoa da listagem, mostra as empresas em que ela
-// está inserida (em cards clicáveis) e chega na empresa.
+// Cobre: `/users` → `/users/[id]` → `/empresa/[id]` — a tela que abre UMA
+// pessoa da listagem e mostra as empresas em que ela está inserida (em
+// cards clicáveis).
+//
+// ⚠️ A TELA TEM DOIS ATORES, e o que muda entre eles é o ESCOPO da leitura:
+//
+//   - o ADMINISTRADOR DO SISTEMA lê o inventário (bucket GLOBAL) e vê a
+//     pessoa com TODAS as empresas dela — e o card abre a página da empresa;
+//   - o DONO da empresa lê no bucket DA EMPRESA e vê a pessoa com as empresas
+//     DO ESCOPO DELE — e o card NÃO abre nada (a página da empresa é do
+//     administrador do SISTEMA).
 //
 // ⚠️ O dado PRECISA EXISTIR no caso da recusa: "não vê o nome" passa no
 // vazio, e um teste que passa no vazio não mede nada. Por isso os DOIS
 // testes semeiam a empresa e o dono antes de olhar a tela.
 //
-// ⚠️ O QUE ESTE SPEC SEGURA É O PAR RECUSA/LIBERDADE. O que separa o
-// administrador do SISTEMA dos demais é o `isAdmin` GLOBAL — e NÃO o recorte
-// da listagem: sem o cookie `tenant_id`, `GET /users` responde no bucket
-// GLOBAL (o carve-out documentado em `users.controller.ts`), e o
-// administrador do sistema vê a base INTEIRA. O que ele tem a mais é o
-// INVENTÁRIO da tenancy — as empresas de uma pessoa atravessando empresas.
-// Sem o par, "o admin vê as empresas" e "qualquer um vê as empresas" passam
-// no mesmo arquivo.
+// ⚠️ O QUE ESTE SPEC SEGURA É O PAR RECUSA/LIBERDADE, nos DOIS escopos: quem
+// administra em algum escopo abre o detalhe; quem não administra em nenhum
+// (o MEMBRO da empresa, sem `isAdmin`) é recusado. E o dado da EMPRESA DE
+// FORA — a que a pessoa também veste, e que o dono NÃO é membro — é o que
+// prova que a lista é do ESCOPO e não o inventário inteiro.
 
 import type { Page } from '@playwright/test';
 import { expect, plantarEmpresa, plantarSessao, test } from './support/fixtures';
-import { SENHA_DE_TESTE, criarEmpresa, emailUnico, parDeTokens } from './support/dados';
+import {
+  SENHA_DE_TESTE,
+  criarEmpresa,
+  emailUnico,
+  emitirConvite,
+  parDeTokens,
+} from './support/dados';
 
 /**
  * Semeia a empresa COM o seu dono — pela MESMA API que a tela usaria.
@@ -44,6 +55,82 @@ async function semearEmpresaComDono(
     'empresa-do-detalhe',
   );
   return { emailDono, id: conta.id, empresa, tokens };
+}
+
+/**
+ * O CENÁRIO DO DONO — com uma pessoa que veste DUAS empresas, e o dono que
+ * NÃO é membro de uma delas.
+ *
+ * ⚠️ A empresa de FORA é de um TERCEIRO, e é o ponto do cenário: se o leitor
+ * (o dono) fosse membro dela, a empresa de fora apareceria na lista e o
+ * spec não provaria nada. O colega é membro das DUAS — a de dentro e a de
+ * fora — e o dono só da de dentro.
+ *
+ * ⚠️ O COLEGA aceita os DOIS convites pela TELA (`/convite/<token>`), que é o
+ * caminho real de quem entra numa empresa. E o aceite da empresa DE DENTRO
+ * vem por último: o cookie da sessão passa a ser o da empresa do dono, que é
+ * o escopo da leitura.
+ */
+async function semearCenarioDoDono(
+  semear: (nome: string, email: string) => Promise<{ id: string }>,
+  page: Page,
+  irPara: (caminho: string) => Promise<void>,
+) {
+  // O DONO e a empresa DE DENTRO.
+  const emailDono = emailUnico('dono-do-detalhe');
+  await semear('Dono Do Detalhe', emailDono);
+  const tokensDono = await parDeTokens(emailDono, SENHA_DE_TESTE);
+  const empresaDeDentro = await criarEmpresa(
+    tokensDono.accessToken,
+    'Empresa De Dentro',
+    'empresa-de-dentro',
+  );
+
+  // O TERCEIRO e a empresa DE FORA — dele, e não do dono.
+  const emailTerceiro = emailUnico('terceiro-do-detalhe');
+  await semear('Terceiro Do Detalhe', emailTerceiro);
+  const tokensTerceiro = await parDeTokens(emailTerceiro, SENHA_DE_TESTE);
+  const empresaDeFora = await criarEmpresa(
+    tokensTerceiro.accessToken,
+    'Empresa De Fora',
+    'empresa-de-fora',
+  );
+
+  // O COLEGA: membro das DUAS.
+  const emailColega = emailUnico('colega-do-detalhe');
+  const contaColega = await semear('Colega Do Detalhe', emailColega);
+  const tokensColega = await parDeTokens(emailColega, SENHA_DE_TESTE);
+
+  const conviteDeFora = await emitirConvite(
+    tokensTerceiro.accessToken,
+    empresaDeFora.id,
+    emailColega,
+  );
+  const conviteDeDentro = await emitirConvite(
+    tokensDono.accessToken,
+    empresaDeDentro.id,
+    emailColega,
+  );
+
+  // Os DOIS aceites, pela tela. O de DENTRO por último: o cookie da sessão
+  // fica na empresa do dono — que é o escopo da leitura.
+  await plantarSessao(page, tokensColega);
+  await irPara(`/convite/${conviteDeFora}`);
+  await page.getByRole('button', { name: 'Aceitar convite' }).click();
+  await expect(page).toHaveURL(/\/users$/);
+  await irPara(`/convite/${conviteDeDentro}`);
+  await page.getByRole('button', { name: 'Aceitar convite' }).click();
+  await expect(page).toHaveURL(/\/users$/);
+
+  return {
+    emailDono,
+    tokensDono,
+    empresaDeDentro,
+    empresaDeFora,
+    emailColega,
+    idColega: contaColega.id,
+    tokensColega,
+  };
 }
 
 /** O link da listagem que ABRE a pessoa — o nome é o que a pessoa lê. */
@@ -100,51 +187,86 @@ test.describe('F20 — Detalhe do usuário e as empresas em que ele está (admin
     await expect(page.getByText('Dona Do Detalhe')).toBeVisible();
   });
 
-  test('quem não é admin do sistema não abre o detalhe e não vê os dados', async ({
+  test('o DONO da empresa abre um colega e vê SÓ a empresa do escopo dele', async ({
     irPara,
     page,
     semear,
   }) => {
-    // ⚠️ O ATOR NEGATIVO É O DONO DA EMPRESA — o caso exato que esta tela
-    // precisa recusar. O DONO veste o perfil `gerente`, que tem `isAdmin: true`
-    // NA EMPRESA (`apps/api/src/modules/tenancy/domain/perfis-da-empresa.ts`);
-    // com o cookie `tenant_id` plantado, o guard da EMPRESA (`exigirAdmin`) o
-    // LIBERARIA, e o guard do SISTEMA (`exigirAdminDoSistema`) recusa —
-    // porque o `isAdmin` que ele exige é o GLOBAL.
-    //
-    // ⚠️ O QUE ESTE SPEC PROVA (e o que NÃO prova): o DONO não vê o
-    // inventário da tenancy — a afirmação de segurança do produto, medida no
-    // browser com o dado plantado. A ESCOLHA do guard é do spec UNIT
-    // (`app/users/[id]/page.spec.tsx`, que afirma `exigirAdminDoSistema` e
-    // NUNCA `exigirAdmin`).
-    //
-    // MEDIDO 2026-11-17: mutando o guard de `/users/[id]` para `exigirAdmin`,
-    // o spec unit cai (3 de 7) e o e2e NÃO — as duas recusas (a do guard e o
-    // 403 da API) caem na MESMA tela de "Acesso restrito", e o browser não
-    // distingue uma da outra. O quase-admin anterior também não distinguia:
-    // ele produzia a mesma tela nos DOIS guards.
-    const { emailDono, id, empresa, tokens } = await semearEmpresaComDono(semear);
+    const { tokensDono, empresaDeDentro, emailColega, idColega } = await semearCenarioDoDono(
+      semear,
+      page,
+      irPara,
+    );
 
-    await plantarSessao(page, tokens);
-    // ⚠️ O cookie da empresa é o que tira o ator do bucket GLOBAL — e sem
+    // O DONO, com a sessão e a empresa DELE.
+    await plantarSessao(page, tokensDono);
+    await plantarEmpresa(page, empresaDeDentro.id);
+
+    await irPara(`/users/${idColega}`);
+
+    // ── a PESSOA ──
+    await expect(page.getByRole('heading', { level: 1, name: 'Colega Do Detalhe' })).toBeVisible();
+    await expect(page.locator('main h1 + p')).toHaveText(emailColega);
+
+    // ── o CARD da empresa DO ESCOPO ──
+    const card = page.getByText('Empresa De Dentro');
+    await expect(card).toBeVisible();
+    await expect(page.getByText('empresa-de-dentro')).toBeVisible();
+
+    // ⚠️ E A EMPRESA DE FORA NÃO APARECE — a pessoa a veste, mas ela é de
+    // outra empresa, e o dono não é membro dela. É esta asserção que diz que
+    // a lista é do ESCOPO: sem ela, uma tela que mostrasse o inventário
+    // inteiro passaria.
+    await expect(page.getByText('Empresa De Fora')).toHaveCount(0);
+    await expect(page.getByText('empresa-de-fora')).toHaveCount(0);
+
+    // ⚠️ E O CARD NÃO É LINK: a página da empresa (`/empresa/[id]`) é do
+    // administrador do SISTEMA, e um card clicável que leva a "Acesso
+    // restrito" é pior do que um card que não é link.
+    await expect(page.getByRole('link', { name: /Empresa De Dentro/ })).toHaveCount(0);
+
+    // E a TELA DIZ O QUE A LISTA É — uma lista de um item sem isso parece a
+    // lista inteira.
+    await expect(page.getByText(/no seu escopo/i)).toBeVisible();
+  });
+
+  test('quem não administra em nenhum escopo não abre o detalhe e não vê os dados', async ({
+    irPara,
+    page,
+    semear,
+  }) => {
+    // ⚠️ O ATOR NEGATIVO É O MEMBRO DA EMPRESA — o caso exato que esta tela
+    // precisa recusar. Ele VESTE a membership (o papel `member`), e o
+    // `isAdmin` do perfil efetivo é o do DONO — o membro não o tem, e por
+    // isso o guard o recusa.
+    //
+    // ⚠️ E O COLEGA DO OUTRO CASO SERVE DE MEMBRO: ele é membro da empresa
+    // de dentro, com o papel `member` — e o dono (que é `gerente`) não é.
+    const { emailColega, idColega, tokensColega, empresaDeDentro } = await semearCenarioDoDono(
+      semear,
+      page,
+      irPara,
+    );
+
+    await plantarSessao(page, tokensColega);
+    // ⚠️ O COOKIE DA EMPRESA é o que tira o ator do bucket GLOBAL — e sem
     // ele, o guard da EMPRESA leria o mesmo perfil (o global) que o do
     // SISTEMA, e o ator não seria o caso que esta tela precisa recusar.
-    await plantarEmpresa(page, empresa.id);
+    await plantarEmpresa(page, empresaDeDentro.id);
 
     await irPara('/users');
 
     // ⚠️ O DADO ESTÁ NA LISTAGEM — e isso é o que dá sentido à asserção
     // seguinte. Sem esta linha, "não é clicável" passaria no VAZIO: uma
     // listagem que quebrasse para esse ator manteria o teste verde.
-    await expect(page.getByText('Dona Do Detalhe')).toBeVisible();
+    await expect(page.getByText('Colega Do Detalhe')).toBeVisible();
 
     // A LISTAGEM continua sendo a da empresa — mas a pessoa NÃO é clicável:
-    // o clique é o que leva ao inventário da tenancy, e o inventário é do
-    // administrador do SISTEMA.
-    await expect(linkDaPessoa(page, 'Dona Do Detalhe')).toHaveCount(0);
+    // o clique é o que leva ao detalhe, e o detalhe é de quem administra.
+    await expect(linkDaPessoa(page, 'Colega Do Detalhe')).toHaveCount(0);
 
     // E a página de detalhe, aberta pelo path, recusa.
-    await irPara(`/users/${id}`);
+    await irPara(`/users/${idColega}`);
     await expect(page.getByRole('heading', { name: 'Acesso restrito' })).toBeVisible();
     // O `<main>` EXISTE: um digest de erro do Next também não tem o nome da
     // pessoa, e as contagens abaixo sozinhas passariam com a tela em 500.
@@ -152,9 +274,9 @@ test.describe('F20 — Detalhe do usuário e as empresas em que ele está (admin
     await expect(page.locator('main')).toHaveCount(1);
     // O conteúdo protegido não é entregue: nem o nome, nem o e-mail, nem o
     // slug da empresa.
-    await expect(page.getByText('Dona Do Detalhe')).toHaveCount(0);
-    await expect(page.getByText(emailDono)).toHaveCount(0);
-    await expect(page.getByText('empresa-do-detalhe')).toHaveCount(0);
+    await expect(page.getByText('Colega Do Detalhe')).toHaveCount(0);
+    await expect(page.getByText(emailColega)).toHaveCount(0);
+    await expect(page.getByText('empresa-de-dentro')).toHaveCount(0);
   });
 
   test('um id que não existe é 404 — e a tela é a de "não encontrado", em pt-BR', async ({

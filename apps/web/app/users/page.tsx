@@ -17,7 +17,7 @@ import { Card } from '@/components/ui/card';
 import { Container } from '@/components/ui/container';
 import { EstadoVazio } from '@/components/ui/estado-vazio';
 import { ApiClient, ApiError, baseUrlDaApi } from '@/lib/api-client';
-import { obterMeuPerfilGlobal } from '@/lib/perfil';
+import { obterMeuPerfil, obterMeuPerfilGlobal } from '@/lib/perfil';
 import { exigirSessao, lerTenant } from '@/lib/sessao';
 import type { UserOutputDto, UsersPageDto } from '@projeto/shared-types';
 import { sair } from './actions';
@@ -44,6 +44,10 @@ export const dynamic = 'force-dynamic';
 
 /**
  * O ator é o ADMINISTRADOR DO SISTEMA? — TRÊS vereditos, não dois.
+ *
+ * ⚠️ E A PÁGINA USA O VEREDITO DE DOIS ESCOPOS (`ehAdminDeAlgumEscopo`): o
+ * administrador do SISTEMA e o DONO da empresa. Esta função é o pedaço do
+ * bucket GLOBAL; o do bucket da empresa é `ehAdminDaEmpresa`.
  *
  * pt-BR: `false` como resposta de TUDO era mentira. 5xx, timeout e rede caídos
  * viravam "não é admin", e o administrador do sistema via a lista SEM link e
@@ -76,6 +80,41 @@ async function ehAdminDoSistema(): Promise<VereditoDoAdmin> {
     // (falha fechada) e a tela avisa.
     return 'indisponivel';
   }
+}
+
+/**
+ * O ator é o DONO de alguma empresa? — o mesmo veredito de três estados, e o
+ * mesmo bucket do `Sidebar`: o perfil EFETIVO na empresa da sessão.
+ *
+ * ⚠️ A leitura é do bucket DA EMPRESA, e não do global: o `isAdmin` do dono
+ * é o do perfil `gerente` da empresa DELE, e o global é o do bucket de SISTEMA.
+ * São duas pessoas diferentes.
+ */
+async function ehAdminDaEmpresa(): Promise<VereditoDoAdmin> {
+  try {
+    const me = await obterMeuPerfil();
+    if (me === null) return 'indisponivel';
+    return me.isAdmin === true ? 'sim' : 'nao';
+  } catch {
+    return 'indisponivel';
+  }
+}
+
+/**
+ * O ator administra em ALGUM escopo? — e o bucket GLOBAL é o PRIMEIRO.
+ *
+ * ⚠️ A ordem importa: o administrador do SISTEMA continua sendo o do sistema,
+ * mesmo com cookie de empresa — e o cookie não pode estreitar o que ele abre.
+ *
+ * ⚠️ E O DONO ABRE O DETALHE de um colega — mas só de quem é da empresa DELE:
+ * o endpoint do detalhe (`GET /users/:id/tenants`) lê no escopo do ator, e
+ * uma pessoa de outra empresa simplesmente não aparece (404). O link não
+ * promete mais do que o endpoint entrega.
+ */
+async function ehAdminDeAlgumEscopo(): Promise<VereditoDoAdmin> {
+  const global = await ehAdminDoSistema();
+  if (global !== 'nao') return global;
+  return ehAdminDaEmpresa();
 }
 
 /**
@@ -120,17 +159,20 @@ export default async function UsersPage() {
     getTenant: () => tenantId,
   });
 
-  // pt-BR: as DUAS leituras correm EM PARALELO. O `isAdmin` GLOBAL é o do
-  // bucket de sistema (D8) — o da empresa é o do DONO, e usá-lo abriria o
-  // inventário da tenancy para um gerente que a API recusa com 403. E
-  // serializadas, elas somavam dois prazos de timeout (10 s cada) na tela
-  // principal, com o LCP esperando a segunda.
+  // pt-BR: as DUAS leituras correm EM PARALELO. E serializadas, elas
+  // somariam dois prazos de timeout (10 s cada) na tela principal, com o LCP
+  // esperando a segunda.
   //
-  // ⚠️ A leitura do perfil NÃO pode derrubar a listagem: quem não é admin do
-  // sistema vê a lista como sempre, e uma API fora do ar no perfil não pode
+  // ⚠️ O VEREDITO é o de DOIS escopos: o `isAdmin` GLOBAL (bucket de sistema,
+  // D8) e o do DONO (o perfil efetivo na empresa da sessão). O dono abre o
+  // detalhe de um colega — e o detalhe é lido no escopo DELE, então a pessoa
+  // de outra empresa não aparece. O que o veredito decide é se a LINHA ABRE.
+  //
+  // ⚠️ A leitura do perfil NÃO pode derrubar a listagem: quem não administra
+  // nada vê a lista como sempre, e uma API fora do ar no perfil não pode
   // levar a listagem embora. O que ela faz é decidir se a linha ABRE — e,
   // quando não dá veredito, a tela DIZ que não deu (o `Alerta` abaixo).
-  const [veredito, { data, error }] = await Promise.all([ehAdminDoSistema(), lerLista(api)]);
+  const [veredito, { data, error }] = await Promise.all([ehAdminDeAlgumEscopo(), lerLista(api)]);
 
   const usuarios = data?.users ?? [];
 
@@ -175,8 +217,8 @@ export default async function UsersPage() {
           // `estilizacao.md` §4.1), e a mensagem diz o que a pessoa perde.
           <div className="mb-3">
             <Alerta variante="erro">
-              Não foi possível confirmar seu acesso de administrador do sistema. Por isso, as
-              empresas de cada pessoa não aparecem aqui.
+              Não foi possível confirmar seu acesso de administrador (do sistema ou da empresa). Por
+              isso, as empresas de cada pessoa não aparecem aqui.
             </Alerta>
           </div>
         ) : null}
@@ -211,8 +253,8 @@ export default async function UsersPage() {
             {usuarios.map((u: UserOutputDto) => {
               // pt-BR: o conteúdo do item é o MESMO nos dois ramos — o que
               // muda é se a pessoa é clicável. O clique leva ao detalhe, que
-              // mostra as empresas dela: e o inventário da tenancy é
-              // exclusivo do administrador do sistema.
+              // mostra as empresas dela: o administrador do SISTEMA vê as
+              // empresas em todas as empresas, e o DONO vê as do escopo dele.
               return (
                 <li key={u.id}>
                   {/* ⚠️ A SUPERFÍCIE É O ALVO, e não o `<li>`: com o

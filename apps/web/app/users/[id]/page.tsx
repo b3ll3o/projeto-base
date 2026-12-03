@@ -1,12 +1,20 @@
 // apps/web/app/users/[id]/page.tsx
 //
 // pt-BR: o detalhe de UMA pessoa — quem ela é, as empresas em que ela está
-// inserida e o HISTÓRICO de auditoria dela. Tela do ADMINISTRADOR DO SISTEMA.
+// inserida e o HISTÓRICO de auditoria dela. Tela do ADMINISTRADOR DO SISTEMA e
+// do DONO da empresa (cada um no escopo DELE).
 //
-// ⚠️ O GUARD é `exigirAdminDoSistema()`, o do bucket GLOBAL: o inventário da
-// tenancy é do administrador do sistema (D8). O `isAdmin` da empresa é o do
-// DONO, e autorizar por ele mostraria as empresas de uma pessoa para um
-// gerente que a API recusa com 403.
+// ⚠️ O GUARD é o de DOIS escopos (`exigirAdminGlobalOuDaEmpresa`): o
+// administrador do SISTEMA e o DONO da empresa. O dono abre o detalhe de um
+// colega e vê as empresas DELE — as do escopo dele, e só elas: as empresas
+// da mesma pessoa em outras empresas são de outras empresas, e mostrá-las
+// seria o vazamento cross-tenant que a tela precisa evitar.
+//
+// ⚠️ E O ESCOPO QUE O GUARD DEVOLVE é o que decide a LEITURA: no escopo
+// `sistema` a tela lê o inventário (o caminho de hoje, que também traz os
+// NOMES dos atores do histórico); no escopo `empresa` ela lê o endpoint do
+// detalhe (`GET /users/:id/tenants`), que devolve a pessoa e as empresas
+// visíveis para quem pergunta.
 //
 // ⚠️ A LEITURA QUE FALHOU tem TRÊS respostas, e o DONO delas é
 // `telaDaFalhaDeLeitura` (`app/admin/guard-admin.tsx`): 401 é sessão
@@ -33,11 +41,13 @@ import { EstadoVazio } from '@/components/ui/estado-vazio';
 import { LinkTexto } from '@/components/ui/link-texto';
 import { CabecalhoTabela, CelulaTabela, Tabela } from '@/components/ui/tabela';
 import {
-  exigirAdminDoSistema,
+  exigirAdminGlobalOuDaEmpresa,
   redirecionarParaLoginSeSessaoExpirada,
   telaDaFalhaDeLeitura,
+  type EscopoDaTela,
 } from '../../admin/guard-admin';
 import {
+  listarDetalheDoUsuario,
   listarHistoricoDoUsuario,
   listarInventario,
   rotuloDaOperacao,
@@ -46,7 +56,11 @@ import {
 import { exigirSessao } from '../../../lib/sessao';
 import { quandoDe } from '../../../lib/datas';
 import { ApiError } from '../../../lib/api-client';
-import type { UserHistoryEntryDto, UserOutputDto } from '@projeto/shared-types';
+import type {
+  UserHistoryEntryDto,
+  UserOutputDto,
+  UsuarioComEmpresasDto,
+} from '@projeto/shared-types';
 
 export const dynamic = 'force-dynamic';
 
@@ -108,6 +122,53 @@ async function lerHistorico(
       ? await listarHistoricoDoUsuario(accessToken, id, cursor)
       : await listarHistoricoDoUsuario(accessToken, id, cursor, limite);
   return { entradas: pagina.entries, proximoCursor: pagina.nextCursor };
+}
+
+/**
+ * A PESSOA — e os NOMES dos atores do histórico — no escopo de quem abre.
+ *
+ * ⚠️ Os DOIS escopos devolvem o MESMO tipo (`UsuarioComEmpresasDto`) — e é
+ * isso que faz o resto da tela não ter dois caminhos: o bloco que renderiza o
+ * nome, o e-mail e os cards das empresas é o mesmo nos dois casos.
+ *
+ * ⚠️ E O QUE ELES TROUXEM NÃO É O MESMO: o inventário (escopo `sistema`)
+ * traz também os NOMES de todos os atores do histórico — e o dono não o lê, e
+ * não precisa (o histórico é do administrador do SISTEMA).
+ */
+interface LeituraDaPessoa {
+  /** A pessoa; `undefined` = ela não existe no escopo pedido. */
+  pessoa: UsuarioComEmpresasDto | undefined;
+  /** O mapa de id → nome dos atores do histórico (só no escopo `sistema`). */
+  nomeDoAtor: ReadonlyMap<string, string>;
+}
+
+async function lerPessoa(
+  accessToken: string,
+  id: string,
+  escopo: EscopoDaTela,
+): Promise<LeituraDaPessoa> {
+  if (escopo === 'empresa') {
+    // ⚠️ O 404 é "a pessoa não está no SEU escopo" — e a tela decide o que
+    // fazer com isso. Um 403 aqui (a API recusando o ator) sobe como erro, e
+    // a tela vira a de acesso restrito.
+    try {
+      const pessoa = await listarDetalheDoUsuario(accessToken, id, 'empresa');
+      return { pessoa, nomeDoAtor: new Map() };
+    } catch (erro) {
+      if (erro instanceof ApiError && erro.status === 404) {
+        return { pessoa: undefined, nomeDoAtor: new Map() };
+      }
+      throw erro;
+    }
+  }
+
+  // O caminho de hoje: o INVENTÁRIO — que traz a pessoa E os nomes dos
+  // atores do histórico numa leitura só.
+  const inventario = await listarInventario(accessToken);
+  return {
+    pessoa: inventario.usuarios.find((u) => u.id === id),
+    nomeDoAtor: new Map(inventario.usuarios.map((u) => [u.id, u.nome])),
+  };
 }
 
 /**
@@ -206,16 +267,22 @@ export default async function DetalheUsuarioPage({
   // inventário.
   const accessToken = await exigirSessao();
 
-  const guarda = await exigirAdminDoSistema(accessToken);
-  // `bloqueio: true` e `me` nunca coexistem: o discriminante faz o compilador
-  // exigir este return, e é ele que impede o detalhe de vazar para quem não
-  // é administrador do sistema.
+  const guarda = await exigirAdminGlobalOuDaEmpresa(accessToken);
+  // `bloqueio: true` e `escopo` nunca coexistem: o discriminante faz o
+  // compilador exigir este return, e é ele que impede o detalhe de vazar para
+  // quem não administra nada.
   if (guarda.bloqueio) return guarda.tela;
+
+  // ⚠️ O ESCOPO decide a LEITURA — e ele vem do guard, que é quem descobre de
+  // que bucket o ator administra. `sistema` é o administrador do SISTEMA
+  // (bucket GLOBAL, inventário inteiro); `empresa` é o DONO (o bucket da
+  // empresa da sessão, e as empresas do escopo DELE).
+  const escopo: EscopoDaTela = guarda.escopo;
 
   const { id } = await params;
   const { cursor } = await searchParams;
 
-  // ⚠️ As DUAS leituras correm EM PARALELO: o inventário e o histórico não
+  // ⚠️ As DUAS leituras correm EM PARALELO: a pessoa e o histórico não
   // dependem um do outro (o nome de "quem mudou" é resolvido na RENDERIZAÇÃO,
   // não na leitura). E serializadas, elas somariam dois prazos de timeout na
   // tela.
@@ -223,14 +290,14 @@ export default async function DetalheUsuarioPage({
   // ⚠️ E NENHUMA das duas rejeita: o `Promise.all` de um `reject` derruba a
   // tela inteira, e a falha do histórico é uma das respostas que a tela
   // PRECISA ter (o `Alerta` da seção, ou o login no 401).
-  const [inventario, historico] = await Promise.all([
-    ler(() => listarInventario(accessToken)),
+  const [pessoaLida, historico] = await Promise.all([
+    ler(() => lerPessoa(accessToken, id, escopo)),
     ler(() => lerHistorico(accessToken, id, cursor)),
   ]);
 
-  // ⚠️ A falha do INVENTÁRIO é a de hoje: a tela inteira
-  // (`telaDaFalhaDeLeitura`). O inventário é o que a tela é.
-  if (!inventario.ok) return telaDaFalhaDeLeitura(inventario.erro);
+  // ⚠️ A falha da PESSOA é a de hoje: a tela inteira
+  // (`telaDaFalhaDeLeitura`). A pessoa é o que a tela é.
+  if (!pessoaLida.ok) return telaDaFalhaDeLeitura(pessoaLida.erro);
 
   // ⚠️ E a falha do HISTÓRICO é MENOR: o 401 é sessão expirada e vai para o
   // login (o dono da decisão é `guard-admin.tsx`); o resto vira `Alerta`
@@ -246,7 +313,14 @@ export default async function DetalheUsuarioPage({
   // `deletedAt: null`) — mas a API entrega a trilha dela, e o `snapshot` da
   // ÚLTIMA versão é a pessoa COMO ELA FOI APAGADA. Sem isto, o histórico de
   // quem saiu da empresa era inalcançável pela única rota que o lê.
-  const usuario = inventario.valor.usuarios.find((u) => u.id === id);
+  const usuario = pessoaLida.valor.pessoa;
+
+  // ⚠️ NO ESCOPO DA EMPRESA, a pessoa que não está no escopo NÃO EXISTE
+  // para esta tela: o inventário — e o `snapshot` da pessoa apagada — são do
+  // administrador do SISTEMA, e o dono não os lê. E é `notFound()`, e não
+  // 403: um 403 confirmaria que a pessoa existe em outra empresa, e a
+  // resposta não precisa carregar essa informação.
+  if (escopo === 'empresa' && usuario === undefined) notFound();
 
   // ⚠️ A IDENTIDADE vem da PESSOA, e não da primeira linha da página
   // CORRENTE do histórico. A versão MAIS RECENTE é a primeira da PRIMEIRA
@@ -324,7 +398,13 @@ export default async function DetalheUsuarioPage({
   // ⚠️ O NOME de cada ator, indexado UMA vez: a coluna "Quem mudou" resolve
   // um id por linha do histórico, e o `find` linear por linha custaria
   // ~10 milhões de comparações de string numa base de 10 mil usuários.
-  const nomeDoAtor = new Map(inventario.valor.usuarios.map((u) => [u.id, u.nome]));
+  //
+  // ⚠️ E NO ESCOPO DA EMPRESA O MAPA É VAZIO — e não por esquecimento: o
+  // inventário (a única fonte dos nomes) é do bucket de SISTEMA, e o dono não
+  // o lê. E ele não precisa: o histórico é do administrador do SISTEMA, e o
+  // dono recebe 403 na leitura dele — a seção vira `Alerta`, e o mapa nunca é
+  // usado.
+  const nomeDoAtor = pessoaLida.valor.nomeDoAtor;
 
   return (
     <Container>
@@ -341,6 +421,15 @@ export default async function DetalheUsuarioPage({
 
       <section className="mt-8">
         <CabecalhoSecao>Empresas</CabecalhoSecao>
+        {escopo === 'empresa' ? (
+          // ⚠️ A LISTA É DO ESCOPO DE QUEM OLHA: uma lista de um item sem esta
+          // frase parece a lista inteira — e o dono precisa saber que a
+          // empresa vizinha não aparece por ESCOLHA (o isolamento), e não por
+          // falta de dado.
+          <p className="mt-1 text-sm text-muted-foreground">
+            As empresas desta pessoa no seu escopo — as de outras empresas não aparecem aqui.
+          </p>
+        ) : null}
         {usuario === undefined || usuario.empresas.length === 0 ? (
           // pt-BR: lista vazia é RESPOSTA, não erro — a conta do administrador
           // do sistema não pertence a empresa nenhuma. E o estado vazio diz o
@@ -358,10 +447,15 @@ export default async function DetalheUsuarioPage({
                   ? 'Esta pessoa foi apagada — as empresas em que ela estava não aparecem mais no inventário.'
                   : 'Esta pessoa não está inserida em nenhuma empresa.'
               }
+              // ⚠️ O ATALHO PARA O INVENTÁRIO SÓ EXISTE NO ESCOPO DO SISTEMA:
+              // a tela `/admin/tenancy` é do administrador do SISTEMA, e um
+              // botão que leva a "Acesso restrito" não é um caminho.
               acao={
-                <Botao href="/admin/tenancy" variante="secundario">
-                  Ver empresas e usuários
-                </Botao>
+                escopo === 'sistema' ? (
+                  <Botao href="/admin/tenancy" variante="secundario">
+                    Ver empresas e usuários
+                  </Botao>
+                ) : undefined
               }
             />
           </div>
@@ -373,7 +467,14 @@ export default async function DetalheUsuarioPage({
           <ul className="mt-3 grid gap-3 sm:grid-cols-2">
             {usuario.empresas.map((empresa) => (
               <li key={empresa.id} className="min-w-0">
-                <Card titulo={empresa.nome} href={`/empresa/${empresa.id}`}>
+                <Card
+                  titulo={empresa.nome}
+                  // ⚠️ O CARD SÓ É LINK NO ESCOPO DO SISTEMA: a tela da
+                  // empresa (`/empresa/[id]`) é do administrador do SISTEMA, e
+                  // um card clicável que leva a "Acesso restrito" é pior do
+                  // que um card que não é link.
+                  href={escopo === 'sistema' ? `/empresa/${empresa.id}` : undefined}
+                >
                   {/* pt-BR: o slug é METADADO (o identificador legível) — e é
                       a tinta secundária nos DOIS lugares onde ele aparece.
                       ⚠️ `aria-hidden`: dentro do link ele entrava no nome

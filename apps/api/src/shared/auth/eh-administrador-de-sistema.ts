@@ -65,6 +65,46 @@ export function ehAdministradorDeSistema(ator: AtorAutenticado): boolean {
 }
 
 /**
+ * O ESCOPO de um ator que administra — e o escopo é o que a LEITURA usa.
+ *
+ * pt-BR (2026-12-03): a tela do detalhe de uma pessoa (`/users/[id]`) é do
+ * administrador do SISTEMA **e** do DONO da empresa — e os dois administram
+ * coisas DIFERENTES: o do sistema vê o inventário inteiro, e o dono vê a
+ * pessoa no escopo DA EMPRESA DELE. Por isso a decisão não devolve um
+ * booleano, e sim o escopo: quem lê precisa saber de que bucket ler, e um
+ * booleano esconderia essa escolha dentro de um `if`.
+ *
+ * ⚠️ O `isAdmin` do DONO é o do perfil EFETIVO NA EMPRESA — o `gerente` de
+ * toda empresa nova nasce com ele (`perfis-da-empresa.ts:144`). E o
+ * `tenantId` do ator é o da empresa do HEADER (`X-Tenant-Id`), que o
+ * `JwtAuthGuard` só aceita se a conta for membro dela — o header é escopo
+ * VALIDADO, não capacidade declarada.
+ *
+ * ⚠️ A ORDEM IMPORTA: o bucket de SISTEMA é conferido PRIMEIRO. Um
+ * administrador do sistema que também seja dono de uma empresa continua
+ * sendo o do sistema — e estreitar o escopo dele porque ele tem cookie de
+ * empresa seria o sistema inteiro encolhendo por causa de um cookie.
+ */
+export type EscopoDoAtorAdministrador = 'sistema' | 'empresa';
+
+/**
+ * O escopo do ator que administra — ou `null`, que é "ninguem administra
+ * (neste escopo)".
+ *
+ * ⚠️ `null` NÃO é "sem escopo": é "sem autoridade para ler". Quem chama
+ * transforma em 403 — e o texto do 403 é o que diz QUAL falta.
+ */
+export function escopoDoAtorAdministrador(ator: AtorAutenticado): EscopoDoAtorAdministrador | null {
+  if (ehAdministradorDeSistema(ator)) return 'sistema';
+  // O dono da empresa: a empresa do header E o `isAdmin` do perfil efetivo
+  // DELA (o `gerente`). O `isAdmin` global não conta aqui — ele é o do bucket
+  // de SISTEMA, e o `tenantId` preenchido já diz que o ator está no bucket de
+  // uma empresa.
+  if (ator.tenantId !== null && ator.isAdmin) return 'empresa';
+  return null;
+}
+
+/**
  * O `req.user` publicado pelo `JwtAuthGuard` — o mínimo que o ator precisa.
  *
  * ⚠️ Este tipo é o MESMO nos cinco controllers que montam o ator, e ele é

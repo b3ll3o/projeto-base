@@ -634,6 +634,36 @@
         "tags": ["admin"]
       }
     },
+    "/api/v1/users/{id}/tenants": {
+      "get": {
+        "operationId": "TenancyUsuarioController_detalhe",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "A pessoa e as empresas visíveis no escopo do ator"
+          },
+          "400": {
+            "description": "id que não é um UUID v7"
+          },
+          "401": {
+            "description": "Sem token (ou token expirado)"
+          },
+          "403": {
+            "description": "Quem não administra nada neste escopo"
+          },
+          "404": {
+            "description": "Pessoa que não existe no escopo pedido"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "O detalhe de uma pessoa: as empresas dela no escopo de quem pede",
+        "tags": ["tenancy"]
+      }
+    },
     "/api/v1/admin/feature-flags": {
       "get": {
         "operationId": "AdminFeatureFlagsController_listar",

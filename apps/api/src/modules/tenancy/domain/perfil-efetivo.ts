@@ -46,3 +46,22 @@ export function temPerfilEfetivo(profile: PerfilComDono | null, tenantId: string
   if (tenantId === null) return profile.tenantId === null;
   return profile.tenantId === null || profile.tenantId === tenantId;
 }
+
+/**
+ * O SLUG do perfil efetivo — ou `null` quando o perfil não é efetivo aqui.
+ *
+ * ⚠️ pt-BR (2026-12-03): esta função morava como cópia local em
+ * `prisma-admin-tenancy.repository.ts`, e a segunda leitura que precisa dela
+ * (o detalhe de UMA pessoa, `prisma-usuario-com-empresas.repository.ts`) ia
+ * nascer com uma TERCEIRA cópia. O critério — e agora a projeção do slug —
+ * têm UM dono: este arquivo.
+ *
+ * A forma do perfil é a que a query devolve: o `slug` e a empresa dona.
+ */
+export function slugEfetivo(
+  profile: { slug: string; tenantId: string | null } | null,
+  tenantId: string,
+): string | null {
+  if (profile === null) return null;
+  return temPerfilEfetivo(profile, tenantId) ? profile.slug : null;
+}

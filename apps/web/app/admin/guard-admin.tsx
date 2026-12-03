@@ -188,6 +188,40 @@ export async function exigirAdminDoSistema(accessToken?: string): Promise<Bloque
 async function avaliarAcesso(
   lerPerfil: () => Promise<MeProfileDto | null>,
 ): Promise<Bloqueio | Liberado> {
+  const veredito = await vereditoDoPerfil(lerPerfil);
+  if (veredito.situacao === 'sem-sessao') return redirect('/login');
+  if (veredito.situacao === 'fora') return { bloqueio: true, tela: ServicoIndisponivel() };
+  if (veredito.situacao === 'negado') return { bloqueio: true, tela: AcessoRestrito() };
+  return { bloqueio: false, me: veredito.me };
+}
+
+/**
+ * O VEREDITO de uma leitura de perfil — a tabela 401/403/5xx em UM lugar só.
+ *
+ * ⚠️ Por que um veredito e não uma tela: com DOIS buckets (o global e o da
+ * empresa), a tela precisa distinguir "não é admin AQUI" de "a API caiu" — e
+ * as duas respostas são diferentes. Um guard que devolvesse só a tela
+ * trataria a queda do serviço como negativa de acesso, que é a mentira que o
+ * #107 existe para matar.
+ *
+ * - `sem-sessao` — não há token, ou o token expirou (401): a resposta é o
+ *   LOGIN.
+ * - `negado` — a conta existe e não administra neste bucket (403, ou
+ *   `isAdmin !== true`).
+ * - `fora` — a API respondeu 5xx, o tempo estourou ou a rede caiu: é retry,
+ *   não negativa.
+ * - `liberado` — administra neste bucket, e o `me` vem junto (a leitura é
+ *   feita UMA vez: reler o perfil seria um pedido HTTP a mais).
+ */
+type VereditoDoPerfil =
+  | { situacao: 'liberado'; me: MeProfileDto }
+  | { situacao: 'negado' }
+  | { situacao: 'sem-sessao' }
+  | { situacao: 'fora' };
+
+async function vereditoDoPerfil(
+  lerPerfil: () => Promise<MeProfileDto | null>,
+): Promise<VereditoDoPerfil> {
   let me: MeProfileDto | null;
   try {
     me = await lerPerfil();
@@ -195,7 +229,7 @@ async function avaliarAcesso(
     // Rede caída / DNS / conexão recusada não chega como `ApiError`: o fetch
     // falhou antes de haver status. É infraestrutura, não autorização.
     if (erro instanceof ApiTimeoutError || !(erro instanceof ApiError)) {
-      return { bloqueio: true, tela: ServicoIndisponivel() };
+      return { situacao: 'fora' };
     }
     // ⚠️ (achado 8) NÃO HÁ RAMO 401 AQUI, e não por esquecimento:
     // `obterMeuPerfil` converte 401 em `null` antes de propagar, então o `me ===
@@ -203,16 +237,47 @@ async function avaliarAcesso(
     // nunca dispararia — e num arquivo cuja razão de existir é a tabela
     // 401 → login / 403 → restrito / 5xx → retry, o único caminho morto é o que
     // a próxima pessoa leria como comportamento documentado.
-    if (erro.status === 403) return { bloqueio: true, tela: AcessoRestrito() };
+    if (erro.status === 403) return { situacao: 'negado' };
     // Qualquer outro 4xx/5xx da API: o servidor respondeu, então ele é a
     // fonte. Um 500 é falha do serviço, não negativa da conta.
-    return { bloqueio: true, tela: ServicoIndisponivel() };
+    return { situacao: 'fora' };
   }
 
   // `null` aqui só pode ser "sem sessão" ou 401 — as duas são levadas ao login.
   // Um 403 nunca chega: foi tratado acima, como 403.
-  if (me === null) return redirect('/login');
+  if (me === null) return { situacao: 'sem-sessao' };
 
-  if (me.isAdmin !== true) return { bloqueio: true, tela: AcessoRestrito() };
-  return { bloqueio: false, me };
+  return me.isAdmin === true ? { situacao: 'liberado', me } : { situacao: 'negado' };
+}
+
+/**
+ * O ESCOPO de quem administra — e a tela do detalhe de uma pessoa (`/users/[id]`)
+ * tem DOIS: o administrador do SISTEMA e o DONO da empresa.
+ *
+ * ⚠️ A ORDEM IMPORTA: o bucket GLOBAL é lido PRIMEIRO. Um administrador do
+ * sistema que também seja dono de uma empresa continua sendo o do sistema —
+ * e o cookie de empresa dele não pode estreitar o escopo (é o que D7 protege
+ * do outro lado, na API).
+ *
+ * ⚠️ E O VEREDITO NÃO É UM BOOLEANO: com dois buckets, "não administra aqui"
+ * e "a API caiu" precisam ficar distintos — e o escopo devolvido é o que a
+ * tela usa para decidir de que bucket a LEITURA é feita.
+ */
+export type EscopoDaTela = 'sistema' | 'empresa';
+
+export async function exigirAdminGlobalOuDaEmpresa(
+  accessToken?: string,
+): Promise<Bloqueio | { bloqueio: false; escopo: EscopoDaTela }> {
+  const global = await vereditoDoPerfil(() => obterMeuPerfilGlobal(accessToken));
+  if (global.situacao === 'sem-sessao') return redirect('/login');
+  if (global.situacao === 'liberado') return { bloqueio: false, escopo: 'sistema' };
+  if (global.situacao === 'fora') return { bloqueio: true, tela: ServicoIndisponivel() };
+
+  // O bucket GLOBAL não administra: o ator pode ser o DONO de uma empresa.
+  const empresa = await vereditoDoPerfil(obterMeuPerfil);
+  if (empresa.situacao === 'sem-sessao') return redirect('/login');
+  if (empresa.situacao === 'liberado') return { bloqueio: false, escopo: 'empresa' };
+  if (empresa.situacao === 'fora') return { bloqueio: true, tela: ServicoIndisponivel() };
+
+  return { bloqueio: true, tela: AcessoRestrito() };
 }

@@ -100,7 +100,7 @@ infrastructure ─→ application + domain + libs externas (NestJS, Prisma)
 
 Referência cruzada: [`docs/MONOREPO.md` §11](../../../docs/MONOREPO.md) e [`docs/STACK.md` §8](../../../docs/STACK.md).
 
-**Versão da convenção:** 1.42.0
+**Versão da convenção:** 1.43.0
 
 ## Histórico de Versões
 

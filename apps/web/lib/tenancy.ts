@@ -15,14 +15,22 @@
 // função local de cada tela, e as telas novas precisaram do MESMO texto: duas
 // cópias de uma decisão envelhecem em uma delas só (convenção `dry.md`).
 //
-// ⚠️ D7 — este cliente é montado SEM `getTenant`, ao contrário de
-// `lib/perfil.ts:30-40`. Não é descuido: enviar `X-Tenant-Id` tira o ator do
-// bucket GLOBAL (`tenantId !== null`), e D2 exige `tenantId === null` para o
-// admin do sistema. O admin que tivesse empresa selecionada no cookie levaria
-// 403 numa tela recem-nascida. É o mesmo motivo (e o mesmo desenho) de
-// `lib/flags.ts` — D14 lá. Omitir o campo opcional custa UMA LINHA — e é a
-// diferença entre a tela funcionar para o único ator que pode usá-la e não
-// funcionar. MEDIDO: `api-client.ts:96` só manda o header quando existe.
+// ⚠️ D7 — o cliente do INVENTÁRIO (e o do HISTÓRICO) é montado SEM
+// `getTenant`, ao contrário de `lib/perfil.ts:30-40`. Não é descuido: enviar
+// `X-Tenant-Id` tira o ator do bucket GLOBAL (`tenantId !== null`), e D2 exige
+// `tenantId === null` para o admin do sistema. O admin que tivesse empresa
+// selecionada no cookie levaria 403 numa tela recem-nascida. É o mesmo motivo
+// (e o mesmo desenho) de `lib/flags.ts` — D14 lá. Omitir o campo opcional custa
+// UMA LINHA — e é a diferença entre a tela funcionar para o único ator que
+// pode usá-la e não funcionar. MEDIDO: `api-client.ts:96` só manda o header
+// quando existe.
+//
+// ⚠️ 2026-12-03: o arquivo passou a ter DOIS clientes — e D7 continua valendo
+// para o inventário e para o histórico (o bucket de SISTEMA). O segundo
+// cliente (`clientDaEmpresa`) MANDA o header, porque a leitura do detalhe de
+// uma pessoa é a do ESCOPO DE QUEM PERGUNTA: o dono lê no bucket da empresa
+// dele (e a API valida o header — a conta tem de ser membro dela). São DUAS
+// leituras com DUAS capacidades, e por isso DOIS clientes.
 //
 // ⚠️ E o `getTenant` NÃO seria um detalhe de performance: o header é
 // CAPACIDADE DECLARADA pelo cliente (issue #102). O `tenantId` do pedido é o
@@ -42,9 +50,11 @@
 // vezes — a página é `force-dynamic`, e isso valia a cada navegação.
 
 import { ApiClient, baseUrlDaApi } from './api-client';
+import { lerTenant } from './sessao';
 import type {
   AuditOperationType,
   InventarioAdminTenancyDto,
+  UsuarioComEmpresasDto,
   UserHistoryPageDto,
 } from '@projeto/shared-types';
 
@@ -59,6 +69,31 @@ function client(accessToken: string): ApiClient {
     baseUrl: baseUrlDaApi(),
     getToken: () => accessToken,
     // Sem `getTenant` — D7. Ver o cabeçalho.
+  });
+}
+
+/**
+ * O cliente do ESCOPO DA EMPRESA — o único deste arquivo que manda o
+ * `X-Tenant-Id`.
+ *
+ * ⚠️ D7 CONTINUA VALENDO para o inventário: o inventário é do bucket GLOBAL,
+ * e mandar o header tiraria o administrador do sistema do escopo de sistema
+ * (e a tela dele viria vazia ou estreita). Mas o DETALHE de uma pessoa é
+ * lido no escopo de QUEM PERGUNTA — e o escopo do ator é o header, que a API
+ * valida (o `JwtAuthGuard` só aceita o tenant de uma conta que é membro
+ * dele). São DUAS leituras com DUAS capacidades, e por isso DOIS clientes.
+ *
+ * ⚠️ O `getTenant` do `ApiClient` é SÍNCRONO (`api-client.ts:31`), e o
+ * `lerTenant()` é assíncrono — então o tenant é lido ANTES de o cliente
+ * nascer, e o cliente devolve o valor já lido. O mesmo desenho de
+ * `lib/perfil.ts:31-41`.
+ */
+async function clientDaEmpresa(accessToken: string): Promise<ApiClient> {
+  const tenantId = await lerTenant();
+  return new ApiClient({
+    baseUrl: baseUrlDaApi(),
+    getToken: () => accessToken,
+    getTenant: () => tenantId,
   });
 }
 
@@ -80,6 +115,37 @@ function client(accessToken: string): ApiClient {
  */
 export async function listarInventario(accessToken: string): Promise<InventarioAdminTenancyDto> {
   return client(accessToken).get<InventarioAdminTenancyDto>('/admin/tenancy');
+}
+
+/**
+ * O ESCOPO de uma leitura de tenancy — e ele é o que decide o `X-Tenant-Id`.
+ *
+ * ⚠️ `sistema` = o bucket GLOBAL (o administrador do SISTEMA, que vê a pessoa
+ * com todas as empresas dela); `empresa` = o bucket DA EMPRESA da sessão (o
+ * DONO, que vê a pessoa no escopo dele). O escopo NÃO vem do pedido do
+ * cliente: ele vem do guard da tela, que é quem descobre de que bucket o ator
+ * administra.
+ */
+export type EscopoDaLeitura = 'sistema' | 'empresa';
+
+/**
+ * O DETALHE de UMA pessoa (`GET /users/:id/tenants`): a pessoa e as empresas
+ * que o ATOR pode ver.
+ *
+ * ⚠️ O `id` vai codificado: ele vem do path da tela, e um id cru moldaria a
+ * URL ANTES de a API ver o caminho (o mesmo cuidado do histórico).
+ *
+ * ⚠️ E O ESCOPO ESCOLHE O CLIENTE — e não é uma flag do pedido: o `sistema`
+ * não manda header (D7), e o `empresa` manda o da sessão. O endpoint é o
+ * MESMO nos dois casos; quem muda é o bucket de onde a API lê.
+ */
+export async function listarDetalheDoUsuario(
+  accessToken: string,
+  id: string,
+  escopo: EscopoDaLeitura,
+): Promise<UsuarioComEmpresasDto> {
+  const cliente = escopo === 'sistema' ? client(accessToken) : await clientDaEmpresa(accessToken);
+  return cliente.get<UsuarioComEmpresasDto>(`/users/${encodeURIComponent(id)}/tenants`);
 }
 
 /**

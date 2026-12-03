@@ -55,18 +55,16 @@ O guard de `/admin/*` é compartilhado e **distingue três causas** —
 > comportamento do **código** é o que está na tabela acima; o comentário da
 > página descreve a distinção do guard, que ela não implementa.
 >
-> ⚠️ O link da listagem para `/users/[id]` só existe para o **administrador do
-> sistema**. O detalhe é o inventário de tenancy de UMA pessoa, que só o
-> `isAdmin` global pode ver. Para os demais, a linha é texto: o guard do
-> `/users/[id]` (abaixo) recusa com "Acesso restrito".
+> ⚠️ O link da listagem para `/users/[id]` existe para quem administra em
+> ALGUM escopo — o **administrador do sistema** e o **DONO** da empresa. Para
+> os demais (o `membro`), a linha é texto: o guard do `/users/[id]` (abaixo)
+> recusa com "Acesso restrito".
 >
-> ⚠️ **O que decide o link é o `isAdmin` GLOBAL — e não o recorte da
-> listagem.** O recorte de `GET /users` é do tenant **quando há cookie
-> `tenant_id`**; sem ele (o administrador do sistema não tem empresa, e quem
-> tem perfil global também não), a listagem sai no bucket GLOBAL e mostra a
-> base INTEIRA (o carve-out de `users.controller.ts`). Ou seja: o
-> administrador do sistema não é "quem vê a empresa dele" — é quem vê a base
-> toda, e é por isso que o clique para o inventário faz sentido.
+> ⚠️ **O que decide o link é o ESCOPO do ator — e não o recorte da listagem.**
+> O recorte de `GET /users` é do tenant **quando há cookie `tenant_id`**; sem
+> ele (o administrador do sistema não tem empresa), a listagem sai no bucket
+> GLOBAL e mostra a base INTEIRA (o carve-out de `users.controller.ts`) — e é
+> por isso que o clique para o detalhe faz sentido para os DOIS.
 >
 > ⚠️ A leitura do perfil é TOLERANTE, mas não MUDO: ela tem TRÊS vereditos
 > (`sim` / `nao` / `indisponivel`), e o terceiro AVISA na tela. Sem o aviso,
@@ -89,14 +87,16 @@ O guard de `/admin/*` é compartilhado e **distingue três causas** —
 | `/admin/profiles/[slug]` | `apps/web/app/admin/profiles/[slug]/page.tsx` | Server Component | Detalhe do perfil: flags, metadados e permissões. | `exigirAdmin()` — `isAdmin` **da empresa**. |
 | `/admin/flags` | `apps/web/app/admin/flags/page.tsx` | Server Component | Liga e desliga feature flags, para o sistema inteiro. | `exigirAdminDoSistema()` — `isAdmin` **global** (`tenantId === null`). |
 | `/admin/tenancy` | `apps/web/app/admin/tenancy/page.tsx` | Server Component | Inventário da tenancy: empresas com seus membros, e usuários com suas empresas. Leitura pura. | `exigirSessao()` + `exigirAdminDoSistema(accessToken)` — `isAdmin` **global**. |
-| `/users/[id]` | `apps/web/app/users/[id]/page.tsx` | Server Component | Detalhe de UMA pessoa: nome no `h1`, e-mail na descrição, os **cards** das empresas em que ela está inserida (nome, slug e o vínculo `papel: … · perfil: …`) e a seção **Histórico** — a tabela das versões de auditoria da pessoa (versão, o que houve, o nome e o e-mail de CADA versão, quando e quem mudou), da mais **recente** para a mais antiga. Cada card abre a empresa. | `exigirSessao()` + `exigirAdminDoSistema(accessToken)` — `isAdmin` **global** (`tenantId === null`). |
+| `/users/[id]` | `apps/web/app/users/[id]/page.tsx` | Server Component | Detalhe de UMA pessoa: nome no `h1`, e-mail na descrição, os **cards** das empresas em que ela está inserida (nome, slug e o vínculo `papel: … · perfil: …`) e a seção **Histórico** — a tabela das versões de auditoria da pessoa (versão, o que houve, o nome e o e-mail de CADA versão, quando e quem mudou), da mais **recente** para a mais antiga. Cada card abre a empresa — **no escopo do SISTEMA**; no escopo da EMPRESA (o DONO) os cards são só as empresas **dele**, não abrem a página da empresa, e o **Histórico** não é entregue (é do admin do SISTEMA). | `exigirSessao()` + `exigirAdminGlobalOuDaEmpresa(accessToken)` — admin do **SISTEMA** ou DONO da empresa; o **escopo** que o guard devolve decide a leitura (inventário × `GET /users/:id/tenants`). |
 | `/empresa/[id]` | `apps/web/app/empresa/[id]/page.tsx` | Server Component | Detalhe de UMA empresa: nome no `h1`, slug na descrição, e a tabela de membros (Nome, E-mail, Vínculo `papel: … · perfil: …`). | `exigirSessao()` + `exigirAdminDoSistema(accessToken)` — `isAdmin` **global** (`tenantId === null`). |
 
 > ⚠️ Os dois `isAdmin` **não são a mesma pessoa**: o da empresa é o perfil de
 > DONO (`true` em toda empresa nova), e o global é o do bucket de SISTEMA.
-> `/admin/flags`, `/admin/tenancy`, `/users/[id]` e `/empresa/[id]` exigem o
-> global — autorizar pelo sinal errado mostraria a base inteira para um gerente
-> que a API recusa.
+> `/admin/flags`, `/admin/tenancy` e `/empresa/[id]` exigem o global — autorizar
+> pelo sinal errado mostraria a base inteira para um gerente que a API recusa.
+> `/users/[id]` é a ÚNICA que aceita **os dois**: o admin do SISTEMA lê o
+> inventário e o DONO lê no escopo da empresa DELE (`GET /users/:id/tenants`,
+> com o `X-Tenant-Id`) — e os cards dele são só os do escopo.
 >
 > ⚠️ **`/admin/profiles` tem TRÊS estados na MESMA URL**, e o estado é a query:
 > a grade de perfis (sem query), as **pessoas do perfil** (`?perfil=<slug>`) e a
