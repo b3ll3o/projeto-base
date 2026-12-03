@@ -1,9 +1,9 @@
 ---
 name: plano-detalhe-usuario-por-empresa
-description: "Plano para abrir a tela `/users/[id]` ao administrador DE EMPRESA (o `gerente`), mantendo as empresas da pessoa em cards: um endpoint novo que devolve a pessoa e as empresas visíveis no escopo do ator, o guard de dois escopos no web, e a inversão do caso negativo do e2e F20. Medido em 2026-12-03: 30 operações e 24 paths no contrato HTTP; cobertura agregada 87,63%."
-version: 1.0.0
+description: "Plano para abrir a tela `/users/[id]` ao administrador DE EMPRESA (o `gerente`), mantendo as empresas da pessoa em cards: um endpoint novo que devolve a pessoa e as empresas visíveis no escopo do ator, o guard de dois escopos no web, e a inversão do caso negativo do e2e F20. Medido em 2026-12-03: o contrato HTTP foi de 24 paths e 30 operações para 25 e 31; cobertura agregada 87,63%."
+version: 1.1.0
 updated: 2026-12-03
-status: planejado
+status: executado
 state_snapshot: .agents/runs/state-snapshot-20261203T141816Z-detalhe-usuario-por-empresa.md
 ---
 
