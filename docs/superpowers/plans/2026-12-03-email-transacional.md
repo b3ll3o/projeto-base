@@ -51,9 +51,29 @@ Gaps: **G-001** sem mail · **G-002** sem Redis · **G-003** ED5 nos 7 eventos �
 | transporte | SMTP via **nodemailer**, Mailpit no dev | T7 (adapter) + T2 (Mailpit) |
 | entrega | **fila com retry** (BullMQ + Redis) | T8 (fila) + T2 (Redis) |
 | conteúdo | HTML com o **design system** | T6 (tokens em valor inline) |
-| destinatário do evento de **perfil** | **o dono do perfil** → evento v2 com `tenantId` | T5 (v2) + T13 (ADR) |
+| destinatário do evento de **perfil** | **o gerente da empresa**; perfil global não notifica | T5 (v2 + `tenantId`) + T13 (ADR) |
 | "login em **dispositivo novo**" | **entra com device tracking** (user-agent persistido) | T3 (modelo) + T9 (eventos) |
 | escopo | **os 26 steps agora** | 13 tasks, nesta ordem |
+
+### 2.1.1 O que a implementação MEDIU e mudou do plano
+
+O plano saiu do roteamento com três afirmações que o **código** não confirma.
+Cada uma foi corrigida na execução, e a correção está registrada aqui — um
+plano que não registra o que mudou é um plano que mente depois do primeiro
+commit.
+
+| afirmação do plano | o que o código mostra | decisão |
+|--------------------|-----------------------|---------|
+| "os 4 eventos de `users` já carregam nome+email no payload" | **não carregam** — `UserCreatedEvent` tem só `(aggregateId, version, occurredAt)` | os eventos viram **v2** carregando `email` e `nome`. Sem isso o email de "conta criada" não tem destinatário: no momento da criação, a mutação **ainda não gravou** a linha, e a leitura de dentro da transação não enxerga a própria escrita |
+| "o publisher é **síncrono**" | o destinatário do email de perfil é o **gerente**, resolvido por uma **leitura** (a membership) | o publisher é **assíncrono** (`Promise<PendingEmail[]>`), e o `await` acontece **dentro** da transação — a ED8 continua valendo. Um publisher síncrono teria duas saídas ruins: o e-mail de toda a gerência dentro do evento (o que ED7 existe para evitar), ou nenhum destinatário |
+| "o `NOT NULL` do `token_hash` é da T3" | o `NOT NULL` quebraria o `POST /tenants/:id/invitations` (o produtor de hoje grava só o token em claro) | o passo 3 do backfill passa para a **T11**, junto com a troca do produtor. A coluna nasce nullable e o backfill preenche — os 2 primeiros passos da convenção `migracao-de-dados.md` |
+
+E uma descoberta que mudou o desenho do dado: o runtime só podia **INSERIR**
+na outbox, e isso deixava a policy de leitura como uma **guarda que nunca
+dispara** — o `REVOKE` já barrava tudo, e a policy (que existe para separar
+"a fila da minha empresa" da global) não era exercitada por ninguém. A
+migration `20261203000006` dá o `SELECT` ao runtime, e a policy volta a ser a
+garantia que promete.
 
 ### 2.2 O caminho do email — sem perder envio
 
@@ -305,3 +325,28 @@ reintroduz a leitura em claro — se a retenção (poda) não for implementada, 
 vazamento volta por outra porta. **T3 cria a coluna; a poda é tarefa do
 follow-up** e fica registrada como pendência com dono no
 `ci-defense-in-depth-pendencias.md`.
+
+## 6. O DIÁRIO DA EXECUÇÃO
+
+| task | estado | commit | o que a revisão mediu |
+|------|--------|--------|------------------------|
+| T1 deps | ✅ | `9e30bafb` | `bullmq` disparou o gatilho do AsyncAPI (item 10 do kit): a não-aplicabilidade deixou de valer |
+| T2 compose | ✅ | `b56fb6de` | `redis-cli ping` sai 0 durante o `loading` (probe cego); `--maxmemory` faltava (OOM-kill em vez de recusa); o overlay sozinho era inválido; as imagens novas não tinham digest coberto por spec |
+| T3 dados | ✅ | `8a212751` | o runtime só podia INSERIR na outbox → a policy de leitura era uma guarda que nunca dispara; `prisma-audit` mede os campos de auditoria nas 30 linhas após o `model` → os comentários longos têm que ficar acima do model |
+| T4 núcleo | ✅ | `9c4d5d38` | `PendingEmail` sem `tenantId`/`reference` (o convite cairia em NULL); transação opcional nos ports (permitia a quebra que o port existe pra fechar); variância do handler; `MensagemDeEmail` redeclarava a forma do destinatário; `SMTP_FROM` não existia |
+| T5a eventos + handlers | 🔄 | — | fecha ED5 (7 exceções) |
+| T5b outbox na mesma tx | ⏳ | — | fecha ED8 |
+| T6 templates | ⏳ | — | tokens do `@theme` como valor inline + gate novo |
+| T7 SMTP | ⏳ | — | ED7, `from` fixo, assunto sem CRLF |
+| T8 fila | ⏳ | — | `jobId = outboxId` idempotente |
+| T9 device tracking | ⏳ | — | base do "dispositivo novo" |
+| T10 reset + limite | ⏳ | — | resposta 202 idêntica, consumo único |
+| T11 convite por hash | ⏳ | — | o token sai da resposta HTTP + o `SET NOT NULL` do hash |
+| T12 isolamento | ⏳ | — | o corpo não cruza empresa |
+| T13 doc + ADR | ⏳ | — | `docs/api/mail.md`, ADR 0014, `docs/STACK.md` |
+
+⚠️ **Os dois reviewers da T2 caíram por 429** (limite do plano de tokens, não
+do subagente) e foram retomados por `SendMessage`. O 429 é do **plano da
+conta**: se ele repetir, a revisão por subagente não fecha e a alternativa é
+revisar na thread principal — o que **não** é o mesmo que revisar por
+subagente, e fica registrado como assim.
