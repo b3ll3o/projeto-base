@@ -20,6 +20,7 @@ import {
 import { ProfilesModule } from './modules/profiles/profiles.module.js';
 import { TenancyModule } from './modules/tenancy/tenancy.module.js';
 import { FeatureFlagsModule } from './modules/feature-flags/feature-flags.module.js';
+import { MailModule } from './modules/mail/mail.module.js';
 
 // pt-BR (2026-11-10): o `idempotency-key` entra na redação. A chave é do
 // cliente e é PARTE da capacidade de replay (junto com o corpo e o ator) —
@@ -178,6 +179,10 @@ export const JANELA_GLOBAL_MS = Number(process.env.THROTTLE_TTL_MS ?? 60_000);
     // `TenancyModule` deixar de importar o módulo, `convidar` perde o guard e
     // a tela de admin perde a rota — e nenhuma spec desse par acusaria.
     FeatureFlagsModule,
+    // pt-BR (2026-12-03): o BC de mail. Ele registra os handlers de email no
+    // `EventRegistry` (preenchido em RUNTIME, no `onModuleInit`) — é o que
+    // permite ao `shared` publicar eventos sem importar o `mail`.
+    MailModule,
   ],
   // #72: registra ThrottlerGuard globalmente via APP_GUARD (injetado pelo
   // container do Nest, sem precisar instanciar manualmente no main.ts).
