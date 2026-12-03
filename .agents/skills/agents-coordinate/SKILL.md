@@ -123,7 +123,7 @@ está pronto, o que falta e o comando que retoma (convenção `subagents.md`
 
 ---
 
-## §5. Quando NÃO Coordenar
+## §6. Quando NÃO Coordenar
 
 Use agents individuais (sem `agents:coordinate`) apenas quando:
 
@@ -136,7 +136,7 @@ Em todos os outros casos, **coordene**.
 
 ---
 
-## §6. Validação do Protocolo
+## §7. Validação do Protocolo
 
 Antes de despachar, verifique:
 
@@ -150,11 +150,12 @@ Se algum item falhar, **revise o dispatch antes de enviar**.
 
 ---
 
-## §8. Versionamento do Protocolo
+## §9. Versionamento do Protocolo
 
 | Versão | Mudanças |
 |--------|----------|
 | `1.0.0` | Lançamento inicial do protocolo |
+| `1.1.0` | A **§4 Supervisão do Trabalho** entrou no índice (protocolo [`supervisao.md`](./protocolos/supervisao.md)) e o corpo foi renumerado para acompanhá-lo: §5 Outputs → §6 Quando NÃO → §7 Validação → §9 Versionamento. Nenhum campo do schema `dispatch` mudou — os campos estáveis seguem estáveis |
 
 **Estabilidade:** Os campos `dispatch.from`, `dispatch.to`, `dispatch.task`, `dispatch.expected_output` e `dispatch.success_criteria` são **estáveis**. Mudanças incompatíveis exigirão major bump.
 

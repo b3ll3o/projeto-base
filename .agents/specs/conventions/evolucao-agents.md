@@ -7,12 +7,12 @@
 ## Fluxo Obrigatório ao Receber QUALQUER Tarefa
 
 ```text
-1. ANALISAR  Consultar catálogo de agents em AGENTS.md §3
+1. ANALISAR  Consultar catálogo de agents em AGENTS-catalogo.md
        │
        ▼
    Algum agent já cobre o pedido?
        │
-       ├─ SIM → Despachar via agents:coordinate (§4)
+       ├─ SIM → Despachar via agents:coordinate (§1 Dispatch · §5 Outputs)
        │
        └─ NÃO → 2. PESQUISAR referências canônicas na internet
                   │
@@ -20,7 +20,7 @@
               3. CRIAR ou ADAPTAR novo agent
                   │
                   ▼
-              4. Atualizar AGENTS.md §3 (catálogo)
+              4. Atualizar AGENTS-catalogo.md (catálogo)
                   │
                   ▼
               5. Atualizar WORKFLOWS.md se aplicável
@@ -37,7 +37,7 @@ Quando `specialist-router` retorna `gap_detected: true`, controller **DEVE** blo
 
 1. Router retorna gap + suggested_specialist
 2. Controller loga + despacha `agent-architect` com tarefa `criar specialist <suggested_specialist>`
-3. `agent-architect` cria agent + memory + atualiza AGENTS.md §3 + WORKFLOWS.md
+3. `agent-architect` cria agent + memory + atualiza AGENTS-catalogo.md + WORKFLOWS.md
 4. Controller re-despacha router
 5. Prosseguir com planning
 

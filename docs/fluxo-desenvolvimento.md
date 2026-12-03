@@ -162,7 +162,7 @@ workflow [`pr-review-mode`](../.agents/workflows/pr-review-mode.md) despacha em 
 **As 2 peças que ainda faltam** — nenhuma delas é "mais agents":
 
 1. **Registro** — os 49 agents vivem em `.agents/agents/`, e o binding do Claude Code (symlink `~/.claude/agents/<nome>.md` → `.agents/agents/<nome>.md`) é o que os registra na máquina. Sem o symlink, o orquestrador não tem handle: agent não registrado não é invocado nem por LLM.
-2. **Relógio** — `grep -rn 'Date.now()' tooling/ .tooling/ | wc -l` devolve **12** ocorrências (4 no `ambiente-local.ts`, 3 no `boot-local.ts`, 2 no `check-audit-skills.ts`, 3 em specs) — sem cronômetro, "mais agents é mais rápido" é raciocínio.
+2. **Relógio** — `grep -rn 'Date.now()' tooling/ .tooling/ | wc -l` devolve **13** ocorrências (4 no `ambiente-local.ts`, 3 no `boot-local.ts`, 2 no `check-audit-skills.ts`, 4 em specs: 2 no `lint-review-routing.spec.ts`, 1 no `review-router.spec.ts` e 1 no `supervisao-subagents.spec.ts`) — sem cronômetro, "mais agents é mais rápido" é raciocínio.
 
 ---
 

@@ -9,12 +9,12 @@
 
 ## §1. A lista e o comando que a reproduz
 
-**MEDIDO em 2026-11-03.** A contagem e a lista saem do próprio `package.json` —
+**MEDIDO em 2026-12-03.** A contagem e a lista saem do próprio `package.json` —
 nenhuma delas é escrita à mão:
 
 ```bash
 # contagem
-node -p "Object.keys(require('./package.json').scripts).length"   # → 30
+node -p "Object.keys(require('./package.json').scripts).length"   # → 35
 
 # a lista inteira, com o comando de cada script
 node -p "Object.entries(require('./package.json').scripts)
@@ -28,7 +28,7 @@ node -p "Object.entries(require('./package.json').scripts)
 > `format:check`) não apareciam em lugar nenhum. Um catálogo de scripts que
 > lista um terço do que existe não é catálogo.
 
-## §2. Scripts canônicos (30)
+## §2. Scripts canônicos (35)
 
 ### 2.1 Build, dev e limpeza
 
@@ -54,6 +54,7 @@ node -p "Object.entries(require('./package.json').scripts)
 | `pnpm test:coverage` | `turbo run test:coverage` | Testes unitários com relatório de cobertura. |
 | `pnpm test:e2e` | `turbo run test:e2e` | E2E dos 2 apps: Playwright no web, `app.inject` do Fastify na api. |
 | `pnpm tooling:test` | `vitest run --root tooling/scripts && vitest run --root .tooling/scripts/ci` | Suíte do tooling (`tooling/scripts` **e** `.tooling/scripts/ci`). |
+| `pnpm estilo:contraste` | `tsx tooling/scripts/contraste-token.ts` | Mede a razão de contraste WCAG dos tokens reais do `@theme` de `apps/web/app/globals.css` — é o instrumento da tabela da convenção [`estilizacao.md`](../.agents/specs/conventions/estilizacao.md) §2.2. |
 
 ### 2.3 Gates e CI
 
@@ -64,6 +65,7 @@ node -p "Object.entries(require('./package.json').scripts)
 | `pnpm ci:local` | `preflight` + `db:generate` + `lint`/`typecheck`/`test:*` + `tooling:test` + `ci:boot` | Atalho manual da Camada 1 completa. Não está em hook nenhum. |
 | `pnpm ambiente:check` | `tsx .tooling/scripts/ci/ambiente-local.ts` | **Preflight do ambiente local**: verifica o `DATABASE_URL`/`JWT_SECRET`, o Prisma Client gerado, o banco no ar e as **duas** portas do `pnpm dev` (a da API, do `PORT`, e a do web, do `apps/web/package.json`) — e religa o container do banco local parado. **NÃO é gate**: roda só no `pnpm dev` (o `ci:boot` é o gate, e não sobe o banco). |
 | `pnpm pr:marker` | `tsx tooling/scripts/pr-refresh-gate.ts` | Gate do marcador `<!--pr-refresh:live-->` no corpo do PR. Bloqueia no **CI** (não no hook). |
+| `pnpm deps:major-scan` | `tsx .tooling/scripts/ci/scan-dependency-majors.ts` | Mede quais dependências têm **major** mais nova no registro e grava `.tooling/scripts/ci/dependencias-major-disponiveis.json` — o passo com **rede**, fora do CI (o gate que consome o arquivo é hermético). |
 
 ### 2.4 Agents, roteamento e lint das matrizes
 
@@ -77,6 +79,8 @@ node -p "Object.entries(require('./package.json').scripts)
 | `pnpm specialist:lint` | `cd tooling/scripts && pnpm specialist:lint --matrix=../../.agents/specs/conventions/specialist-routing.md --agents=../../.agents/agents/` | Lint da matriz de specialist contra os agents existentes. |
 | `pnpm archive:lint` | `cd tooling/scripts && pnpm archive:lint` | Valida o frontmatter canônico das demandas arquivadas em `.agents/runs/archive/`. |
 | `pnpm repeticao:analisa` | `cd tooling/scripts && pnpm repeticao:analisa` | Mede os literais de texto que se repetem em vários arquivos (regra DRY). É **analisador**, não gate: sai 0 mesmo achando repetição. |
+| `pnpm weekly:docs-sync` | `tsx tooling/scripts/weekly-docs-sync.ts` | Gera o relatório semanal de documentação (`.agents/runs/weekly-docs-sync-<ts>.md`) que o cron semanal abre como PR. |
+| `pnpm supervisao:subagents` | `tsx tooling/scripts/supervisao-subagents.ts` | Lê o **transcript** do subagent e mede **4** sinais (`agente-sem-falar`, `prazo-estourado`, `erro-de-tool`, `eco-de-credencial`) — o instrumento da supervisão do trabalho dos agents (protocolo [`supervisao.md`](../.agents/skills/agents-coordinate/protocolos/supervisao.md)). **Não** é gate: o transcript vive fora do repo, então nenhum job do CI o lê. |
 
 ### 2.5 PR e release
 
@@ -84,6 +88,7 @@ node -p "Object.entries(require('./package.json').scripts)
 |--------|---------|------------|
 | `pnpm pr:refresh` | `tsx tooling/scripts/pr-refresh-hook.ts` | Reescreve as claims numéricas do corpo do PR a cada push. **Nunca bloqueia** (advisory): o exit code é capturado e não propagado. |
 | `pnpm tooling:bump-version` | `tsx tooling/scripts/bump-version.ts` | Bump **mecânico** dos 6 footers de versão de uma vez: `pnpm tooling:bump-version 1.14.0`. |
+| `pnpm pr:review-check` | `tsx tooling/scripts/pr-review-gate.ts` | Exige **≥ 1 comentário de revisão** no PR (marcador `<!-- pr-review -->`) antes do merge — a regra de [`pr-review.md`](../.agents/specs/conventions/pr-review.md). |
 
 ## §3. Onde cada script é disparado
 

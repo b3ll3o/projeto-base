@@ -1,4 +1,4 @@
-# §4. Outputs Estruturados
+# §5. Outputs Estruturados
 
 > Parte da skill [`agents:coordinate`](../SKILL.md). Define o formato canônico que todo agent DEVE retornar.
 

@@ -35,10 +35,10 @@ novo ganha a linha `- **Substitui:**`, e os dois arquivos continuam no
 índice `docs/agents/domain.md` — o índice cita o que **existe**, e o leitor
 distingue "existe" de "vigente" pelo status.
 
-**Consequências:** `ls docs/adr/*.md | wc -l` → **12** arquivos, **11**
-`Aceito` + **1** `Substituído`. O gate `check-doc-kit` exige as 3 âncoras em
-**cada** arquivo da família, inclusive no substituído — o registro também tem
-que ser legível.
+**Consequências:** MEDIDO em 2026-11-18: `ls docs/adr/*.md | wc -l` → **12**
+arquivos, **11** `Aceito` + **1** `Substituído`. O gate `check-doc-kit` exige
+as 3 âncoras em **cada** arquivo da família, inclusive no substituído — o
+registro também tem que ser legível.
 
 ### 2026-11-18 — O índice dos ADRs tem um só dono
 
@@ -57,7 +57,9 @@ vermelho no `check-doc-kit` — e o ADR novo é invisível para quem lê o índi
 
 - Estado medido em 2026-11-18: `ls docs/adr/*.md | wc -l` → **12**;
   `grep -H "^\- \*\*Status:\*\*" docs/adr/*.md` → 11 `Aceito` + 1
-  `Substituído`.
+  `Substituído`. MEDIDO em 2026-12-03: o mesmo comando devolve **13** e
+  **12** `Aceito` + **1** `Substituído` — o frontmatter desta memória declara
+  o valor atual, e o corpo guarda a medição datada.
 - O `docs/agents/domain.md` apontava que o `GLOSSARY.md` **não existia** — o
   padrão de "ausência declarada" do repo. O glossário nasceu com o kit
   (2026-11-18), e o índice passou a apontar para ele.

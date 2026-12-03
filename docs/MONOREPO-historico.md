@@ -6,12 +6,18 @@
 > `1.23.0` o histórico fica no próprio `MONOREPO.md` — **exceto** pelas
 > versões que caíram no corte do teto, listadas abaixo.
 >
-> ⚠️ **As `1.28.0` e a `1.29.0` estão AQUI**, e não no
-> [`MONOREPO.md`](./MONOREPO.md): as tags `v1.28.0` e `v1.29.0` existem, mas
+> ⚠️ **A `1.28.0` e a `1.29.0` não estão AQUI nem no
+> [`MONOREPO.md`](./MONOREPO.md)**: as tags `v1.28.0` e `v1.29.0` existem, mas
 > as linhas caíram no corte do teto de 300 linhas do doc principal (MEDIDO
-> 2026-12-02). A versão **fato** delas está no [`STACK.md` §8](./STACK.md) e
-> na convenção
-> [`estrutura-e-versionamento.md`](../.agents/specs/conventions/estrutura-e-versionamento.md).
+> 2026-12-03: ``grep -cE "^\| \`1\.2[89]\.0\`" docs/MONOREPO-historico.md docs/MONOREPO.md``
+> → **0** nos dois arquivos). Onde a versão **fato** de cada uma está:
+>
+> - **`1.28.0`** — no [`STACK.md`](./STACK.md) §8 (Histórico de Versões) **e**
+>   na convenção
+>   [`estrutura-e-versionamento.md`](../.agents/specs/conventions/estrutura-e-versionamento.md).
+> - **`1.29.0`** — **só** na convenção
+>   [`estrutura-e-versionamento.md`](../.agents/specs/conventions/estrutura-e-versionamento.md)
+>   (MEDIDO 2026-12-03: ``grep -cE "^\| \`1\.29\.0\`" docs/STACK.md`` → **0**).
 >
 > ⚠️ **As `1.23.0` e `1.24.0` não estão em nenhum dos dois** — o mesmo
 > corte, e a mesma consequência: o fato delas vive na convenção

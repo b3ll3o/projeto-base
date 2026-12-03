@@ -31,9 +31,9 @@ projeto-base/
 ├── CHANGELOG.md           # o histórico das versões (Keep a Changelog)
 ├── .agents/
 │   ├── agents/            # 49 agents (12 genéricos + 2 routers + 8 de stack + 7 de auditoria + 1 de documentação + 19 do kit)
-│   │                      # catálogo nominal, com papel e memória: AGENTS.md §3
+│   │                      # catálogo nominal, com papel e memória: AGENTS-catalogo.md
 │   ├── memory/            # 51 memórias (49 agents + state-aware-planning + _template)
-│   ├── skills/            # 37 skills — coordenação, routing, auditoria, UI, terceiro adaptadas (agent↔skill: AGENTS.md §3.2)
+│   ├── skills/            # 37 skills — coordenação, routing, auditoria, UI, terceiro adaptadas (agent↔skill: AGENTS-catalogo.md §3.2)
 │   ├── hooks/             # 2 hooks do Claude Code (guard do lockfile + reviewer pós-edição)
 │   ├── settings.json      # binding do Claude Code: registra os 2 hooks
 │   ├── specs/conventions/ # 31 convenções (ver AGENTS.md §6)
@@ -287,7 +287,7 @@ O `AGENTS.md` da raiz é o ponto de entrada de **todas** as ferramentas. Os arqu
 | GitHub Copilot | ✅ | `.github/copilot-instructions.md` — [receita](./docs/integrations/copilot.md) |
 | Cline / Roo Code | ✅ | `.clinerules` (legado) — [receita](./docs/integrations/cline.md) |
 | Cody | ✅ | `.vscode/cody.json` (recipes) — [receita](./docs/integrations/cody.md) |
-| Obsidian (segundo cérebro) | ✅ (skill `obsidian-vault`) | **não** lê `AGENTS.md` — o vault (rascunho, pergunta, ponteiro) fica na **máquina, fora do repo**; o repo guarda o **fato**: [receita](./docs/integrations/obsidian.md) · [ADR-0013](./docs/adr/0013-segundo-cerebro-no-vault-do-obsidian.md) |
+| Obsidian (segundo cérebro) | ⚙️ parcial (doc + skill `obsidian-vault`) | **não** lê `AGENTS.md` — o vault (rascunho, pergunta, ponteiro) fica na **máquina, fora do repo**; o repo guarda o **fato**: [receita](./docs/integrations/obsidian.md) · [ADR-0013](./docs/adr/0013-segundo-cerebro-no-vault-do-obsidian.md). O ⚙️ é **a integração existir como doc + skill**, não o app funcionar: o CLI do Obsidian exige o Obsidian **rodando** (MEDIDO 2026-12-01: `flatpak run --command=sh md.obsidian.Obsidian -c '/app/obsidian-cli --help'` → `The CLI is unable to find Obsidian. Please make sure Obsidian is running and try again.`), e a integração do agent é sobre **arquivos** |
 
 Detalhes em [`docs/TEMPLATE_USAGE.md`](./docs/TEMPLATE_USAGE.md).
 

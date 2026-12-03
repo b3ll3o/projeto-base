@@ -9,21 +9,53 @@
 
 ## [Unreleased]
 
+### Adicionado
+
+- Nada ainda — a próxima versão a ser fechada entra aqui.
+
+### Corrigido
+
+- Nada ainda — a próxima versão a ser fechada entra aqui.
+
+### Quebras de compatibilidade
+
+- Nada ainda — a próxima versão a ser fechada entra aqui.
+
 ## [1.42.0] — 2026-12-02
+
+> ⚠️ **Ainda não tagueada**: a tag `v1.42.0` é criada pelo workflow
+> [`release-template.yml`](./.github/workflows/release-template.yml) **depois**
+> do merge em `main` (MEDIDO 2026-12-03: `git tag --sort=-v:refname | head -1`
+> → `v1.41.0`). A data acima é a da **escrita** das entradas (PR #206), não a
+> da tag — o **fato** da versão é a tag, e ela é a que se confere.
 
 ### Adicionado
 
 - **A supervisão do trabalho dos agents** — o despacho deixou de ser o fim do trabalho. O protocolo novo ([`protocolos/supervisao.md`](./.agents/skills/agents-coordinate/protocolos/supervisao.md), o §4 da skill `agents:coordinate`) diz o que se mede, o que se corrige e o que impede o erro de voltar; e o **instrumento** é o script [`supervisao-subagents.ts`](./tooling/scripts/supervisao-subagents.ts) (`pnpm supervisao:subagents`), que lê o **transcript** do subagent e mede **4** sinais: `agente-sem-falar` (a última entrada é `api-request` e nenhuma mensagem foi produzida), `prazo-estourado`, `erro-de-tool` e `eco-de-credencial`. ⚠️ **O transcript fica FORA do repo**, então **nenhum gate do CI o mede** — o que o repo versiona é a **obrigação** de rodar o instrumento e tratar o que ele achou, e o destino de um achado é a **memória + o ledger** de cristalização (o mesmo de qualquer aprendizado). MEDIDO 2026-12-02, no PR #206: 4 subagents em paralelo devolveram 2 achados limpos, **2 não falaram**, 8 tool calls voltaram com erro, e **2 relatórios foram neutralizados pelo harness** — a causa era o reviewer ter **colado o `~/.claude/settings.json`** (com `ANTHROPIC_AUTH_TOKEN` dentro) no texto. O `ListAgents` **não** é o instrumento: ele mostra `running` para o agente que já morreu.
-- **A task do plano é a MENOR unidade, e o grafo é o mais paralelo possível** — a convenção [`subagents.md`](./.agents/specs/conventions/subagents.md) §3.1 e o template de spec (§8) agora dizem que as tasks de um plano são as **menores possíveis** e que o `depends_on` é o **mínimo** que a correção exige. Task pequena é a que cabe num despacho (§3) e a que pode rodar em **paralelo**; task grande é a que estoura a cota do modelo. ⚠️ E **não** se paralelize o que tem parede (o schema do Prisma, o `pnpm-lock.yaml`, o `package.json` raiz, a matriz de roteamento — `fluxo-desenvolvimento.md` §3.4): task mínima **e** parede declarada é task **sequencial**, e ela declara o porquê.
+- **A task do plano é a MENOR unidade, e o grafo é o mais paralelo possível** — a convenção [`subagents.md`](./.agents/specs/conventions/subagents.md) §3 (o **tamanho** da tarefa — uma parte = um arquivo, um comando ou um número) e o template de spec (§8) agora dizem que as tasks de um plano são as **menores possíveis** e que o `depends_on` é o **mínimo** que a correção exige. Task pequena é a que cabe num despacho (§3) e a que pode rodar em **paralelo**; task grande é a que estoura a cota do modelo. ⚠️ E **não** se paralelize o que tem parede (o schema do Prisma, o `pnpm-lock.yaml`, o `package.json` raiz, a matriz de roteamento — `fluxo-desenvolvimento.md` §3.4): task mínima **e** parede declarada é task **sequencial**, e ela declara o porquê.
 - **O conteúdo da documentação NÃO se reduz por causa do teto** — a convenção [`tamanho-e-revisao.md`](./.agents/specs/conventions/tamanho-e-revisao.md) ganhou a regra: arquivo acima de 300 linhas vira **arquivos irmãos** de **nome semântico** (não `arquivo-2.md`), com **referência cruzada nos dois sentidos** (o pai linka o irmão, e o irmão linka o pai). O teto é sobre **foco**, não sobre **conteúdo**: as saídas são **dividir** e **declarar a categoria** — nunca **cortar**. ⚠️ O gate `check-doc-size` mede o **tamanho** e o `check-doc-refs` mede o **link**; o que nenhum dos dois mede é se o conteúdo **ficou** — e é por isso que o `docs/fluxo-desenvolvimento.md` (que estava em 300 exatos) deu **2** apêndices com nome semântico (`fluxo-desenvolvimento-obsidian.md` e `fluxo-desenvolvimento-unwired.md`) em vez de ser enxugado.
 - **A etapa 15 do fluxo: popular o Obsidian** — o [fluxo de desenvolvimento](./docs/fluxo-desenvolvimento.md) ganhou a etapa final: o agente **consulta** o vault antes de decidir, **escreve** a nota com o frontmatter obrigatório, e **promove** o que virou fato para o repo (o apêndice [`fluxo-desenvolvimento-obsidian.md`](./docs/fluxo-desenvolvimento-obsidian.md) traz o procedimento). O repo é o dono do **fato**; o vault, do rascunho, da pergunta e do ponteiro.
 - O **Obsidian entra como segundo cérebro** do template — e ele fica **fora do repo**: a skill [`obsidian-vault`](./.agents/skills/obsidian-vault/SKILL.md) (o processo: descobrir o path do vault, o frontmatter da nota, o que nunca entra), o doc [`docs/integrations/obsidian.md`](./docs/integrations/obsidian.md) (a receita e o binding na máquina) e o [ADR-0013](./docs/adr/0013-segundo-cerebro-no-vault-do-obsidian.md) (a decisão e o preço). A regra de dono é uma linha: **o repo é o dono do fato; o vault é o dono do rascunho, da pergunta e do ponteiro** — a nota aponta para o artefato canônico pelo campo `origem` e **não** o copia, porque dois donos para o mesmo fato é o defeito que a convenção `dry.md` reprova. O **path do vault não é lido de nenhum arquivo versionado**: a resolução é em runtime (`$OBSIDIAN_VAULT` ou o registro do próprio Obsidian), como o symlink do Claude Code (ADR-0009) — e as menções a path em arquivo versionado são **registro de medição**, nunca instrução. ⚠️ **O preço, declarado:** o vault fica fora do repo, então **nenhum gate do CI mede o conteúdo dele** — o instrumento é o frontmatter obrigatório da nota mais a revisão humana, e nenhum gate cego foi fabricado para fingir o contrário. ⚠️ O **CLI do Obsidian exige o app rodando** (MEDIDO 2026-12-01: `flatpak run --command=sh md.obsidian.Obsidian -c '/app/obsidian-cli --help'` → `The CLI is unable to find Obsidian. Please make sure Obsidian is running and try again.`), então a integração do agent é sobre **arquivos**. Nenhuma dependência nova, nenhum binário novo no `package.json`, nenhum path de máquina no repo, e **nenhum** arquivo de `apps/`, `packages/` ou `infra/` mudou.
+
+### Corrigido
+
+- Nada ainda — a próxima versão a ser fechada entra aqui.
+
+### Quebras de compatibilidade
+
+- Nada ainda — a próxima versão a ser fechada entra aqui.
+
+## [1.41.0] — 2026-12-01
+
+### Adicionado
+
 - A tela `/admin/profiles` virou um **drill-down**: os perfis são **cards clicáveis**, o clique no card abre as **pessoas que têm aquele perfil** (`?perfil=<slug>`), e o clique na pessoa abre a **ficha dela** (`?usuario=<id>` — nome, e-mail, perfil, versão e as datas). O estado vive na **URL** (a página é um Server Component e o app não tem Client Component de navegação), e o drill-down **não é uma rota nova**: `/admin/profiles/[slug]` já é a tela de editar o perfil, e o que separa as duas é o parâmetro. Nenhum endpoint novo, nenhum tipo novo, nenhum Client Component: a lista de pessoas é o `GET /users` que `/admin/users` já consome, e o filtro é pelo perfil **efetivo no escopo** (`perfilEfetivoNoEscopo`) — o mesmo campo da coluna "Perfil atual" de `/admin/users`, o que faz as DUAS telas concordarem sobre quem tem qual perfil. A lista tem UM dono ([`apps/web/lib/usuarios.ts`](./apps/web/lib/usuarios.ts)), o mesmo que `/admin/users` lê. A tela **declara a lista que mediu** — a contagem e o vazio dizem "nesta lista" (a API pagina em 100 e o `nextCursor` veio), e sem empresa na sessão ela avisa que a lista resolve o perfil **global** de cada pessoa (o perfil de uma empresa vive na membership e não aparece no escopo do sistema). MEDIDO 2026-12-01: lint e typecheck do web sem erro, 558 testes unitários do web (49 arquivos — **36** testes e **3** arquivos novos contra a `main`, que tinha 522 em 46) e a suíte e2e INTEIRA verde (75 specs, os 3 do F9 nos DOIS escopos: empresa e sistema) no browser.
 - A convenção [`subagents.md`](./.agents/specs/conventions/subagents.md) (nova, indexada no `AGENTS.md` §6 e no [`README.md`](./.agents/specs/conventions/README.md) das convenções): o **prazo** de cada subagent (5 min para o reviewer de uma parte, 3 para o medidor, 10 para o implementador — e o prazo é do CONTROLLER: ele decide **não esperar**, não cancelar) e o **tamanho** da tarefa que o subagent recebe (uma parte = **um arquivo, um comando ou um número** — nunca "a área"). ⚠️ O 429 **PAUSA** o trabalho e o reset o retoma do ponto nomeado: o que já está medido fica medido, o que falta fica nomeado, e o comando que retoma é registrado. MEDIDO em 2026-12-01, no PR #205: **3** subagents com escopo de "área" rodaram **1h16** sem devolver (33, 25 e 57 erros de 429, com o MESMO `git diff` reexecutado em sequência — 173, 182 e 450 comandos), enquanto **2** com escopo de "ação" devolveram em ~3min. A derivação é o transcript do subagent (o JSONL que o harness escreve em `/tmp/claude-*/tasks/<id>.output`), contado com `python3` sobre o JSONL.
 - A **superfície do card** virou uma primitiva ([`apps/web/components/ui/card.tsx`](./apps/web/components/ui/card.tsx)) e as 4 telas que a escreviam à mão passaram a usá-la (`/admin/profiles` ×2, `/users`, `/users/[id]`). A `Card` entrega o que era a DECISÃO repetida e não só a classe repetida: o **link É a superfície** (o `p-4` mora no link, e não no `<li>` em volta dele — a faixa de 16px era zona morta no toque e o anel de foco desenhava um retângulo solto), o `h-full` (a borda da linha do grid ficava serrilhada quando os nomes tinham alturas diferentes) e o `hover:bg-muted` **só no link** (a variante sem `href` é texto, e o realce nela seria pista falsa). O conteúdo secundário (slug, e-mail, vínculo, metadados) **não** é da primitiva: cada tela tem a sua tinta e o seu `aria-hidden`. A regra antiga da convenção de estilo ("card genérico NÃO vira primitiva") morreu com isto — e a convenção [`estilizacao.md`](./.agents/specs/conventions/estilizacao.md) ganhou a linha da `Card` na §3 e a regra nova na §3.
 - A revisão do PR #205 pegou **três defeitos** que a primeira leva não tinha, e os três estão corrigidos: o **nome acessível** do card de perfil carregava as flags e a contagem de permissões (o leitor de tela anunciava "Editor, editor, Admin: Não, Sistema: Não, 2 permissões, link" — o metadado agora é `aria-hidden`, o mesmo tratamento que a versão recebe em `/users`); o título da `Card` usava `break-words`, que **não** reduz a contribuição min-content (um nome em palavra única estouraria a grade a 320px — o `wrap-anywhere` é o que resolve, como já no e-mail do card da pessoa); e os **dois `try/catch` novos** da página — a leitura dos perfis e a das pessoas — não tinham NENHUM teste, agora têm 6 (401 → login, 403 → "Acesso restrito", 5xx → "Serviço indisponível", nos dois caminhos). O `catch` foi provado com mutação: neutralizá-lo derruba os 6 testes.
 
 ### Corrigido
+
 
 - A ficha do drill-down de `/admin/profiles` **rolava para fora da tela**: ela é renderizada ACIMA da lista (é a resposta do clique), e o Next.js não rola quando só a QUERY muda — quem clicava na 40ª pessoa via a ficha longe acima, fora do viewport. A correção é o `#ficha` no link da pessoa (o fragmento é o que o Next alinha no topo da janela, `scrollIntoView` no `layout-router.js` do Next 15) e o `id="ficha"` na seção — **sem** Client Component, que o app não tem por decisão. MEDIDO no browser (e2e F9, viewport de 300px e 6 pessoas na lista): com o fragmento, a ficha fica a `y < 20` (alinhada no topo); sem ele, fica na posição natural do documento, acima da dobra.
 - O slug que não existe na URL **caía na grade em silêncio**: o link apontava para um perfil apagado (ou escrito errado), a grade aparecia como se nada tivesse acontecido, e a pessoa procurava o perfil sem saber que o endereço estava errado. Agora a grade DIZ que o slug não bateu — o mesmo tratamento que o `?usuario=` sem `?perfil=` já tinha.
@@ -42,6 +74,7 @@
 ### Quebras de compatibilidade
 
 - Nada ainda — a próxima versão a ser fechada entra aqui.
+
 
 ## [1.32.0] — 2026-11-24
 

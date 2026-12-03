@@ -31,7 +31,7 @@ sinais**:
 | Sinal | O que é | Por que é erro |
 |---|---|---|
 | `agente-sem-falar` | a última entrada é `api-request` e nenhuma mensagem de texto foi produzida | o agente **não devolveu** — e o `ListAgents` continua mostrando `running` |
-| `prazo-estourado` | o transcript dura mais que o prazo máximo (10 min, convenção `subagents.md` §2) | o agente passou do prazo — ou morreu, ou travou |
+| `prazo-estourado` | o **último segmento de trabalho** do agent durou mais que o prazo do **PAPEL** dele (reviewer 5 / medidor 3 / implementador 10 min, convenção `subagents.md` §2) | o agent **trabalhou** além do prazo — a pausa ociosa (429, reset) não conta |
 | `erro-de-tool` | tool calls que voltaram com `is_error` | o agente tropeçou e **não avisou** |
 | `eco-de-credencial` | o relatório copiou o `settings.json` (ou o nome de uma chave de credencial) | o harness classifica isso como **instruction-shaped** e **neutraliza a saída** — o achado chega, o texto não |
 
@@ -52,7 +52,7 @@ quem decide é o controller.
 | Achado | O que o controller faz |
 |---|---|
 | `agente-sem-falar` | **Não espera.** Assume que o agente morreu (convenção `subagents.md` §2) e refaz a task no main thread — ou re-despacha com `model: "sonnet"` |
-| `prazo-estourado` | O mesmo: a task é pequena por construção (convenção `subagents.md` §3.1) — então ela **cabe** no main thread |
+| `prazo-estourado` | O mesmo: a task é pequena por construção (convenção `subagents.md` §3.1) — então ela **cabe** no main thread. ⚠️ O sinal mede **trabalho**, não vida do arquivo: um agent **parado** (429, reset) não é timeout |
 | `erro-de-tool` | Lê o erro, decide se é do agente ou do ambiente, e **não re-despacha em loop** (convenção `subagents.md` §4.2) |
 | `eco-de-credencial` | **Corta o trecho colado** do relatório antes de usá-lo — o segredo vai para o transcript de todo modo |
 

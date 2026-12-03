@@ -9,6 +9,26 @@ description: Memória acumulada da skill agents-coordinate — decisões sobre o
 
 ## Decisões Tomadas
 
+### 2026-12-03 — O índice do protocolo renumerou; o corpo tinha ficado para trás
+
+**Contexto:** MEDIDO 2026-12-03, no PR #206: a §4 Supervisão entrou no
+índice, e o corpo do `SKILL.md` continuou com os cabeçalhos antigos — §5
+Quando NÃO, §6 Validação, §8 Versionamento. O resultado eram **dois §4** no
+protocolo (a Supervisão e os Outputs, que ainda se intitulavam §4) e uma
+citação que mudava de significado sem aviso (`evolucao-agents.md` apontava
+para "agents:coordinate (§4)" quando §4 era o schema de output).
+
+**Decisão:** o corpo do `SKILL.md` passa a bater com o índice — §2
+Mecanismos, §6 Quando NÃO, §7 Validação, §9 Versionamento — e o título de
+`protocolos/outputs.md` passa de §4 para §5. Nenhum campo do schema
+`dispatch` mudou: os campos estáveis seguem estáveis, e a tabela de versão do
+protocolo registra a renumeração como `1.1.0`.
+
+**Consequências:** a task do plano é a **menor** possível, com o grafo o mais
+**paralelo** possível — a regra tem UM dono, a §3.1 da convenção
+[`subagents.md`](../../specs/conventions/subagents.md) (o `spec.md` §8 é quem
+a aplica, não quem a declara).
+
 ### 2026-12-02 — A supervisão do trabalho é parte do protocolo
 
 **Contexto:** MEDIDO em 2026-12-02, no PR #206: 4 subagents despachados em

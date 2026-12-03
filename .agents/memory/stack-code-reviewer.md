@@ -41,6 +41,17 @@ description: Memória acumulada do agent stack-code-reviewer — qualidade estru
 
 **Consequências:** coverage de auditoria DDD/Hexagonal ampliada para shared modules; gap fechado.
 
+### 2026-12-03 — A referência do catálogo mudou de casa
+
+**Contexto:** o `AGENTS.md` chegou ao teto de 300 linhas e o catálogo nominal
+(§3) foi dividido para o arquivo irmão [`AGENTS-catalogo.md`](../../AGENTS-catalogo.md)
+— a regra é **dividir**, nunca cortar. A referência que eu emitia no Passo 3
+(`"AGENTS.md §3"`) passou a ser `"AGENTS-catalogo.md"`.
+
+**Consequências:** a referência que o meu relatório entrega aponta para o
+arquivo que **tem** a tabela de agents — o `AGENTS.md` §3 ficou sendo o índice
+que aponta para lá.
+
 ## Padrões Descobertos
 
 - Auto-detect por path: `apps/api/src/{modules,shared}/**/domain/**` → `ddd-domain-purity`; `apps/api/src/{modules,shared}/**/application/**` → `ddd-application-isolation`; `apps/api/src/{modules,shared}/**/infrastructure/**` → `ddd-infrastructure-conventions`.

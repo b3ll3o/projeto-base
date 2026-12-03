@@ -142,7 +142,7 @@ packages/**                                      → shared-package-conventions
   recommendation: "Remover import; domain/ é puro TypeScript; mover DI para infrastructure/"
   references:
     - "docs/superpowers/specs/2026-09-21-cadastro-usuario-com-auditoria-01-arquitetura-ddd-hexagonal.md §1"
-    - "AGENTS.md §3"
+    - "AGENTS-catalogo.md"
 ```
 
 ### Passo 4: Decidir Aprovação

@@ -111,7 +111,7 @@ adaptação é o trabalho — e o precedente é o das skills de UI
 | frontmatter | `name`, `version`, `updated`, `description` — e a `description` **cita a origem** e a licença |
 | cabeçalho | `> **Quem invoca:**` e `> **Quando invocar:**` (inclusive o contra-gatilho) |
 
-E o registro: `AGENTS.md §3.2` (a família da skill), a tabela de versões de
+E o registro: `AGENTS-catalogo.md §3.2` (a família da skill), a tabela de versões de
 `.agents/specs/conventions/estrutura-e-versionamento.md` e o **bump minor** nos
 **seis** footers de versão (adicionar skill é minor bump — `estrutura-e-versionamento.md`).
 
@@ -133,7 +133,7 @@ deste projeto — é um arquivo estranho que ninguém sabe se pode editar.
 4. **Dar dono** — a skill sem agent que a carregue é órfã. O dono vai na
    tabela "Skills Carregadas" do agent **e** a memória dele muda no mesmo
    commit (o `check-agent-memory-drift` exige agente **e** memória).
-5. **Registrar** — `AGENTS.md §3.2`, a tabela de versões, os footers e as
+5. **Registrar** — `AGENTS-catalogo.md §3.2`, a tabela de versões, os footers e as
    contagens do `README.md` (re-medidas no disco, com o comando e a data). O
    frontmatter canônico **é** o que o harness lê para descobrir a skill: `name`
    e `description` preenchidos, e `name` igual ao nome do diretório (regra
@@ -180,7 +180,7 @@ A skill está no lugar quando:
 - a skill tem frontmatter com `name`, `version`, `updated` e `description` que
   cita a origem;
 - o corpo está em pt-BR e cabe em 300 linhas;
-- `AGENTS.md §3.2` e a tabela de versões mencionam a skill;
+- `AGENTS-catalogo.md §3.2` e a tabela de versões mencionam a skill;
 - os seis footers de versão concordam e estão à frente da última tag
   (gate `check-version-footers`).
 

@@ -61,7 +61,8 @@ onde está o dono de cada coisa) vive no repo:
 | artefato | o que é |
 |---|---|
 | [`.agents/skills/obsidian-vault/SKILL.md`](../../.agents/skills/obsidian-vault/SKILL.md) | o **processo** (consultar antes de decidir, capturar depois, frontmatter) |
-| [`docs/integrations/obsidian.md`](../integrations/obsidian.md) | a **receita** (setup, binding, o que dá e o que não dá) |
+| [`docs/integrations/obsidian.md`](../integrations/obsidian.md) | a **receita** (o que dá e o que não dá) |
+| [`docs/integrations/obsidian-setup.md`](../integrations/obsidian-setup.md) | o **setup** na máquina (app, vault, path, binding, template) |
 | este ADR | a **decisão** e o preço |
 
 ### 2. A REGRA DE DONO
@@ -186,6 +187,7 @@ skill exige — mais a revisão humana. O preço está declarado em **Consequên
 ## Ver Também
 
 - [`docs/integrations/obsidian.md`](../integrations/obsidian.md) — a receita.
+- [`docs/integrations/obsidian-setup.md`](../integrations/obsidian-setup.md) — a receita de setup na máquina.
 - [`.agents/skills/obsidian-vault/SKILL.md`](../../.agents/skills/obsidian-vault/SKILL.md) — o processo.
 - [`docs/superpowers/plans/2026-12-01-obsidian-segundo-cerebro.md`](../superpowers/plans/2026-12-01-obsidian-segundo-cerebro.md) — o plano.
 - [`dry.md`](../../.agents/specs/conventions/dry.md) — um fato, um dono.

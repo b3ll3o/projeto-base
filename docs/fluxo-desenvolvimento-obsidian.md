@@ -1,8 +1,9 @@
 # Popular o Obsidian — a etapa que fecha o ciclo
 
 > **Apêndice de** [`fluxo-desenvolvimento.md`](./fluxo-desenvolvimento.md)
-> §3.5. A etapa **15** do fluxo: o que o agente fez e o **não**-feito viram
-> nota no vault do Obsidian — ou, numa máquina sem vault, uma **saída válida**.
+> §3 — a **etapa 15** da tabela do fluxo. O que o agente fez e o **não**-feito
+> viram nota no vault do Obsidian — ou, numa máquina sem vault, uma **saída
+> válida**.
 
 
 > **Por que esta etapa existe.** O repo é o dono do **fato**; o **rascunho**,
@@ -28,8 +29,8 @@ fato canônico, ou dado pessoal de terceiro. A checagem é o `grep` do Passo 4
 e a **regra** é "nunca o valor".
 
 ⚠️ **NENHUM gate do CI mede o conteúdo do vault** — ele está fora do repo
-(§3.5 do
-[ADR-0013](../docs/adr/0013-segundo-cerebro-no-vault-do-obsidian.md)). O
+(§7 — "Nenhum gate novo" — e a seção "O preço, declarado" do
+[ADR-0013](./adr/0013-segundo-cerebro-no-vault-do-obsidian.md)). O
 instrumento é o **frontmatter obrigatório** da nota + a revisão humana. O
 preço está declarado, não escondido.
 

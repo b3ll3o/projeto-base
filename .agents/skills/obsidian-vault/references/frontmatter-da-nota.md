@@ -20,6 +20,13 @@ tags: [projeto-base]
 ---
 ```
 
+Sem artefato canônico, o `origem` vai como string vazia — o **campo continua
+presente**:
+
+```yaml
+origem: ""
+```
+
 ## Os campos
 
 | Campo | Valores | O que é |
@@ -32,11 +39,30 @@ tags: [projeto-base]
 
 - `nota` — material externo e rascunho. `decisao` — decisão em rascunho (o ADR
   é a lei). `pergunta` — pergunta aberta. `moc` — o mapa do projeto
-  (`0 Home.md`), que é índice e **não** tem artefato de origem: nele, `origem`
-  é **opcional**.
+  (`0 Home.md`), que é índice e não tem artefato de origem.
 - `status` — `aberta`/`fechada` para pergunta; `rascunho`/`viva` para o resto.
 - `origem` — o path **canônico** do artefato no repo. É o que impede a nota de
-  virar uma segunda fonte. Vazio (`""`) quando não há artefato.
+  virar uma segunda fonte.
+
+**Regra única do `origem`:** os 5 campos estão **sempre** presentes. O
+`origem` leva o path canônico do artefato **ou** a string vazia `""` quando
+não há artefato canônico — **nunca** o campo ausente, **nunca** omitido por
+tipo (o `moc` também leva `origem: ""`). Sem essa regra única, nenhum
+validador determinístico decide se a nota está completa.
+
+MEDIDO 2026-12-03: das 6 notas em `1 Projetos/projeto-base`, **2 não têm** o
+campo `origem` — `0 Home.md` (o `moc`) e `o que o segundo cérebro ainda não
+responde.md` (a `pergunta`). Elas nasceram sob a regra antiga, em que
+`origem` era opcional no `moc`; a regra nova exige `origem: ""` nelas. Comando
+de conferência:
+
+```bash
+find "$OBSIDIAN_VAULT/1 Projetos/projeto-base" -name '*.md' -print0 \
+  | while IFS= read -r -d '' f; do
+      awk 'NR>1 && /^---$/{exit} NR>1{print}' "$f" | grep -q '^origem:' \
+        || echo "sem origem: ${f##*/}"
+    done
+```
 
 ## A pasta destino
 
