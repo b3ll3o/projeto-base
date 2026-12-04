@@ -4,30 +4,45 @@
 //
 // ⚠️ O QUE ESTE MÓDULO AINDA NÃO FAZ:
 //
-// os ADAPTADERS das 4 portas (SMTP, fila, destinatário e outbox) NÃO são
-// implementados aqui — o SMTP é da T7 do plano e o Prisma da T5. Este módulo
-// declara os TOKENS das portas (que vivem nos arquivos de `domain/ports/`) e
-// registra os handlers de email.
+// o transporte (SMTP) é da T7 do plano e a FILA (BullMQ) é da T8. Este módulo
+// declara o que já existe: os adapters Prisma do destinatário e da outbox, e
+// o registro dos handlers.
 //
-// ⚠️ POR QUE AS PORTAS NÃO SÃO EXPORTADAS AINDA:
+// ⚠️ POR QUE AS PORTAS AGORA SÃO EXPORTADAS: o Nest valida no boot que todo
+// token exportado tem um provider no módulo (ou num módulo importado) — e
+// exportar um token sem provider é um `UnknownExportException` no boot. Os
+// adapters chegaram (T5b), então exportar é seguro.
 //
-// o Nest valida na hora do boot que todo token exportado tem um provider no
-// módulo (ou num módulo importado) — exportar um token sem provider é um
-// `UnknownExportException` no boot. Como os adapters chegam na T5/T7, exportar
-// as portas agora quebraria a aplicação. Quando os adapters existirem, as
-// 4 linhas de `providers` entram aqui, e as 4 portas saem em `exports`.
-//
-// ⚠️ O `EventsModule` entra pelo `onModuleInit` do `HandlersDeEmail`: é ele
-// que registra os handlers no `EventRegistry` — e o registro PREENCHIDO EM
-// RUNTIME é o que permite ao `shared` não importar o `mail`.
+// ⚠️ POR QUE O `EventsModule` ENTRA: é ele que registra os handlers no
+// `onModuleInit` — e o registro PREENCHIDO EM RUNTIME é o que permite ao
+// `shared` não importar o `mail`.
 
 import { Module } from '@nestjs/common';
 import { EventsModule } from '../../shared/infrastructure/events/events.module.js';
 import { HandlersDeEmail } from './application/handlers-de-email.js';
+import { DESTINATARIO_PORT } from './domain/ports/destinatario.port.js';
+import { OUTBOX_DE_EMAIL_PORT } from './domain/ports/outbox-de-email.port.js';
+import { PrismaDestinatarioRepository } from './infrastructure/persistence/prisma-destinatario.repository.js';
+import { PrismaOutboxDeEmailRepository } from './infrastructure/persistence/prisma-outbox-de-email.repository.js';
 
 @Module({
   imports: [EventsModule],
-  providers: [HandlersDeEmail],
-  exports: [],
+  providers: [
+    HandlersDeEmail,
+    // O `useExisting` (e não `useClass`) é o que garante que a classe e o
+    // token são a MESMA instância — o `HandlersDeEmail` injeta o token, e
+    // um `useClass` criaria uma segunda instância do adapter.
+    PrismaDestinatarioRepository,
+    {
+      provide: DESTINATARIO_PORT,
+      useExisting: PrismaDestinatarioRepository,
+    },
+    PrismaOutboxDeEmailRepository,
+    {
+      provide: OUTBOX_DE_EMAIL_PORT,
+      useExisting: PrismaOutboxDeEmailRepository,
+    },
+  ],
+  exports: [DESTINATARIO_PORT, OUTBOX_DE_EMAIL_PORT],
 })
 export class MailModule {}

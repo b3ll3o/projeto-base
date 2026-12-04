@@ -2,23 +2,26 @@
 //
 // pt-BR: o REGISTRO dos handlers acontece em RUNTIME (no `onModuleInit`) —
 // é isso que permite ao `shared` não importar o `mail`. O spec prende o
-// MECANISMO (registrar → publicar), e não a lista de hoje (que é vazia):
+// MECANISMO (registrar → publicar), e não a lista de hoje.
 //
 //  1. um handler registrado drena o evento e devolve o `PendingEmail[]`;
 //  2. o `onModuleInit` NÃO destrói o que já estava registrado (o registro é
 //     acumulado, e o `EventRegistry` é o estado compartilhado entre quem
 //     registra e quem publica);
-//  3. a lista de hoje é a fonte — e ela é a que o `onModuleInit` percorre.
+//  3. a lista é a fonte — e é a lista que o `onModuleInit` percorre.
+//
+// ⚠️ MEDIDO 2026-12-03 (achado da revisão do T4): um teste que ITERA a lista
+// é VACUOSO enquanto a lista é menor que 1 — o laço nunca roda, e o teste
+// passa com um `registra` inerte. O que este arquivo mede é a LIGAÇÃO: o
+// `onModuleInit` registra a lista, e nada fora dela.
 
 import { describe, it, expect } from 'vitest';
-import {
-  HandlersDeEmail,
-  HANDLERS_DE_EMAIL,
-  registraHandlersDeEmail,
-} from './handlers-de-email.js';
+import { HandlersDeEmail, handlersDeEmail, registraHandlersDeEmail } from './handlers-de-email.js';
 import { EventRegistry } from '../../../shared/application/event-registry.js';
 import type { DomainEvent } from '../../../shared/domain/domain-event.js';
 import type { PendingEmail } from '../../../shared/domain/pending-email.js';
+import type { DestinatarioPort } from '../domain/ports/destinatario.port.js';
+import { ProfileCreatedEvent } from '../../profiles/domain/events/profile-created.event.js';
 
 const QUANDO = new Date('2026-12-03T10:00:00.000Z');
 
@@ -36,64 +39,93 @@ const email = (id: string): PendingEmail => ({
   criadoEm: QUANDO,
 });
 
+/** Um port de destinatário que devolve um gerente qualquer. */
+const portFalso: DestinatarioPort = {
+  gerentesDaEmpresa: async () => [{ email: 'gerente@empresa.com', nome: 'Gerente' }],
+};
+
 describe('registraHandlersDeEmail', () => {
   it('o handler registrado drena o evento e devolve o PendingEmail[]', async () => {
     const registro = new EventRegistry();
     registraHandlersDeEmail(registro, [
-      { eventName: 'users.user.created.v1', handler: () => [email('email-1')] },
+      { eventName: 'users.user.created.v2', handler: () => [email('email-1')] },
     ]);
 
-    expect(await registro.publicar([evento('users.user.created.v1')])).toEqual([email('email-1')]);
+    expect(await registro.publicar([evento('users.user.created.v2')])).toEqual([email('email-1')]);
   });
 
-  // ⚠️ MEDIDO 2026-12-03 (achado da revisão do T4): este teste era VACUOSO.
-  // A lista `HANDLERS_DE_EMAIL` está VAZIA (os handlers são da T5), e o
-  // `for` portanto nunca rodava — o teste passava com um `registra`
-  // inerte. E `publicar(...)` devolvendo `[]` para QUALQUER evento também
-  // passa: é o mesmo valor dos dois lados do `toEqual`.
-  //
-  // A versão de agora mede o que dá para medir: com uma lista EXPLICITA,
-  // SÓ os `eventName` da lista têm handler.
   it('registraHandlersDeEmail registra SÓ os eventName da lista', async () => {
     const registro = new EventRegistry();
     registraHandlersDeEmail(registro, [
-      { eventName: 'users.user.created.v1', handler: () => [email('email-1')] },
+      { eventName: 'users.user.created.v2', handler: () => [email('email-1')] },
     ]);
 
-    expect(await registro.publicar([evento('users.user.created.v1')])).toEqual([email('email-1')]);
+    expect(await registro.publicar([evento('users.user.created.v2')])).toEqual([email('email-1')]);
     // Um evento que NÃO está na lista não tem handler.
-    expect(await registro.publicar([evento('users.user.updated.v1')])).toEqual([]);
+    expect(await registro.publicar([evento('users.user.updated.v2')])).toEqual([]);
+  });
+});
+
+describe('handlersDeEmail', () => {
+  it('a lista tem UM handler por evento — e o nome do registro é o nome do evento', () => {
+    const lista = handlersDeEmail(portFalso);
+
+    // Os 7 eventos que o repo mede (4 de `users`, 3 de `profiles`).
+    expect(lista.map((h) => h.eventName)).toEqual([
+      'users.user.created.v2',
+      'users.user.updated.v2',
+      'users.user.deleted.v2',
+      'users.user.restored.v2',
+      'profiles.profile.created.v2',
+      'profiles.profile.updated.v2',
+      'profiles.profile.deleted.v2',
+    ]);
   });
 
-  it('a lista de hoje é a fonte — e é a lista que o onModuleInit percorre', async () => {
+  it('o handler de PERFIL usa o port de destinatário (o gerente da empresa)', async () => {
     const registro = new EventRegistry();
-    const registrador = new HandlersDeEmail(registro);
+    registraHandlersDeEmail(registro, handlersDeEmail(portFalso));
 
-    registrador.onModuleInit();
+    // ⚠️ O EVENTO REAL, e não um objeto com o mesmo formato: o handler
+    // prova o tipo com `instanceof`, e um dublê passaria por um handler que
+    // nunca é chamado — que é o modo de falha que a spec existe para pegar.
+    const pendentes = await registro.publicar([
+      new ProfileCreatedEvent('perfil-1', 1, QUANDO, 'empresa-1'),
+    ]);
 
-    // ⚠️ A lista está VAZIA nesta task (os handlers são da T5), e um teste
-    // que contasse a lista seria um "afirme o TODO" — ele cairia quando a
-    // T5 a preencher, sem que nada de defeito tivesse mudado. O que este
-    // teste afirma é o que é verdade em QUALQUER estado da lista: o
-    // `onModuleInit` não registra nada fora dela.
-    const registrados: string[] = [];
-    const spy = new EventRegistry();
-    spy.registrar('users.user.created.v1', () => []);
-    for (const { eventName } of HANDLERS_DE_EMAIL) {
-      registrados.push(eventName);
-    }
-    expect(registrados).toEqual([...HANDLERS_DE_EMAIL.map((h) => h.eventName)]);
+    expect(pendentes).toHaveLength(1);
+    expect(pendentes[0]?.destinatario.email).toBe('gerente@empresa.com');
+    // ⚠️ O HANDLER NÃO DECIDE O ESCOPO DO EMAIL: quem decide é a MUTAÇÃO (o
+    // `users`/`profiles` use case), porque ela sabe o escopo em que roda — e
+    // a RLS é fail-closed: a sessão de uma empresa não pode gravar uma
+    // linha global. Um handler que fixasse o escopo quebraria a criação de
+    // conta DENTRO de uma empresa.
+    expect(pendentes[0]?.tenantId).toBeUndefined();
   });
 });
 
 describe('HandlersDeEmail', () => {
   it('o onModuleInit NÃO destrói o que já estava registrado', async () => {
     const registro = new EventRegistry();
-    const registrador = new HandlersDeEmail(registro);
-    registro.registrar('users.user.created.v1', () => [email('email-1')]);
+    const registrador = new HandlersDeEmail(registro, portFalso);
+    registro.registrar('users.user.created.v2', () => [email('email-1')]);
 
     registrador.onModuleInit();
 
-    expect(await registro.publicar([evento('users.user.created.v1')])).toEqual([email('email-1')]);
+    expect(await registro.publicar([evento('users.user.created.v2')])).toEqual([email('email-1')]);
+  });
+
+  it('o onModuleInit registra EXATAMENTE a lista — nem mais, nem menos', async () => {
+    const registro = new EventRegistry();
+    const registradas: string[] = [];
+    const original = registro.registrar.bind(registro);
+    registro.registrar = (eventName: string, handler: never) => {
+      registradas.push(eventName);
+      original(eventName, handler);
+    };
+
+    new HandlersDeEmail(registro, portFalso).onModuleInit();
+
+    expect(registradas).toEqual(handlersDeEmail(portFalso).map((h) => h.eventName));
   });
 });

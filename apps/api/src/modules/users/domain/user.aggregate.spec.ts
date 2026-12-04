@@ -100,10 +100,26 @@ describe('User aggregate', () => {
       const events = u.pullEvents();
       expect(events).toHaveLength(1);
       expect(events[0]).toBeInstanceOf(UserCreatedEvent);
-      expect(events[0]!.eventName).toBe('users.user.created.v1');
+      expect(events[0]!.eventName).toBe('users.user.created.v2');
       expect((events[0] as UserCreatedEvent).version).toBe(1);
       // pullEvents esvazia
       expect(u.pullEvents()).toHaveLength(0);
+    });
+
+    // pt-BR (T5 — email transacional, 2026-12-03): o evento v2 carrega o
+    // e-mail e o nome da pessoa no MOMENTO da emissão.
+    //
+    // ⚠️ POR QUE O EVENTO E NÃO UMA LEITURA: no momento da criação, a
+    // mutação AINDA NÃO GRAVOU a linha — e a leitura do destinatário de
+    // dentro da transação não enxerga a escrita que ela própria fez. O
+    // agregado TEM o e-mail e o nome no momento em que emite, e é isso que o
+    // email de "conta criada" endereça.
+    it('o evento carrega o e-mail e o nome da pessoa', () => {
+      const u = criar({ nome: 'Carlos', email: 'carlos@example.com', agora: T0 });
+      const events = u.pullEvents();
+      const e = events[0] as UserCreatedEvent;
+      expect(e.email).toBe('carlos@example.com');
+      expect(e.nome).toBe('Carlos');
     });
   });
 
@@ -490,7 +506,7 @@ describe('User aggregate', () => {
         expect(eventos).toHaveLength(1);
         expect(eventos[0]).toBeInstanceOf(UserUpdatedEvent);
         expect(eventos[0]).toMatchObject({
-          eventName: 'users.user.updated.v1',
+          eventName: 'users.user.updated.v2',
           aggregateId: u.id().value,
           previousVersion: 1,
           version: 2,

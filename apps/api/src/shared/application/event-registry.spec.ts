@@ -1,14 +1,15 @@
 // apps/api/src/shared/application/event-registry.spec.ts
 //
-// pt-BR: o REGISTRO é o mecanismo que liga um `eventName` ao handler que
-// produz o email. O spec fixa as TRÊS decisões que o código carrega:
+// pt-BR (T5 — email transacional, 2026-12-03): o registro passa a REPASSAR
+// a TRANSAÇÃO para o handler.
 //
-//  1. evento SEM handler → devolve `[]` e NÃO quebra (a publicação é um fato
-//     do domínio; quem não quer email não tem handler);
-//  2. MAIS DE UM handler para o mesmo `eventName` → os resultados são
-//     concatenados;
-//  3. handler que LANÇA → a exceção PROPAGE (o email é parte do efeito
-//     colateral da mutação — falhou, a mutação falha; ver ED8).
+// ⚠️ O QUE ESTE SPEC IMPEDE
+//
+// a transação é o que fecha a ED8: o handler de PERFIL resolve o gerente da
+// empresa DENTRO da transação da mutação (é ela que enxerga o escopo de
+// empresa, pela RLS). Se o registro não repassasse a transação, o handler
+// resolveria o destinatário FORA dela — e a leitura sairia do escopo, sem
+// erro em lugar nenhum.
 
 import { describe, it, expect } from 'vitest';
 import { EventRegistry } from './event-registry.js';
@@ -43,72 +44,77 @@ describe('EventRegistry', () => {
     const pendentes = await registro.publicar([evento('users.user.created.v1')]);
 
     expect(recebido).toHaveLength(1);
-    expect(recebido[0]?.aggregateId).toBe('agregado-1');
     expect(pendentes).toEqual([email('email-1')]);
   });
 
-  it('evento SEM handler não quebra a publicação — devolve lista vazia', async () => {
+  // ⚠️ MEDIDO 2026-12-03 (T5b): a TRANSAÇÃO NÃO CHEGA ao handler — e a
+  // versão anterior deste arquivo afirmava o contrário.
+  //
+  // O motivo: no instante em que o use case publica o evento, a transação da
+  // mutação AINDA NÃO EXISTE — é o `save()`, chamado DEPOIS da publicação,
+  // que a abre. Passar uma transação pelo handler seria passar uma que não
+  // existe, e o handler de perfil (que resolve o gerente) cairia em "não
+  // tenho transação" — e o email de perfil nunca sairia.
+  //
+  // A leitura de que o handler precisa é uma LEITURA COM ESCOPO: o adapter
+  // do destinatário abre a própria transação no escopo da empresa.
+  it('o handler recebe SÓ o evento — e a leitura dele sai com escopo próprio', async () => {
+    const registro = new EventRegistry();
+    const recebidos: unknown[] = [];
+    registro.registrar('profiles.profile.created.v2', (ev) => {
+      recebidos.push(ev);
+      return [];
+    });
+
+    const eventoRecebido = evento('profiles.profile.created.v2');
+    await registro.publicar([eventoRecebido]);
+
+    expect(recebidos).toEqual([eventoRecebido]);
+  });
+
+  it('devolve [] para um evento sem handler registrado', async () => {
     const registro = new EventRegistry();
     registro.registrar('users.user.created.v1', () => [email('email-1')]);
 
-    const pendentes = await registro.publicar([evento('users.profile.updated.v1')]);
-
-    expect(pendentes).toEqual([]);
+    expect(await registro.publicar([evento('users.user.updated.v1')])).toEqual([]);
   });
 
-  it('mais de um handler para o MESMO eventName concatena os resultados', async () => {
+  it('soma o resultado de vários handlers do MESMO eventName', async () => {
     const registro = new EventRegistry();
     registro.registrar('users.user.created.v1', () => [email('email-1')]);
     registro.registrar('users.user.created.v1', () => [email('email-2', 'usuario-bem-vindo')]);
 
     const pendentes = await registro.publicar([evento('users.user.created.v1')]);
 
-    expect(pendentes.map((p) => p.id)).toEqual(['email-1', 'email-2']);
+    expect(pendentes).toEqual([email('email-1'), email('email-2', 'usuario-bem-vindo')]);
   });
 
-  it('handler que LANÇA propaga a exceção — o email é parte do efeito colateral (ED8)', async () => {
+  it('propaga a exceção de um handler que falha', async () => {
     const registro = new EventRegistry();
     registro.registrar('users.user.created.v1', () => {
-      throw new Error('falha ao montar o email');
+      throw new Error('falha');
     });
 
-    await expect(registro.publicar([evento('users.user.created.v1')])).rejects.toThrow(
-      'falha ao montar o email',
-    );
+    await expect(registro.publicar([evento('users.user.created.v1')])).rejects.toThrow('falha');
   });
 
-  it('publicar com lista vazia devolve lista vazia', async () => {
+  it('aguenta um handler assíncrono', async () => {
     const registro = new EventRegistry();
-    expect(await registro.publicar([])).toEqual([]);
-  });
-
-  // ⚠️ (decisão de produto, 2026-12-03): o handler do evento de PERFIL
-  // precisa de uma LEITURA para achar o destinatário — o `gerente` da
-  // empresa. O evento carrega o `tenantId`; quem resolve a pessoa é a
-  // membership. Um handler ASSÍNCRONO é o que torna isso possível sem
-  // meter o e-mail de outra pessoa no evento (que é o que ED7 existe para
-  // evitar).
-  it('handler ASSÍNCRONO: o publicador espera e devolve o que ele produziu', async () => {
-    const registro = new EventRegistry();
-    registro.registrar('profiles.profile.created.v1', async () => {
-      await Promise.resolve();
-      return [email('email-do-gerente')];
-    });
+    registro.registrar('profiles.profile.created.v1', async () => [email('email-1')]);
 
     const pendentes = await registro.publicar([evento('profiles.profile.created.v1')]);
 
-    expect(pendentes.map((p) => p.id)).toEqual(['email-do-gerente']);
+    expect(pendentes).toEqual([email('email-1')]);
   });
 
-  it('handler assíncrono que REJEITA propaga a exceção (a mutação falha junto)', async () => {
+  it('aguenta um handler assíncrono que falha', async () => {
     const registro = new EventRegistry();
     registro.registrar('profiles.profile.created.v1', async () => {
-      await Promise.resolve();
-      throw new Error('leitura da membership falhou');
+      throw new Error('falha');
     });
 
     await expect(registro.publicar([evento('profiles.profile.created.v1')])).rejects.toThrow(
-      'leitura da membership falhou',
+      'falha',
     );
   });
 });

@@ -27,6 +27,10 @@ import {
   type TenantMembershipRepositoryPort,
 } from '../../tenancy/domain/ports/tenant-membership-repository.port.js';
 import { UserProfileCacheService } from '../../../shared/infrastructure/security/user-profile-cache.service.js';
+import { EVENT_PUBLISHER_PORT } from '../../../shared/domain/event-publisher.port.js';
+import type { EventPublisherPort } from '../../../shared/domain/event-publisher.port.js';
+import type { DomainEvent } from '../../../shared/domain/domain-event.js';
+import type { PendingEmail } from '../../../shared/domain/pending-email.js';
 import {
   ProfileNotFoundException,
   ProfileSlugAlreadyInUseException,
@@ -152,7 +156,41 @@ export class ProfileUseCases {
     @Inject(UserProfileCacheService) private readonly cache: UserProfileCacheService,
     @Inject(TENANT_MEMBERSHIP_REPOSITORY_PORT)
     private readonly memberships: TenantMembershipRepositoryPort,
+    /**
+     * O PUBLICADOR DE EVENTOS — é por ele que o email vira linha da outbox.
+     *
+     * ⚠️ O use case não chama o port de email: ele PUBLICA o evento, e o
+     * handler do BC de mail devolve o `PendingEmail[]` (a ED5).
+     */
+    @Inject(EVENT_PUBLISHER_PORT) private readonly publisher: EventPublisherPort,
   ) {}
+
+  /**
+   * SALVA — e publica o email na MESMA transação do perfil (ED8).
+   *
+   * ⚠️ OS EVENTOS SÃO PUXADOS UMA VEZ: `pullEvents()` esvazia o agregado, e
+   * puxar de novo devolveria uma lista vazia — e o email sumiria sem erro.
+   */
+  private async salvar(profile: Profile, tenantId: string | null): Promise<Profile> {
+    const eventos = profile.pullEvents();
+    const emails = await this.publicarEmails(eventos, tenantId);
+    return this.profileRepo.save(profile, emails);
+  }
+
+  /**
+   * PUBLICA os eventos e devolve os emails pendentes.
+   *
+   * ⚠️ O ESCOPO DO EMAIL É O DA MUTAÇÃO (o mesmo motivo do `users`): a
+   * linha global da outbox é invisível para a sessão de uma empresa, e a
+   * sessão de uma empresa não pode gravar uma linha global.
+   */
+  private async publicarEmails(
+    eventos: readonly DomainEvent[],
+    tenantId: string | null,
+  ): Promise<PendingEmail[]> {
+    const pendentes = await this.publisher.publicar([...eventos]);
+    return pendentes.map((email) => ({ ...email, tenantId }));
+  }
 
   async listar(ator: AtorAutenticado): Promise<ProfileSummary[]> {
     // pt-BR (Fase 8): o filtro é o da EMPRESA do ator.
@@ -251,7 +289,7 @@ export class ProfileUseCases {
       tenantId: ator.tenantId,
       agora: new Date(),
     });
-    await this.profileRepo.save(profile);
+    await this.salvar(profile, ator.tenantId);
     await this.cache.invalidateAll();
     return this.toDetail(profile);
   }
@@ -290,7 +328,7 @@ export class ProfileUseCases {
     if (input.description !== undefined) {
       profile.alterarDescricao(input.description, agora);
     }
-    await this.profileRepo.save(profile);
+    await this.salvar(profile, ator.tenantId);
     await this.cache.invalidateAll();
     return this.toDetail(profile);
   }
@@ -366,6 +404,13 @@ export class AuthorizationUseCases {
     @Inject(UserProfileCacheService) private readonly cache: UserProfileCacheService,
     @Inject(TENANT_MEMBERSHIP_REPOSITORY_PORT)
     private readonly memberships: TenantMembershipRepositoryPort,
+    /**
+     * O PUBLICADOR DE EVENTOS — é por ele que o email vira linha da outbox.
+     *
+     * ⚠️ O use case não chama o port de email: ele PUBLICA o evento, e o
+     * handler do BC de mail devolve o `PendingEmail[]` (a ED5).
+     */
+    @Inject(EVENT_PUBLISHER_PORT) private readonly publisher: EventPublisherPort,
   ) {}
 
   /**
@@ -473,6 +518,29 @@ export class AuthorizationUseCases {
     }
   }
 
+  /**
+   * SALVA — e publica o email na MESMA transação do perfil (ED8).
+   *
+   * ⚠️ É a MESMA regra do `ProfileUseCases`: os eventos são puxados UMA VEZ
+   * (`pullEvents` esvazia o agregado), e o email herda o escopo da mutação.
+   */
+  private async salvar(profile: Profile, tenantId: string | null): Promise<Profile> {
+    const eventos = profile.pullEvents();
+    const emails = await this.publicarEmails(eventos, tenantId);
+    return this.profileRepo.save(profile, emails);
+  }
+
+  /**
+   * PUBLICA os eventos e devolve os emails pendentes.
+   */
+  private async publicarEmails(
+    eventos: readonly DomainEvent[],
+    tenantId: string | null,
+  ): Promise<PendingEmail[]> {
+    const pendentes = await this.publisher.publicar([...eventos]);
+    return pendentes.map((email) => ({ ...email, tenantId }));
+  }
+
   async atribuir(
     profileIdStr: string,
     permissionKey: string,
@@ -490,7 +558,7 @@ export class AuthorizationUseCases {
     await this.recusaAutoConcessao(ator, atorUser, profile.id().value);
     await this.recusaConcessaoQueNaoTem(ator, atorUser, permissionKey);
     profile.adicionarAutorizacao(permissionKey, new Date());
-    await this.profileRepo.save(profile);
+    await this.salvar(profile, ator.tenantId);
     await this.cache.invalidateAll();
     return {
       id: profile.id().value,
@@ -527,7 +595,7 @@ export class AuthorizationUseCases {
     const atorUser = await this.userDoAtor(ator);
     this.exigeAtorConhecido(ator, atorUser);
     profile.removerAutorizacao(permissionKey, new Date());
-    await this.profileRepo.save(profile);
+    await this.salvar(profile, ator.tenantId);
     await this.cache.invalidateAll();
     return {
       id: profile.id().value,
@@ -557,6 +625,13 @@ export class UserProfileUseCases {
     @Inject(UserProfileCacheService) private readonly cache: UserProfileCacheService,
     @Inject(TENANT_MEMBERSHIP_REPOSITORY_PORT)
     private readonly memberships: TenantMembershipRepositoryPort,
+    /**
+     * O PUBLICADOR DE EVENTOS — é por ele que o email vira linha da outbox.
+     *
+     * ⚠️ O use case não chama o port de email: ele PUBLICA o evento, e o
+     * handler do BC de mail devolve o `PendingEmail[]` (a ED5).
+     */
+    @Inject(EVENT_PUBLISHER_PORT) private readonly publisher: EventPublisherPort,
   ) {}
 
   /**
@@ -567,6 +642,21 @@ export class UserProfileUseCases {
    * pt-BR (Fase 4): o perfil é o DA EMPRESA (`ator.tenantId`), com o global
    * como bucket de quem não mandou `X-Tenant-Id`.
    */
+  /**
+   * PUBLICA os eventos e devolve os emails pendentes.
+   *
+   * ⚠️ O ESCOPO DO EMAIL É O DA MUTAÇÃO (o mesmo motivo das outras classes
+   * deste arquivo): a linha global da outbox é invisível para a sessão de
+   * uma empresa, e a sessão de uma empresa não pode gravar uma linha global.
+   */
+  private async publicarEmails(
+    eventos: readonly DomainEvent[],
+    tenantId: string | null,
+  ): Promise<PendingEmail[]> {
+    const pendentes = await this.publisher.publicar([...eventos]);
+    return pendentes.map((email) => ({ ...email, tenantId }));
+  }
+
   private async permissoesDoAtor(ator: AtorAutenticado): Promise<ReadonlySet<string>> {
     const idDoAtor = await this.memberships.findProfileId(ator.userId, ator.tenantId);
     if (idDoAtor === null) {
@@ -767,7 +857,11 @@ export class UserProfileUseCases {
     //
     // `loadedVersion()` é a versão lida do banco, que é o que o optimistic
     // lock compara — o mesmo mecanismo que o `Profile` já usava.
-    await this.userRepo.save(user, user.loadedVersion(), ator.tenantId);
+    // ⚠️ O EMAIL É GRAVADO NA MESMA TRANSAÇÃO DA MUTAÇÃO (ED8) — e o escopo
+    // do email é o da mutação.
+    const eventos = user.pullEvents();
+    const emails = await this.publicarEmails(eventos, ator.tenantId);
+    await this.userRepo.save(user, user.loadedVersion(), ator.tenantId, undefined, emails);
     await this.cache.invalidateUser(userId);
   }
 

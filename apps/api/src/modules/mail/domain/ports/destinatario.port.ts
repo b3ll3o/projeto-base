@@ -11,8 +11,22 @@
 // ⚠️ E, no momento da criação, o registro pode ainda NÃO estar visível para
 // a porta: a mutação que cria a pessoa é a mesma transação que grava a
 // linha da outbox (ED8), e a leitura da pessoa de dentro dela não enxerga
-// a escrita que ela própria fez. Por isso o handler resolve o destinatário
-// por este port — e por isso este port existe.
+// a escrita que ela própria fez.
+//
+// ⚠️ POR QUE ISSO NÃO QUEBRA O EMAIL DE "CONTA CRIADA": o evento v2
+// (`users.user.created.v2`) carrega o e-mail e o nome no instante da
+// emissão — o agregado os tem. A porta existe para o OUTRO caso, o do
+// PERFIL, em que o destinatário é um PAPEL (o `gerente` da empresa) e não
+// uma pessoa.
+//
+// ── POR QUE A LEITURA ABRE A PRÓPRIA TRANSAÇÃO ──────────────────────────────
+//
+// a leitura do gerente tem que sair do escopo da EMPRESA — e é a RLS que
+// decide o alcance. O adapter abre a transação com o escopo da empresa
+// (`comEscopo`), e é por isso que o port recebe o `tenantId` e NÃO uma
+// transação: no instante em que o handler roda, a transação da mutação
+// ainda NÃO EXISTE (o use case publica o evento ANTES de chamar o
+// `save()`, e é o `save()` que abre a transação).
 //
 // ⚠️ `domain/` é TypeScript puro — nada de `@nestjs/*`, `@prisma/*` nem
 // `node:*`.
@@ -25,21 +39,17 @@ export const DESTINATARIO_PORT = Symbol('DestinatarioPort');
 /**
  * O port de resolução do destinatário.
  */
-export interface DestinatarioPort<TTransacao = unknown> {
+export interface DestinatarioPort {
   /**
-   * A pessoa pelo id — o e-mail e o nome que o email vai endereçar.
+   * OS GERENTES DE UMA EMPRESA — as pessoas que recebem o email de perfil.
    *
-   * ⚠️ `null` quando a pessoa não existe (ou não está visível): o handler
-   * decide o que fazer — e "não há destinatário" não é a mesma coisa que
-   * "falhou o envio".
+   * ⚠️ POR QUE `tenantId` E NÃO `profileId`: o destinatário do email de
+   * perfil é o dono da empresa, e o dono é um PAPEL (`'gerente'` na
+   * `tenant_memberships`), não o perfil. O perfil é o conjunto de
+   * permissões — e uma permissão não recebe email.
    *
-   * ⚠️ A TRANSAÇÃO É OBRIGATÓRIA, e não opcional (MEDIDO 2026-12-03, achado
-   * da revisão do T4): o handler roda DENTRO da transação da mutação, e a
-   * leitura do destinatário tem que sair da MESMA transação — é ela que
-   * enxerga o escopo de empresa (a RLS) e a escrita que ela própria fez.
-   * Com a transação opcional, o adapter teria de abrir a SUA — e a leitura
-   * sairia de fora da transação que a invocou, que é o defeito que o
-   * parâmetro existe para fechar.
+   * @returns uma lista VAZIA quando a empresa não tem gerente (não é erro:
+   * um email para ninguém é o mesmo que nenhum email).
    */
-  porUserId(userId: string, transacao: TTransacao): Promise<DestinatarioDeEmail | null>;
+  gerentesDaEmpresa(tenantId: string): Promise<DestinatarioDeEmail[]>;
 }

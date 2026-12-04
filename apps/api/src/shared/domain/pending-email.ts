@@ -59,7 +59,7 @@ export interface PendingEmail {
    */
   readonly tenantId?: string | null;
   /**
-   * DE ONDE veio o pedido — o nome do evento (`users.user.created.v1`), ou
+   * DE ONDE veio o pedido — o nome do evento (`users.user.created.v2`), ou
    * `null` quando o email não vem de um evento (o reset de senha).
    *
    * ⚠️ Não substitui a coluna `reference`: a coluna é o dado; o `payload` é

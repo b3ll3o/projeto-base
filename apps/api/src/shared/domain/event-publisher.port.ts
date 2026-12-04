@@ -51,6 +51,7 @@ export interface EventPublisherPort {
    * ⚠️ Um handler que LANÇA propaga a exceção: o email é parte do efeito
    * colateral da mutação (ED8) — se ele falha, a mutação falha, e nenhum
    * commit parcial acontece.
+   *
    */
   publicar(eventos: DomainEvent[]): Promise<PendingEmail[]>;
 }

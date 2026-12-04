@@ -7,6 +7,10 @@
 // disponíveis em /api/v1/admin/profiles e /api/v1/me.
 
 import { Module } from '@nestjs/common';
+// O `EventsModule` entra porque os use cases deste modulo PUBLICA os eventos
+// do agregado (e a publicacao produz o `PendingEmail[]` — o email que vira
+// linha da outbox).
+import { EventsModule } from '../../shared/infrastructure/events/events.module.js';
 import {
   ProfileUseCases,
   AuthorizationUseCases,
@@ -37,7 +41,7 @@ import { PrismaModule } from '../../shared/infrastructure/prisma/prisma.module.j
   // sem a aresta o Nest nem acha o token. `PrismaModule` entra pelo mesmo
   // motivo do `AuthModule`: `PrismaService` só existe se o módulo global
   // for registrado no grafo.
-  imports: [AuthModule, PrismaPersistenceModule, PrismaModule],
+  imports: [AuthModule, PrismaPersistenceModule, PrismaModule, EventsModule],
   providers: [
     // pt-BR (#97): `PrismaService` saiu daqui. Declarado localmente ele
     // virava um SEGUNDO PrismaClient (outro pool de conexões) porque

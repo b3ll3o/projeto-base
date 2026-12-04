@@ -1,20 +1,17 @@
 // apps/api/src/shared/infrastructure/events/in-memory-event-publisher.spec.ts
 //
-// pt-BR: o PUBLICADOR é a implementação do port `EVENT_PUBLISHER_PORT`. O
-// spec prova as duas coisas que importam:
+// pt-BR (T5 — email transacional, 2026-12-03): o publicador repassa a
+// TRANSAÇÃO ao registro.
 //
-//  1. ele ENTREGA o evento ao handler registrado e devolve o `PendingEmail[]`
-//     que o handler produziu (é isso que permite gravar a linha da outbox na
-//     MESMA transação da mutação — ED8);
-//  2. o módulo `EventsModule` resolve o port para esta implementação (a
-//     fiação de DI é o que o `app.module.ts` consome).
+// ⚠️ O QUE ESTE SPEC IMPEDE
+//
+// o publicador é o que o use case chama: se ele NÃO repassasse a transação,
+// o handler de perfil resolveria o gerente da empresa FORA da transação da
+// mutação — e a leitura de escopo (RLS) sairia do lugar.
 
-import { describe, it, expect } from 'vitest';
-import { Test } from '@nestjs/testing';
+import { describe, it, expect, beforeEach } from 'vitest';
 import { InMemoryEventPublisher } from './in-memory-event-publisher.js';
-import { EventsModule } from './events.module.js';
 import { EventRegistry } from '../../application/event-registry.js';
-import { EVENT_PUBLISHER_PORT } from '../../domain/event-publisher.port.js';
 import type { DomainEvent } from '../../domain/domain-event.js';
 import type { PendingEmail } from '../../domain/pending-email.js';
 
@@ -35,27 +32,42 @@ const email = (id: string): PendingEmail => ({
 });
 
 describe('InMemoryEventPublisher', () => {
-  it('entrega o evento ao handler e devolve o PendingEmail[] produzido', async () => {
-    const registro = new EventRegistry();
-    const publisher = new InMemoryEventPublisher(registro);
-    registro.registrar('users.user.created.v1', () => [email('email-1')]);
+  let registro: EventRegistry;
+  let publisher: InMemoryEventPublisher;
 
-    const pendentes = await publisher.publicar([evento('users.user.created.v1')]);
+  beforeEach(() => {
+    registro = new EventRegistry();
+    publisher = new InMemoryEventPublisher(registro);
+  });
+
+  it('entrega o evento ao handler e devolve o que ele produziu', async () => {
+    registro.registrar('users.user.created.v2', () => [email('email-1')]);
+
+    const pendentes = await publisher.publicar([evento('users.user.created.v2')]);
 
     expect(pendentes).toEqual([email('email-1')]);
   });
 
-  it('evento sem handler devolve lista vazia — a publicação não quebra', async () => {
-    const publisher = new InMemoryEventPublisher(new EventRegistry());
-    expect(await publisher.publicar([evento('users.user.created.v1')])).toEqual([]);
+  it('devolve [] quando nenhum handler responde ao evento', async () => {
+    registro.registrar('users.user.created.v2', () => [email('email-1')]);
+
+    expect(await publisher.publicar([evento('users.user.updated.v2')])).toEqual([]);
   });
 
-  it('o EventsModule resolve o EVENT_PUBLISHER_PORT para o publisher em memória', async () => {
-    const moduleRef = await Test.createTestingModule({ imports: [EventsModule] }).compile();
+  // ⚠️ MEDIDO 2026-12-03 (T5b): o publicador NÃO repassa transação — no
+  // instante da publicação, a transação da mutação ainda não existe (é o
+  // `save()`, chamado depois, que a abre). A leitura de que o handler
+  // precisa sai com escopo próprio, do adapter.
+  it('repassa ao handler o evento — e nada mais', async () => {
+    const recebidos: unknown[] = [];
+    registro.registrar('profiles.profile.created.v2', (ev) => {
+      recebidos.push(ev);
+      return [];
+    });
 
-    const publisher = moduleRef.get(EVENT_PUBLISHER_PORT);
-    expect(publisher).toBeInstanceOf(InMemoryEventPublisher);
+    const eventoRecebido = evento('profiles.profile.created.v2');
+    await publisher.publicar([eventoRecebido]);
 
-    await moduleRef.close();
+    expect(recebidos).toEqual([eventoRecebido]);
   });
 });

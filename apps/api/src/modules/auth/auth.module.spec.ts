@@ -14,6 +14,7 @@
 
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { Test } from '@nestjs/testing';
+import { EventsModule } from '../../shared/infrastructure/events/events.module.js';
 import { ConfigModule } from '@nestjs/config';
 import { AuthModule } from './auth.module.js';
 import { AuthUseCases, AUTH_USE_CASES } from './application/auth-use-cases.js';
@@ -41,7 +42,11 @@ describe('AuthModule (DI wiring)', () => {
 
   it('compila e resolve o grafo completo (as dependências não são undefined)', async () => {
     const moduleRef = await Test.createTestingModule({
-      imports: [ConfigModule.forRoot({ isGlobal: true, ignoreEnvFile: true }), AuthModule],
+      imports: [
+        EventsModule,
+        ConfigModule.forRoot({ isGlobal: true, ignoreEnvFile: true }),
+        AuthModule,
+      ],
     }).compile();
 
     const useCases = moduleRef.get<AuthUseCases>(AUTH_USE_CASES);

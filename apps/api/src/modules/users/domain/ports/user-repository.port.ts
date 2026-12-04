@@ -7,6 +7,8 @@ import type { Email } from '../value-objects/email.vo.js';
  * A implementação concreta (InMemoryUserRepository na Fase 4 Wave 4, PrismaUserRepository
  * na Fase 6) é associada a este token no módulo de infraestrutura.
  */
+import type { PendingEmail } from '../../../../shared/domain/pending-email.js';
+
 export const USER_REPOSITORY_PORT = Symbol('UserRepositoryPort');
 
 /**
@@ -199,6 +201,7 @@ export interface UserRepositoryPort {
     expectedVersion: number,
     tenantId: string | null,
     auditoria?: AuditoriaDaEscritaDoUsuario,
+    emails?: readonly PendingEmail[],
   ): Promise<User>;
 
   /**

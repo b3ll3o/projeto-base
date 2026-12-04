@@ -27,10 +27,13 @@ import type { PendingEmail } from '../domain/pending-email.js';
  *
  * ⚠️ PODE SER ASSÍNCRONO. O publicador é assíncrono (o port
  * `EventPublisherPort`), e é isso que permite gravar a linha da outbox na
- * MESMA transação da mutação (ED8) mesmo quando o handler precisa de uma
- * LEITURA para achar o destinatário (o e-mail do `gerente` da empresa, no
- * evento de perfil: o evento carrega o `tenantId`, e quem resolve a pessoa
- * é a membership).
+ * ⚠️ POR QUE O HANDLER NÃO RECEBE A TRANSAÇÃO DA MUTAÇÃO (MEDIDO
+ * 2026-12-03): no instante em que o use case publica o evento, a
+ * transação da mutação AINDA NÃO EXISTE — é o `save()`, chamado DEPOIS da
+ * publicação, que a abre. Passar uma transação pelo handler seria passar
+ * uma que não existe. A leitura de que o handler precisa (os gerentes da
+ * empresa, no evento de perfil) é uma LEITURA COM ESCOPO, e o adapter
+ * dela abre a própria transação no escopo da empresa.
  */
 export type HandlerDeEvento<TEvento extends DomainEvent = DomainEvent> = (
   evento: TEvento,
@@ -66,7 +69,7 @@ export class EventRegistry {
   /**
    * Registra um handler para o `eventName`.
    *
-   * @param eventName o nome canônico do evento (ex.: `users.user.created.v1`)
+   * @param eventName o nome canônico do evento (ex.: `users.user.created.v2`)
    * @param handler o que o evento vira (o `PendingEmail[]`)
    */
   registrar<TEvento extends DomainEvent>(

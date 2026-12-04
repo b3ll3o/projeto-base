@@ -32,6 +32,8 @@ import type { DomainEvent } from '../../shared/domain/domain-event.js';
 import type { PendingEmail } from '../../shared/domain/pending-email.js';
 import { MailModule } from './mail.module.js';
 import { HandlersDeEmail } from './application/handlers-de-email.js';
+import { PrismaService } from '../../shared/infrastructure/prisma/prisma.service.js';
+import { PrismaModule } from '../../shared/infrastructure/prisma/prisma.module.js';
 
 const QUANDO = new Date('2026-12-03T10:00:00.000Z');
 
@@ -53,9 +55,16 @@ describe('a ligação do container: MailModule + EventsModule', () => {
   let modulo: TestingModule;
 
   beforeEach(async () => {
+    // ⚠️ O `PrismaService` é o CLIENTE do banco — e o spec não abre
+    // conexão nenhuma. O `overrideProvider` é o que troca a instância real
+    // pelo dublê: o que o spec mede é a LIGAÇÃO do container (quem recebe o
+    // quê), e não o banco.
     modulo = await Test.createTestingModule({
-      imports: [EventsModule, MailModule],
-    }).compile();
+      imports: [EventsModule, MailModule, PrismaModule],
+    })
+      .overrideProvider(PrismaService)
+      .useValue({ $connect: async () => undefined })
+      .compile();
     await modulo.init();
   });
 

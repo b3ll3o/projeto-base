@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { ForbiddenException, Logger } from '@nestjs/common';
 import { UserUseCases } from './user-use-cases.js';
+import type { EventPublisherPort } from '../../../shared/domain/event-publisher.port.js';
 import { InMemoryUserRepository } from '../infrastructure/persistence/in-memory-user.repository.js';
 import { InMemoryAuditService } from '../../../shared/audit/application/in-memory-audit-service.js';
 import { AuditContext } from '../../../shared/audit/domain/audit-context.vo.js';
@@ -39,6 +40,18 @@ function makeCtx(actorId: string | null = 'actor-1'): AuditContext {
   });
 }
 
+/**
+ * O PUBLICADOR de eventos — sem handler registrado, ele devolve `[]`.
+ *
+ * ⚠️ É o dublê do `EventRegistry` vazio: nenhum handler registrado, e por
+ * isso nenhum email. A spec do que o email faz mora no BC de mail (nos
+ * handlers e na integração da outbox) — e aqui o que importa é que a
+ * publicação não quebra a mutação.
+ */
+function publicadorQueNaoTemHandler(): EventPublisherPort {
+  return { publicar: async () => [] };
+}
+
 describe('UserUseCases', () => {
   let repo: InMemoryUserRepository;
   let audit: InMemoryAuditService;
@@ -54,7 +67,13 @@ describe('UserUseCases', () => {
     // duplo não sabe gravar".
     repo = new InMemoryUserRepository(audit);
     hasher = new FakePasswordHasher();
-    useCases = new UserUseCases(repo, audit, hasher, tenancyQueNaoDeveSerChamado());
+    useCases = new UserUseCases(
+      repo,
+      audit,
+      hasher,
+      tenancyQueNaoDeveSerChamado(),
+      publicadorQueNaoTemHandler(),
+    );
   });
 
   describe('criarUser()', () => {

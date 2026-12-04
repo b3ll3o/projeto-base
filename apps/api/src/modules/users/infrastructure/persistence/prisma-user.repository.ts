@@ -34,6 +34,8 @@ import {
   type AuditoriaDaEscritaDoUsuario,
 } from '../../domain/ports/user-repository.port.js';
 import { AuditContextStore } from '../../../../shared/audit/shared/audit-context-store.js';
+import { gravaEmailsNaOutbox } from '../../../../shared/infrastructure/prisma/grava-emails-na-outbox.js';
+import type { PendingEmail } from '../../../../shared/domain/pending-email.js';
 import type { User } from '../../domain/user.aggregate.js';
 import type { UserId } from '../../domain/value-objects/user-id.vo.js';
 import type { Email } from '../../domain/value-objects/email.vo.js';
@@ -72,6 +74,7 @@ export class PrismaUserRepository implements UserRepositoryPort {
     expectedVersion: number,
     tenantId: string | null,
     auditoria?: AuditoriaDaEscritaDoUsuario,
+    emails: readonly PendingEmail[] = [],
   ): Promise<User> {
     const row = UserPrismaMapper.toPersistence(user);
     const id = user.id().value;
@@ -98,6 +101,12 @@ export class PrismaUserRepository implements UserRepositoryPort {
           await tx.user.create({ data: row });
           const criado = await this.loadSnapshot(tx, id);
           await this.gravarAuditoria(tx, user, auditoria);
+          // ⚠️ O EMAIL É GRAVADO NA MESMA TRANSAÇÃO DA MUTAÇÃO (ED8): ou a
+          // conta e a linha da outbox existem, ou nenhuma das duas. A fila
+          // existe para o email não se perder no crash — e um email que se
+          // perde porque a transação da mutação já tinha commitado seria a
+          // fila inútil.
+          await gravaEmailsNaOutbox(tx, emails);
           return criado;
         }
 
@@ -148,6 +157,7 @@ export class PrismaUserRepository implements UserRepositoryPort {
 
         const atualizado = await this.loadSnapshot(tx, id);
         await this.gravarAuditoria(tx, user, auditoria);
+        await gravaEmailsNaOutbox(tx, emails);
         return atualizado;
       });
     } catch (erro) {

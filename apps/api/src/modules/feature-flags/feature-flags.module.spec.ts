@@ -39,6 +39,7 @@
 // não teria dente.
 
 import { describe, it, expect } from 'vitest';
+import { EventsModule } from '../../shared/infrastructure/events/events.module.js';
 import { Test, type TestingModule } from '@nestjs/testing';
 import { ConfigModule } from '@nestjs/config';
 import { FeatureFlagsModule } from './feature-flags.module.js';
@@ -62,6 +63,7 @@ const PROBE_INJETA_PORTA = Symbol('PROBE_INJETA_PORTA');
 async function compilar(imports: unknown[]): Promise<TestingModule> {
   return Test.createTestingModule({
     imports: [
+      EventsModule,
       ConfigModule.forRoot({ isGlobal: true, ignoreEnvFile: true }),
       ...(imports as never[]),
     ],
