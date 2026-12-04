@@ -34,6 +34,7 @@ import { MailModule } from './mail.module.js';
 import { HandlersDeEmail } from './application/handlers-de-email.js';
 import { PrismaService } from '../../shared/infrastructure/prisma/prisma.service.js';
 import { PrismaModule } from '../../shared/infrastructure/prisma/prisma.module.js';
+import { AssinaturaDeMembership } from '../../shared/infrastructure/prisma/assinatura-de-membership.js';
 
 const QUANDO = new Date('2026-12-03T10:00:00.000Z');
 
@@ -59,11 +60,19 @@ describe('a ligação do container: MailModule + EventsModule', () => {
     // conexão nenhuma. O `overrideProvider` é o que troca a instância real
     // pelo dublê: o que o spec mede é a LIGAÇÃO do container (quem recebe o
     // quê), e não o banco.
+    //
+    // ⚠️ E a `AssinaturaDeMembership` também: o `init()` roda o
+    // `onModuleInit` dela, que LÊ a chave de assinatura no banco pela
+    // `SYSTEM_DATABASE_URL`. Sem o dublê, o spec passava só na máquina que
+    // tem `.env` e um Postgres no ar — e reprovava no CI (medido no PR
+    // #208: `SYSTEM_DATABASE_URL é obrigatório`).
     modulo = await Test.createTestingModule({
       imports: [EventsModule, MailModule, PrismaModule],
     })
       .overrideProvider(PrismaService)
       .useValue({ $connect: async () => undefined })
+      .overrideProvider(AssinaturaDeMembership)
+      .useValue({ onModuleInit: async () => undefined, onModuleDestroy: async () => undefined })
       .compile();
     await modulo.init();
   });
