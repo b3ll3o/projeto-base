@@ -356,3 +356,4 @@ acusa — o corpus só cresceria, nunca encurtaria.
 
 Trimestral, revisar: as `pendente` que viraram `citada` saem desta lista quando
 a convenção que as absorveu for escrita.
+| `definicao-vigente-de-funcao-sql-e-a-ultima` | `pendente` | — | — |
