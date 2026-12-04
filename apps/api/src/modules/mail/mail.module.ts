@@ -74,6 +74,7 @@ import {
             SMTP_SECURE: process.env['SMTP_SECURE'] ?? 'false',
             SMTP_USER: process.env['SMTP_USER'] ?? '',
             SMTP_PASSWORD: process.env['SMTP_PASSWORD'] ?? '',
+            NODE_ENV: process.env['NODE_ENV'] ?? 'development',
           }),
           de,
           de,

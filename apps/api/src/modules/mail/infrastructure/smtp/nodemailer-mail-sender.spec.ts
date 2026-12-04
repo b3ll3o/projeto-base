@@ -19,7 +19,7 @@
 
 import { describe, it, expect } from 'vitest';
 import type { Transporter } from 'nodemailer';
-import { NodemailerMailSender } from './nodemailer-mail-sender.js';
+import { NodemailerMailSender, criaTransporteSmtp } from './nodemailer-mail-sender.js';
 import type { MensagemDeEmail } from '../../domain/ports/mail-sender.port.js';
 
 const DE = 'nao-responda@projeto-base.com';
@@ -93,5 +93,45 @@ describe('NodemailerMailSender', () => {
     const sender = new NodemailerMailSender(transporter, DE, REPLY_TO);
 
     await expect(sender.enviar(mensagem())).rejects.toThrow('SMTP indisponível');
+  });
+});
+
+// ⚠️ (revisão do PR #208) O STARTTLS OPORTUNISTA: com `secure: false` na
+// porta 587, o nodemailer só usa STARTTLS se o servidor ANUNCIAR — e um
+// atacante na rede que remova o anúncio recebe a `SMTP_PASSWORD` em claro.
+describe('criaTransporteSmtp', () => {
+  const env = (muda: Record<string, string> = {}) => ({
+    SMTP_HOST: 'smtp.exemplo.com',
+    SMTP_PORT: '587',
+    SMTP_SECURE: 'false',
+    SMTP_USER: 'usuario',
+    SMTP_PASSWORD: 'senha',
+    NODE_ENV: 'production',
+    ...muda,
+  });
+
+  /** As opções que o nodemailer de fato aplicou ao transporte. */
+  function opcoes(t: Transporter): { secure: boolean; requireTLS: boolean } {
+    const o = (t as unknown as { transporter: { options: Record<string, unknown> } }).transporter
+      .options;
+    return { secure: o['secure'] === true, requireTLS: o['requireTLS'] === true };
+  }
+
+  it('em PRODUÇÃO com STARTTLS (587), o TLS é OBRIGATÓRIO', () => {
+    expect(opcoes(criaTransporteSmtp(env()))).toEqual({ secure: false, requireTLS: true });
+  });
+
+  it('com TLS direto (465), o `secure` basta — e o `requireTLS` não duplica', () => {
+    expect(opcoes(criaTransporteSmtp(env({ SMTP_PORT: '465', SMTP_SECURE: 'true' })))).toEqual({
+      secure: true,
+      requireTLS: false,
+    });
+  });
+
+  it('em DESENVOLVIMENTO o `requireTLS` fica desligado (o Mailpit não anuncia STARTTLS)', () => {
+    expect(opcoes(criaTransporteSmtp(env({ NODE_ENV: 'development' })))).toEqual({
+      secure: false,
+      requireTLS: false,
+    });
   });
 });

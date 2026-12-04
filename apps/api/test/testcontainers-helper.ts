@@ -261,6 +261,10 @@ export async function cleanDatabase(prisma: PrismaClient): Promise<void> {
   // `onDelete: Cascade` (somem com a conta), mas a limpeza é explícita pelo
   // mesmo motivo das outras: a ausência não pode depender do cascade.
   await prisma.emailOutbox.deleteMany({});
+  // ⚠️ (revisão do PR #208) O REGISTRO dos envios autorizados pelo limite
+  // por destinatário. Sem esta linha, o limite de um spec vaza para o
+  // seguinte — e o spec seguinte começa barrado por um envio que não foi dele.
+  await prisma.envioPorDestinatario.deleteMany({});
   await prisma.passwordResetToken.deleteMany({});
   await prisma.userDevice.deleteMany({});
   await prisma.userArchive.deleteMany({});

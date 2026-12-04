@@ -261,10 +261,12 @@ O que o deploy espera encontrar na máquina:
 ⚠️ **A stack da VPS ganhou um serviço**: o `worker` de email (o processo que
 tira a linha da outbox e chama o SMTP — ver
 [`docs/api/mail.md`](../api/mail.md)). Ele sobe com a **mesma** imagem da api,
-com o `entrypoint` trocado (`node dist/worker.js`), e depende do `postgres` e
-do `redis` saudáveis. A migration continua sendo do serviço `api` — e a
-corrida entre os dois (o worker subindo antes da migration) se autocorrige,
-porque o dispatcher volta em 5 s.
+com o `entrypoint` trocado (`cd /repo/apps/api && unset DIRECT_DATABASE_URL &&
+exec node dist/worker.js` — o `cd` porque o `WORKDIR` é `/repo`, e o `unset`
+porque o `env_file` traz a URI de dono que o guard de boot recusa), e depende
+do `postgres` e do `redis` saudáveis. A migration continua sendo do serviço
+`api` — e a corrida entre os dois (o worker subindo antes da migration) se
+autocorrige, porque o dispatcher volta em 5 s.
 
 O `.env.production` **nunca** é versionado: o `.gitignore` da raiz fecha a
 classe (`.env.*`, com exceção dos dois `*.example`). O `git reset --hard` do

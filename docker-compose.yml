@@ -112,14 +112,18 @@ services:
       - everysec
       - --maxmemory-policy
       - noeviction
-      #   `--maxmemory 200mb` — o limite do CONTAINER e 256M. Sem `--maxmemory`,
+      #   `--maxmemory 128mb` — o limite do CONTAINER e 256M. Sem `--maxmemory`,
       #   o Redis cresce ate o cgroup MATAR o processo (SIGKILL) em vez de
       #   recusar a escrita: com `noeviction`, o limite de memoria e o que
       #   transforma "memoria cheia" em "a gravacao falha e o worker sabe",
       #   e nao em "o container morreu e o job confirmado sumiu". MEDIDO
       #   2026-12-03: `maxmemory 0` + limite 256M = OOM-kill, nao recusa.
+      #   ⚠️ (revisao do PR #208) Era `200mb`: o `fork()` do rewrite do AOF
+      #   NAO passa por `maxmemory`, e com o dataset perto de 200 MB o
+      #   cgroup matava o Redis no meio do rewrite. A metade do limite e o
+      #   que deixa o fork caber. (Calculo, nao medicao.)
       - --maxmemory
-      - 200mb
+      - 128mb
     # pt-BR: uid/gid MEDIDO na imagem — `redis:x:999:1000`, e o `/data` da imagem
     # e `999:1000` tambem. O volume nomeado nasce com a DONA do diretorio da
     # imagem (o Docker copia conteudo E dono do mount point para o volume
@@ -359,7 +363,16 @@ services:
       dockerfile: apps/api/Dockerfile
       target: prod
     container_name: projeto-base-worker
-    entrypoint: ['node', 'dist/worker.js']
+    # ⚠️ (revisão do PR #208) O `cd` é obrigatório: o `WORKDIR` da imagem é
+    # `/repo` e o `dist` está em `/repo/apps/api` — sem ele o node procura
+    # `/repo/dist/worker.js` e o container reinicia em loop sem enviar nada.
+    # ⚠️ E o `unset DIRECT_DATABASE_URL` é o mesmo do `api` (#180): o
+    # `env_file` traz a URI de DONO, e o guard de boot do `PrismaService`
+    # recusa o processo que a carrega. O `exec` faz o SIGTERM chegar ao node.
+    entrypoint:
+      - 'sh'
+      - '-c'
+      - 'cd /repo/apps/api && unset DIRECT_DATABASE_URL && exec node dist/worker.js'
     environment:
       NODE_ENV: production
       # ⚠️ A CREDENCIAL DE SISTEMA é a que o worker usa — e ela vem do

@@ -81,6 +81,12 @@ export { MAIL_SENDER_PORT };
  *
  * ⚠️ O `secure` vem do ambiente como STRING (`'false'`), e o `nodemailer`
  * compara boolean — daí o `=== 'true'`.
+ *
+ * ⚠️ (revisão do PR #208) FORA DO DESENVOLVIMENTO, O STARTTLS É OBRIGATÓRIO
+ * (`requireTLS`): com `secure: false` na porta 587 o STARTTLS é
+ * OPORTUNISTA, e um atacante na rede que remova o `STARTTLS` do servidor
+ * recebe a `SMTP_PASSWORD` em claro. No desenvolvimento ele fica desligado
+ * porque o Mailpit não anuncia STARTTLS.
  */
 export function criaTransporteSmtp(env: {
   SMTP_HOST: string;
@@ -88,11 +94,13 @@ export function criaTransporteSmtp(env: {
   SMTP_SECURE: string;
   SMTP_USER: string;
   SMTP_PASSWORD: string;
+  NODE_ENV: string;
 }): Transporter {
   return nodemailer.createTransport({
     host: env.SMTP_HOST,
     port: Number(env.SMTP_PORT),
     secure: env.SMTP_SECURE === 'true',
+    requireTLS: env.SMTP_SECURE !== 'true' && env.NODE_ENV === 'production',
     ...(env.SMTP_USER !== '' ? { auth: { user: env.SMTP_USER, pass: env.SMTP_PASSWORD } } : {}),
   });
 }

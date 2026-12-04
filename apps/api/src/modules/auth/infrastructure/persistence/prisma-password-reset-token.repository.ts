@@ -9,9 +9,13 @@
 // ⚠️ O CONSUMO É ATÔMICO: o `updateMany` com `used_at IS NULL` só bate em
 // token não usado, e o `count` diz se foi ESTE consumo. Dois resets
 // simultâneos: um pega 1, o outro pega 0 — e o perdedor não troca a senha.
+// Consumir um token invalida os OUTROS tokens da mesma conta.
 
 import { Injectable } from '@nestjs/common';
-import { clienteDeSistema } from '../../../../shared/infrastructure/prisma/escopo.js';
+import {
+  clienteDeSistema,
+  comEscopoDeSistema,
+} from '../../../../shared/infrastructure/prisma/escopo.js';
 import {
   PASSWORD_RESET_TOKEN_PORT,
   type PasswordResetTokenPort,
@@ -37,12 +41,45 @@ export class PrismaPasswordResetTokenRepository implements PasswordResetTokenPor
   }
 
   async consumir(tokenHash: string, agora: Date): Promise<boolean> {
-    const prisma = clienteDeSistema();
-    const consumidos = await prisma.passwordResetToken.updateMany({
-      where: { tokenHash, usedAt: null, expiresAt: { gt: agora } },
-      data: { usedAt: agora },
+    // ⚠️ (revisão do PR #208) O escopo de sistema ABERTO é o que deixa o
+    // lock da conta (abaixo) enxergar a linha de `users`, que tem RLS.
+    return comEscopoDeSistema(async (tx) => {
+      const alvo = await tx.passwordResetToken.findUnique({
+        where: { tokenHash },
+        select: { id: true, userId: true },
+      });
+      if (alvo === null) return false;
+
+      // ⚠️ (revisão do PR #208) O LOCK DA CONTA serializa os consumos dela:
+      // dois tokens da mesma conta consumidos em paralelo travavam as linhas
+      // em ordem cruzada, e o Postgres devolvia `40P01` (deadlock) — um 500
+      // em vez de "token inválido".
+      const bloqueada = await tx.$queryRaw<{ id: string }[]>`
+        SELECT "id" FROM "users" WHERE "id" = ${alvo.userId}::uuid FOR UPDATE
+      `;
+      // ⚠️ Zero linhas aqui é uma INVARIANTE quebrada (o token tem FK para a
+      // conta), e seguir sem o lock seria o mesmo modo de falha silencioso
+      // que a migration `20261203000007` documenta: o comando afetaria zero
+      // linhas sem dar erro.
+      if (bloqueada.length !== 1) {
+        throw new Error('a conta do token de recuperação não foi encontrada para o lock');
+      }
+
+      const consumidos = await tx.passwordResetToken.updateMany({
+        where: { id: alvo.id, usedAt: null, expiresAt: { gt: agora } },
+        data: { usedAt: agora },
+      });
+      if (consumidos.count !== 1) return false;
+
+      // ⚠️ (revisão do PR #208) O RESET INVALIDA OS OUTROS TOKENS DA CONTA:
+      // dois pedidos = dois links válidos por 15 min, e um link vazado
+      // depois do reset ainda trocava a senha.
+      await tx.passwordResetToken.updateMany({
+        where: { userId: alvo.userId, usedAt: null },
+        data: { usedAt: agora },
+      });
+      return true;
     });
-    return consumidos.count === 1;
   }
 }
 

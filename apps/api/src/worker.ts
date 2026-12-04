@@ -23,10 +23,14 @@ import {
   MailWorkerModule,
   conexaoDoRedis,
 } from './modules/mail/infrastructure/worker/mail-worker.module.js';
-import { APP_URL } from './modules/mail/infrastructure/worker/mail-send.worker.js';
+import {
+  APP_URL,
+  MailSendWorker,
+  esgotouAsTentativas,
+} from './modules/mail/infrastructure/worker/mail-send.worker.js';
 import { MailDispatcherWorker } from './modules/mail/infrastructure/worker/mail-dispatcher.worker.js';
-import { MailSendWorker } from './modules/mail/infrastructure/worker/mail-send.worker.js';
 import { NOME_DA_FILA } from './modules/mail/infrastructure/queue/bullmq-mail-queue.js';
+import { motivoSemSegredo } from './modules/mail/infrastructure/persistence/prisma-outbox-de-email.repository.js';
 import { JANELA_DO_DISPATCHER_MS } from './modules/mail/infrastructure/worker/mail-dispatcher.worker.js';
 
 async function main(): Promise<void> {
@@ -54,7 +58,39 @@ async function main(): Promise<void> {
     // `createApplicationContext` SEM HTTP — e o Pino do repo é o middleware
     // HTTP (ele liga o `req` ao log). O log do processo vai no stdout, e o
     // driver de container o recolhe.
-    console.error('[worker] email falhou', job?.id, erro?.message);
+    // ⚠️ (revisão do PR #208) O motivo vai SANITIZADO para o log também: a
+    // mensagem crua pode embutir o que a chamada levava.
+    console.error(
+      '[worker] email falhou',
+      job?.id,
+      motivoSemSegredo(erro?.message ?? 'falha sem mensagem'),
+    );
+
+    // ⚠️ (revisão do PR #208) As tentativas ACABARAM: a linha precisa ser
+    // marcada como falhada — sem isto ela ficava para sempre com
+    // `dispatched_at` preenchido e `sent_at`/`failed_at` NULL, e o email se
+    // perdia em silêncio.
+    //
+    // ⚠️ O `void` é deliberado: o BullMQ não espera o handler, e uma
+    // marcação que falha (o banco fora, que é a causa provável da falha do
+    // envio) é recuperada pelo reclaim — a linha volta para a fila em 5 min
+    // porque o job falho SAI do Redis aqui.
+    if (job !== undefined && esgotouAsTentativas(job)) {
+      const { outboxId } = job.data as { outboxId: string };
+      void processador
+        .marcarFalhaDefinitiva(outboxId, erro?.message ?? 'falha sem mensagem')
+        .catch((erroAoMarcar: unknown) => {
+          console.error('[worker] não conseguiu marcar a falha', outboxId, erroAoMarcar);
+        })
+        // ⚠️ (revisão do PR #208) O JOB FALHO SAI DO REDIS: enquanto ele
+        // existe, o `add` do dispatcher com o mesmo `jobId` é no-op, e o
+        // reclaim de 5 min não devolveria a linha. O registro do que não
+        // saiu é a linha da outbox (`failed_at` + o motivo).
+        .then(() => job.remove())
+        .catch((erroAoRemover: unknown) => {
+          console.error('[worker] não conseguiu remover o job falho', job.id, erroAoRemover);
+        });
+    }
   });
 
   // O DISPATCHER: o timer que pergunta o que há de novo.

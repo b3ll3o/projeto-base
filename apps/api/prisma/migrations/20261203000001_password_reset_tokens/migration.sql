@@ -33,8 +33,9 @@
 -- `used_at` (`WHERE used_at IS NULL`) e confere que afetou 1 linha. Dois
 -- resets simultâneos com o mesmo token: um ganha, o outro pega 0 linhas.
 -- Por isso não há CHECK de unicidade parcial aqui: dois tokens do MESMO
--- usuário ao mesmo tempo são legítimos (o segundo pedido invalida o
--- primeiro no código).
+-- usuário ao mesmo tempo são legítimos — e o primeiro só é invalidado
+-- quando o segundo é CONSUMIDO (o consumo marca todos os tokens pendentes
+-- da conta como usados).
 
 CREATE TABLE "password_reset_tokens" (
     "id" UUID NOT NULL DEFAULT gen_random_uuid(),

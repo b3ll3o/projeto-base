@@ -135,12 +135,18 @@ function checkDomain(file: string, content: string): Finding[] {
  *   contador É a versão), e `createdAt`/`updatedAt` duplicariam
  *   `janela_iniciada_em`/`ultima_tentativa_em`, que são as duas instantes
  *   que a janela precisa.
+ * - `EnvioPorDestinatario` (revisão do PR #208 — limite de envio por
+ *   destinatário): a linha é o REGISTRO de um envio dentro de uma janela, e
+ *   ela nunca é atualizada — nasce e é apagada quando sai da janela.
+ *   `updatedAt`/`version` seriam campos que ninguém lê, e `createdAt`
+ *   duplicaria `criado_em`.
  */
 const MODELS_SEM_CICLO_DE_VIDA = new Set([
   'ChaveDeAssinatura',
   'RefreshToken',
   'IdempotencyKey',
   'TentativaDeLogin',
+  'EnvioPorDestinatario',
 ]);
 
 function checkPrisma(file: string, content: string): Finding[] {

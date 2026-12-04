@@ -21,7 +21,7 @@ servers:
       confirmado some no restart.
 channels:
   mailEnvio:
-    address: 'bullmq:mail'
+    address: 'mail'
     title: Fila de envio de email
     description: >-
       Fila global (uma só, para todas as empresas). O escopo do envio é decidido
@@ -38,7 +38,8 @@ operations:
     description: >-
       O dispatcher reclama linhas de `email_outbox` com `FOR UPDATE SKIP LOCKED`
       e enfileira um job por linha, com `jobId = outboxId`. Reenfileirar o mesmo
-      id é seguro: o job não é executado duas vezes.
+      id é ignorado enquanto o job existe (o job concluído sai da fila); e o
+      worker não carrega a linha que já foi enviada.
     messages:
       - $ref: '#/channels/mailEnvio/messages/enviarEmail'
 components:

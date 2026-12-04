@@ -34,7 +34,7 @@ tem **um** mecanismo que a fecha — e o mecanismo é o mesmo em toda a tabela:
 | **Sessão no servidor** | o access token é **stateless** — não há tabela de sessão para vazar |
 | **Escalada via bucket de sistema** | o bucket exige a **credencial** `app_system`; `app_runtime` com `'*'` lê **zero linhas** |
 | **Enumeração de empresas** | `tenants.id` é UUID; o `slug` é global, e a listagem exige admin do sistema |
-| **Enumeração de convites** | o convite tem **token** (`token UNIQUE`) — não é o id da empresa que prova nada |
+| **Enumeração de convites** | o convite tem **token** — e o que é gravado é o `token_hash` (o `token` em claro é coluna legada, pendente de `DROP`) — não é o id da empresa que prova nada |
 | **Enumeração de contas pelo reset** | a resposta do `forgot-password` é **sempre 202, com o corpo idêntico** — não distingue "e-mail existe" de "não existe" |
 | **Remetente falsificável** | o `from` vem do ambiente (`SMTP_FROM`), e o tipo da mensagem **não tem campo para ele** |
 

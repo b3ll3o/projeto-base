@@ -115,6 +115,52 @@ describe('checkEstilizacaoEmail — o dente', () => {
     expect(r.ok).toBe(false);
     expect(r.errors.join('\n')).toContain('BLOCO_DE_TOKENS');
   });
+
+  // ⚠️ (revisão do PR #208) A FORMA ILEGÍVEL: o `lerTokens` só entende
+  // `hsl(h s% l%)`, e uma cor em hex (ou com vírgula, ou com alfa) não
+  // entrava no mapa — o gate ficava VERDE sem comparar nada.
+  it.each([
+    ['hex', '--color-primary: #2563eb;'],
+    ['com vírgula', '--color-primary: hsl(221, 83%, 53%);'],
+    ['com alfa', '--color-primary: hsl(221 83% 53% / 0.5);'],
+  ])('a cor do email em %s é ERRO — o gate não pode ficar verde sem medir', (_forma, linha) => {
+    const tokensMutados = TOKENS_REAIS.replace('--color-primary: hsl(221 83% 53%);', linha);
+    expect(tokensMutados).not.toBe(TOKENS_REAIS);
+
+    const r = checkEstilizacaoEmail(repoFalso(CSS_REAL, tokensMutados));
+
+    expect(r.ok).toBe(false);
+    expect(r.errors.join('\n')).toContain('--color-primary');
+    expect(r.errors.join('\n')).toContain('hsl(h s% l%)');
+  });
+
+  it('com TODAS as cores em hex, o gate acusa cada token — e não só "VAZIO"', () => {
+    const tokensMutados = TOKENS_REAIS.replace(
+      /BLOCO_DE_TOKENS = `([\s\S]*?)`;/,
+      (_m, bloco: string) =>
+        'BLOCO_DE_TOKENS = `' + bloco.replace(/hsl\([^)]*\)/g, '#2563eb') + '`;',
+    );
+    expect(tokensMutados).not.toBe(TOKENS_REAIS);
+
+    const r = checkEstilizacaoEmail(repoFalso(CSS_REAL, tokensMutados));
+
+    expect(r.ok).toBe(false);
+    expect(r.errors.join('\n')).toContain('--color-primary');
+    expect(r.errors.join('\n')).toContain('--color-background');
+    expect(r.errors.join('\n')).toContain('hsl(h s% l%)');
+  });
+
+  it('um COMENTÁRIO no bloco que cita um token não é erro', () => {
+    const tokensMutados = TOKENS_REAIS.replace(
+      '--color-background: hsl(210 40% 98%);',
+      '/* --color-background: #2563eb; era assim antes */\n--color-background: hsl(210 40% 98%);',
+    );
+    expect(tokensMutados).not.toBe(TOKENS_REAIS);
+
+    const r = checkEstilizacaoEmail(repoFalso(CSS_REAL, tokensMutados));
+
+    expect(r.errors).toEqual([]);
+  });
 });
 
 describe('a extração do bloco', () => {

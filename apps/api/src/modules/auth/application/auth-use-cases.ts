@@ -65,6 +65,8 @@ import {
   type PasswordResetTokenPort,
 } from '../domain/ports/password-reset-token.port.js';
 import {
+  JANELA_DE_ENVIO_POR_DESTINATARIO_MS,
+  LIMITE_DE_EMAILS_POR_DESTINATARIO,
   LIMITE_DE_ENVIO_PORT,
   type LimiteDeEnvioPort,
 } from '../domain/ports/limite-de-envio.port.js';
@@ -127,12 +129,6 @@ let hashIsca: Promise<string> | null = null;
  */
 /** A VALIDADE do token de recuperação: 15 minutos. */
 const VALIDADE_DO_RESET_DE_SENHA_MS = 15 * 60 * 1000;
-
-/** Quantos emails um destinatário recebe na janela. */
-const LIMITE_DE_EMAILS_POR_DESTINATARIO = 3;
-
-/** A JANELA do limite por destinatário: 1 hora. */
-const JANELA_DE_ENVIO_POR_DESTINATARIO_MS = 60 * 60 * 1000;
 
 @Injectable()
 export class AuthUseCases {
@@ -301,18 +297,30 @@ export class AuthUseCases {
     const email = Email.create(input.email);
     const user = await this.userRepo.findByEmail(email, null);
 
+    // ⚠️ O LIMITE POR DESTINATÁRIO: o `@Throttle` protege o IP, e não a
+    // pessoa. Um atacante que varia o IP dispararia o pedido para a MESMA
+    // pessoa — e o efeito é uma enxurrada de email na caixa dela.
+    //
+    // ⚠️ E ELE É REGISTRADO ANTES DO RAMO DA CONTA: os dois caminhos (a
+    // conta existe e a conta não existe) pagam a mesma transação de
+    // registro, para a latência não virar oráculo de cadastro. O preço é
+    // que 3 pedidos para um e-mail sem conta gastam o orçamento do `reset:`
+    // daquele e-mail por uma hora.
+    // shortcut: o caminho da conta existente ainda paga duas escritas (o
+    // token e a linha da outbox) que o da conta inexistente não paga; se a
+    // enumeração por latência for medida, o conserto é um `verify` de argon2
+    // nos dois lados — o que o login já faz.
+    const chave = `reset:${email.value}`;
+    const pode = await this.limiteDeEnvio.registrarEnvio(
+      chave,
+      LIMITE_DE_EMAILS_POR_DESTINATARIO,
+      JANELA_DE_ENVIO_POR_DESTINATARIO_MS,
+    );
+
     // Sem conta (ou conta apagada): não há o que fazer — e a resposta é a
     // mesma de quem existe.
     if (user === null || user.isDeleted()) return;
 
-    // ⚠️ O LIMITE POR DESTINATÁRIO: o `@Throttle` protege o IP, e não a
-    // pessoa. Um atacante que varia o IP dispararia o pedido para a MESMA
-    // pessoa — e o efeito é uma enxurrada de email na caixa dela.
-    const pode = await this.limiteDeEnvio.podeEnviar(
-      email.value,
-      LIMITE_DE_EMAILS_POR_DESTINATARIO,
-      JANELA_DE_ENVIO_POR_DESTINATARIO_MS,
-    );
     if (!pode) {
       // ⚠️ A RECUSA É SILENCIOSA: a resposta continua 202 e idêntica. O
       // "429" aqui seria sobre a EXISTÊNCIA da conta — que é o oráculo que
@@ -324,22 +332,31 @@ export class AuthUseCases {
     const tokenHash = createHash('sha256').update(token).digest('hex');
     const expiraEm = new Date(Date.now() + VALIDADE_DO_RESET_DE_SENHA_MS);
 
-    await this.resetTokens.criar(user.id().value, tokenHash, expiraEm);
+    try {
+      await this.resetTokens.criar(user.id().value, tokenHash, expiraEm);
 
-    await this.pendencias.gravar([
-      {
-        id: randomUUID(),
-        template: 'recuperacao-de-senha',
-        destinatario: { email: email.value, nome: user.nome().value },
-        // ⚠️ O LINK É RELATIVO: quem vira URL absoluta é o worker (que tem o
-        // `APP_URL`), e assim o token NUNCA entra num evento (ED7).
-        payload: { link: `/recuperar-senha/${token}` },
-        criadoEm: new Date(),
-        // GLOBAL: o reset é da CONTA, e não de uma empresa.
-        tenantId: null,
-        reference: 'auth.reset-de-senha',
-      },
-    ]);
+      await this.pendencias.gravar([
+        {
+          id: randomUUID(),
+          template: 'recuperacao-de-senha',
+          destinatario: { email: email.value, nome: user.nome().value },
+          // ⚠️ O LINK É RELATIVO: quem vira URL absoluta é o worker (que tem o
+          // `APP_URL`), e assim o token NUNCA entra num evento (ED7).
+          payload: { link: `/recuperar-senha/${token}` },
+          criadoEm: new Date(),
+          // GLOBAL: o reset é da CONTA, e não de uma empresa.
+          tenantId: null,
+          reference: 'auth.reset-de-senha',
+        },
+      ]);
+    } catch (erro) {
+      // ⚠️ (revisão do PR #208) O ENVIO NÃO ACONTECEU (o banco falhou): o
+      // orçamento é estornado, senão 3 falhas seguidas deixariam a pessoa uma
+      // hora sem poder pedir o reset. O estorno que falha é engolido de
+      // propósito — a falha original é a que importa.
+      await this.limiteDeEnvio.estornarEnvio(chave).catch(() => undefined);
+      throw erro;
+    }
   }
 
   /**

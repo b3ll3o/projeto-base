@@ -132,6 +132,9 @@ export const AUTH_GUARD_SLOT = JwtAuthGuard;
     TOKEN_ISSUER_PORT,
     AUTH_USE_CASES,
     PASSWORD_HASHER_PORT,
+    // ⚠️ (revisão do PR #208) O limite por destinatário é do `tenancy`
+    // também: o convite manda email para o mesmo destinatário.
+    LIMITE_DE_ENVIO_PORT,
     UserProfileCacheService,
   ],
 })

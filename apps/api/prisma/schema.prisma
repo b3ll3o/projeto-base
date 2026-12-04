@@ -391,12 +391,33 @@ model EmailOutbox {
   version        Int       @default(1)
 
   // O dispatcher varre por aqui: as linhas que NINGUÉM reclamou.
+  // ⚠️ O reclaim (claim órfão) usa TAMBÉM o índice parcial
+  // `email_outbox_pendentes_idx` (migration `20261204000000`), que o Prisma
+  // não expressa — um `migrate dev` que proponha removê-lo está errado.
   @@index([dispatchedAt, createdAt])
-  // O fallback da contagem de envio (o rate limit por destinatário).
+  // O índice por destinatário — a consulta "o que há para este e-mail?".
+  // (O limite por destinatário NÃO conta a outbox: a linha é apagada depois
+  // do envio; ele conta `envios_por_destinatario`.)
   @@index([recipientEmail, createdAt])
   // A RLS filtra por `tenant_id`.
   @@index([tenantId])
   @@map("email_outbox")
+}
+
+// pt-BR (revisão do PR #208, 2026-12-04): o REGISTRO dos envios autorizados
+// pelo limite por destinatário. A chave é `<fluxo>:<e-mail>`; a linha é
+// apagada quando sai da janela (o adapter poda na própria transação), então
+// a tabela não cresce para sempre. Migration `20261204000000`.
+model EnvioPorDestinatario {
+  id       String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  chave    String
+  criadoEm DateTime @default(now()) @map("criado_em") @db.Timestamptz(6)
+
+  @@index([chave, criadoEm])
+  // A poda é por janela (todas as chaves): sem este índice ela seria um
+  // Seq Scan a cada pedido.
+  @@index([criadoEm])
+  @@map("envios_por_destinatario")
 }
 
 // pt-BR (T3 — email transacional, 2026-12-03): o TOKEN de recuperação de senha.

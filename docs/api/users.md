@@ -12,7 +12,7 @@
 > → `8`. O contrato inteiro tem 27 paths e 33 operações
 > (`node -e "const d=require('./apps/api/openapi.json');console.log(Object.keys(d.paths).length)"` → `27`;
 > `node -e "const d=require('./apps/api/openapi.json');console.log(Object.values(d.paths).flatMap(p=>Object.keys(p).filter(k=>['get','post','put','patch','delete'].includes(k))).length)"` → `33`),
-> das quais 8 são de `users` — as outras 23 são `auth` (4), `tenancy` (6),
+> das quais 8 são de `users` — as outras 25 são `auth` (6), `tenancy` (6),
 > `profiles` (10), `feature-flags` (2) e `health` (1). A conferência é manual:
 > nada impede que a tabela derive do contrato.
 > Spec de design: [`docs/superpowers/specs/2026-09-21-cadastro-usuario-com-auditoria-04-contrato-http.md`](../superpowers/specs/2026-09-21-cadastro-usuario-com-auditoria-04-contrato-http.md).

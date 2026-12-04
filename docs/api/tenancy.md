@@ -14,7 +14,7 @@
 > (`node -e "const d=require('./apps/api/openapi.json');console.log(Object.keys(d.paths).length)"` → `27`;
 > `node -e "const d=require('./apps/api/openapi.json');console.log(Object.values(d.paths).flatMap(p=>Object.keys(p).filter(k=>['get','post','put','patch','delete'].includes(k))).length)"` → `33`),
 > das quais 19 são de `tenancy`, `profiles`, `feature-flags` e `health` — os
-> outros 11 são `auth` (4) e `users` (8).
+> outros 14 são `auth` (6) e `users` (8).
 
 ## §1. Visão geral
 

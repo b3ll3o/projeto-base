@@ -49,7 +49,7 @@
  *
  * - **O contraste do par**: quem mede é o `pnpm estilo:contraste`, e a
  *   tabela é da convenção `estilizacao-contraste.md`. ⚠️ O email usa DOIS
- *   pares que a tabela de 17 não tem (`destructive/surface` e
+ *   pares que a tabela de 19 não tem (`destructive/surface` e
  *   `success/surface`) — porque o email não pode usar o tint de 10% do
  *   `Alerta` do app. Os dois estão MEDIDOS e registrados no
  *   `tokens.ts` do email, com o comando que reproduz.
@@ -169,12 +169,34 @@ export function checkEstilizacaoEmail(entrada: EntradaDoGate): CheckResult {
   const tokensDoEmail = lerTokens(blocoDoEmail);
   const tokensDoApp = lerTokens(cssDoApp);
 
+  // ⚠️ (revisão do PR #208) O `--color-*` que o `lerTokens` NÃO LEU é ERRO:
+  // o leitor só entende `hsl(h s% l%)`, e uma cor em hex, com vírgula ou
+  // com alfa simplesmente NÃO ENTRAVA no mapa — o gate ficava verde sem
+  // medir, e o email saía com a cor que ninguém comparou.
+  //
+  // ⚠️ O laço vem ANTES do anti-vacuuidade: um bloco com TODAS as cores em
+  // hex acusaria "VAZIO", e o diagnóstico certo é o nome de cada token. Os
+  // comentários `/* */` saem antes, para um comentário que cite um token
+  // não virar erro falso. Uma cor fora de `--color-*` (`--brand: #2563eb`)
+  // não é do contrato deste gate: o padrão é token semântico `--color-*`.
+  const semComentarios = blocoDoEmail.replace(/\/\*[\s\S]*?\*\//g, '');
+  for (const achado of semComentarios.matchAll(/(--color-[A-Za-z0-9-]+)\s*:/g)) {
+    const nome = achado[1] ?? '';
+    if (!tokensDoEmail.has(nome)) {
+      errors.push(
+        `o token ${nome} do email não está em hsl(h s% l%) — o gate não consegue ` +
+          `compará-lo com o @theme do app, e o email sairia com uma cor não conferida`,
+      );
+    }
+  }
+
   // Anti-vacuuidade: um email sem token declarado é um gate que não
   // mediu nada — e sair verde seria vender silêncio como cobertura.
   if (tokensDoEmail.size === 0) {
     return {
       ok: false,
       errors: [
+        ...errors,
         'o bloco de tokens do email está VAZIO — o gate não tem o que comparar com o @theme do app',
       ],
     };

@@ -58,5 +58,8 @@ export function foraDaRotaDeEnvio(context: ExecutionContext): boolean {
   const metodo = requisicao.method ?? '';
   const url = requisicao.url ?? '';
   if (metodo !== METODO_DE_ENVIO) return true;
-  return !url.endsWith(CAMINHO_DE_ENVIO);
+  // ⚠️ (revisão do PR #208) A QUERY STRING NÃO PODE PULAR O BALDE: o `url`
+  // do Fastify a carrega, e `?x=1` no fim faria o `endsWith` falhar — o
+  // pedido de envio não seria contado.
+  return !(url.split('?')[0] ?? '').endsWith(CAMINHO_DE_ENVIO);
 }

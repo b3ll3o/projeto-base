@@ -15,9 +15,17 @@
 // um email que confirma a qual empresa ela pertence — e a resposta da API
 // ("sempre 202, com o corpo idêntico") não protege nada se o email
 // entrega o que a resposta esconde.
+//
+// ⚠️ (revisão do PR #208) O ISOLAMENTO DA LINHA não é medido aqui: ele é
+// medido por `shared/infrastructure/prisma/email-outbox-rls.integration.spec.ts`,
+// com a sessão de RUNTIME e o escopo aberto. Havia um teste aqui que lia a
+// linha pelo DONO (`ctx.prisma`, que ignora a RLS) — ele passava mesmo com a
+// policy de leitura derrubada, e foi removido: um teste que promete
+// isolamento e mede presença de linha é pior que nenhum.
 
 import { describe, it, expect, beforeAll, afterAll, beforeEach } from 'vitest';
 import { createHash } from 'node:crypto';
+import type { Prisma } from '@prisma/client';
 import {
   setupTestDatabase,
   cleanDatabase,
@@ -143,8 +151,8 @@ describe('o conteúdo do email não cruza empresa', () => {
         template: pendente.template,
         recipientEmail: pendente.destinatario.email,
         recipientName: pendente.destinatario.nome,
-        reference: pendente.reference,
-        payload: pendente.payload,
+        reference: pendente.reference ?? null,
+        payload: pendente.payload as Prisma.InputJsonValue,
         tenantId: null,
         createdAt: pendente.criadoEm,
       },
@@ -161,40 +169,5 @@ describe('o conteúdo do email não cruza empresa', () => {
     expect(renderizado.html).not.toContain(GLOBEX);
     expect(renderizado.html.toLowerCase()).not.toContain('acme');
     expect(renderizado.html.toLowerCase()).not.toContain('globex');
-  });
-
-  it('a sessão de uma empresa NÃO lê a linha do email da outra', async () => {
-    // A segunda camada do isolamento: a LINHA. (A primeira — a RLS da
-    // outbox — tem spec própria, em `email-outbox-rls.integration.spec.ts`.)
-    const acmeId = await criarEmpresa(ACME, 'acme');
-    const globexId = await criarEmpresa(GLOBEX, 'globex');
-
-    await ctx.prisma.emailOutbox.create({
-      data: {
-        id: crypto.randomUUID(),
-        template: 'convite',
-        recipientEmail: 'convidado@acme.com',
-        payload: {},
-        tenantId: acmeId,
-        createdAt: new Date(),
-      },
-    });
-    await ctx.prisma.emailOutbox.create({
-      data: {
-        id: crypto.randomUUID(),
-        template: 'convite',
-        recipientEmail: 'convidado@globex.com',
-        payload: {},
-        tenantId: globexId,
-        createdAt: new Date(),
-      },
-    });
-
-    // O DONO enxerga o banco inteiro — e é por isso que a sessão de runtime
-    // é a que mede.
-    const dono = ctx.prisma;
-    const daAcme = await dono.emailOutbox.findMany({ where: { tenantId: acmeId } });
-    expect(daAcme).toHaveLength(1);
-    expect(daAcme[0]?.recipientEmail).toBe('convidado@acme.com');
   });
 });

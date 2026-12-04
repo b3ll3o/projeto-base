@@ -55,7 +55,9 @@ export interface OutboxDeEmailPort<TTransacao = unknown> {
    * idempotente. O conteúdo (destinatário, template, payload) é lido do
    * Postgres no momento do envio.
    *
-   * @returns `null` quando a linha não existe (já podada, ou id inválido).
+   * @returns `null` quando a linha não existe (já podada, ou id inválido),
+   * quando já foi ENVIADA, ou quando já FALHOU — nos três casos não há o
+   * que enviar.
    */
   carregar(outboxId: string): Promise<PendingEmail | null>;
 
@@ -73,11 +75,16 @@ export interface OutboxDeEmailPort<TTransacao = unknown> {
   /**
    * Marca a linha como falhada, guardando o motivo.
    *
-   * ⚠️ O motivo é texto de DIAGNÓSTICO — ele vai para a linha e some na
-   * poda. Ele não pode carregar segredo.
+   * ⚠️ O motivo é texto de DIAGNÓSTICO — ele vai para a linha, e a linha
+   * que falhou não é podada. Ele não pode carregar segredo.
    */
   marcarFalho(outboxId: string, erro: string): Promise<void>;
 
-  /** Apaga a linha — a poda. */
+  /**
+   * Apaga a linha — a poda.
+   *
+   * ⚠️ Só a linha ENVIADA é apagada: a que falhou é o registro do que não
+   * saiu. Apagar uma linha que não existe (ou que não foi enviada) é no-op.
+   */
   apagar(outboxId: string): Promise<void>;
 }

@@ -62,7 +62,7 @@ export const BLOCO_DE_TOKENS = `
  * SUPERFÍCIE do card.
  *
  * ⚠️ Os dois pares de estado (`destructive/surface` e
- * `success/surface`) são PARES NOVOS em relação à tabela de 17: medidos
+ * `success/surface`) são PARES NOVOS em relação à tabela de 19: medidos
  * aqui, com o MESMO instrumento do repo (o `razao()` de
  * `tooling/scripts/contraste-token.ts`).
  *

@@ -41,6 +41,14 @@ mutação (cria a conta)
                                 └─ marca enviada e APAGA a linha (a poda)
 ```
 
+⚠️ **A falha tem dois desfechos, e nenhum dos dois perde o email em
+silêncio**: enquanto restam tentativas, o BullMQ retenta (a linha continua
+`dispatched_at`, sem `sent_at` nem `failed_at`); quando as 5 tentativas
+acabam, o worker marca a linha como **falhada** (`failed_at` + o motivo, e o
+`payload` é zerado — o token morre mesmo sem a poda). Um claim que ficou
+órfão (o worker morreu entre o claim e o envio) **volta para a fila** depois
+de 5 minutos.
+
 ⚠️ **O segredo não sai do Postgres.** O evento não leva token (ED7) e o job
 não leva payload — o worker carrega a linha no momento do envio.
 
@@ -101,10 +109,10 @@ torna o envio idempotente e o que tira o segredo do broker.
 |-------|----------|---------|
 | `SMTP_HOST` | o servidor SMTP | `localhost` |
 | `SMTP_PORT` | a porta do SMTP | `1025` |
-| `SMTP_SECURE` | `true` = TLS direto (465); `false` = STARTTLS (587) | `false` |
+| `SMTP_SECURE` | `true` = TLS direto (465); `false` = STARTTLS (587) — **com `NODE_ENV=production` o STARTTLS é obrigatório** (`requireTLS`): sem ele o TLS é oportunista, e quem controla a rede recebe a senha em claro | `false` |
 | `SMTP_USER` / `SMTP_PASSWORD` | a autenticação — **vazios** no dev (o Mailpit não suporta AUTH) | vazio |
 | `SMTP_FROM` | o **remetente** — fixo, nunca do payload | `nao-responda@localhost` |
-| `REDIS_URL` | a fila do BullMQ | `redis://redis:6379` |
+| `REDIS_URL` | a fila do BullMQ | `redis://localhost:6379` |
 | `APP_URL` | a URL base do app — de onde sai o CTA dos emails | `http://localhost:3000` |
 
 ⚠️ **`SMTP_FROM` e `APP_URL` em produção não podem ficar com o valor de
@@ -137,7 +145,7 @@ de senha). A API não tem (e não deve ter) esse acesso.
 | Pendência | Onde ela está | O que falta |
 |-----------|---------------|------------|
 | A rota `/recuperar-senha/[token]` **não existe no `apps/web`** | o link do email de recuperação aponta para ela | a tela (formulário + Server Action). A API está inteira e testada — o que falta é a página |
-| A **poda** das linhas que FALHARAM | `.agents/specs/conventions/ci-defense-in-depth-pendencias.md` | as linhas com `failed_at` podem carregar o token cru do reset; a poda delas é a tarefa que fecha o furo |
+| A **poda** das linhas que FALHARAM | — | as linhas com `failed_at` ficam como registro do que não saiu; o `payload` delas é **zerado** na marcação da falha (o token cru do reset não fica na tabela), e a poda da linha em si é a tarefa que fecha o furo |
 | O `DROP` da coluna `invitations.token` | — | a coluna em claro não é mais escrita (o hash é), mas as linhas antigas ainda têm o token; o drop é de um PR posterior |
 | A **rota `/descadastro`** do rodapé legal | o template usa `/descadastro` | o app não tem essa tela; o caminho é sobrescrevível |
 
@@ -146,7 +154,7 @@ de senha). A API não tem (e não deve ter) esse acesso.
 - **Endpoint HTTP** para enviar email — o BC é acionado por evento, e
   qualquer rota que mande email "sob demanda" seria um disparo sem rastro.
 - **A retenção das linhas que falharam** — o worker apaga a linha depois do
-  envio, e as que falharam ficam (é a pendência registrada no repo).
+  envio, e as que falharam ficam como registro (com o `payload` zerado).
 - **A confirmação de entrega** (o "entregue" do provedor): o repo mede o
   **envio**, que é o que o SMTP garante.
 - **A fila por empresa**: a fila é **global**, e o escopo é da linha.

@@ -12,7 +12,14 @@
 // E o caminho do quem JÁ tem conta, que é o comum sob D4 (1 conta, N
 // empresas): `POST /invitations/accept` → aceitaConvite.
 
-import { ForbiddenException, Inject, Injectable, Logger } from '@nestjs/common';
+import {
+  ForbiddenException,
+  HttpException,
+  HttpStatus,
+  Inject,
+  Injectable,
+  Logger,
+} from '@nestjs/common';
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 
 import {
@@ -49,6 +56,12 @@ import {
   NaoAdministraEmpresaException,
 } from '../domain/exceptions/tenancy.exceptions.js';
 import { Email } from '../../users/domain/value-objects/email.vo.js';
+import {
+  JANELA_DE_ENVIO_POR_DESTINATARIO_MS,
+  LIMITE_DE_EMAILS_POR_DESTINATARIO,
+  LIMITE_DE_ENVIO_PORT,
+  type LimiteDeEnvioPort,
+} from '../../auth/domain/ports/limite-de-envio.port.js';
 import { UserId } from '../../users/domain/value-objects/user-id.vo.js';
 import { UserNotFoundException } from '../../users/domain/exceptions/user.exceptions.js';
 import {
@@ -104,6 +117,12 @@ export class TenancyUseCases {
     // membro da empresa pedida.
     @Inject(USUARIO_COM_EMPRESAS_PORT)
     private readonly usuarioComEmpresas: UsuarioComEmpresasRepositoryPort,
+    /**
+     * O limite de envio por destinatário — o mesmo do reset de senha.
+     * ⚠️ (revisão do PR #208) Sem ele, um `gerente` comprometido mandava
+     * email do domínio da empresa para qualquer endereço, sem teto.
+     */
+    @Inject(LIMITE_DE_ENVIO_PORT) private readonly limiteDeEnvio: LimiteDeEnvioPort,
   ) {}
 
   // ───────────────────────── empresa própria ─────────────────────────
@@ -262,30 +281,57 @@ export class TenancyUseCases {
     // ⚠️ O QUE É GRAVADO É O HASH: o token cru não vai para o banco.
     const tokenHash = createHash('sha256').update(token).digest('hex');
     const expiresAt = new Date(Date.now() + VALIDADE_CONVITE_MS);
+    const email = Email.create(input.email).value;
 
-    await this.onboarding.emitirConvite(
-      {
-        tenantId: input.tenantId,
-        email: Email.create(input.email).value,
-        role: 'member',
-        tokenHash,
-        expiresAt,
-      },
-      [
-        {
-          id: randomUUID(),
-          template: 'convite',
-          destinatario: { email: Email.create(input.email).value, nome: null },
-          // ⚠️ O LINK É RELATIVO: quem vira URL absoluta é o worker (que tem o
-          // `APP_URL`), e assim o token NUNCA entra num evento — nem no
-          // payload de um evento, que é o que ED7 mede.
-          payload: { link: `/convite/${token}` },
-          tenantId: input.tenantId,
-          reference: 'tenancy.convite-emitido',
-          criadoEm: new Date(),
-        },
-      ],
+    // ⚠️ (revisão do PR #208) O LIMITE POR DESTINATÁRIO — o mesmo do reset:
+    // o `@Throttle` protege o IP, e não a caixa de quem recebe. Aqui a
+    // recusa é um 429 (quem convida é autenticado e já sabe o e-mail), e
+    // NENHUM convite é emitido: a reemissão não renova o prazo.
+    const chave = `convite:${email}`;
+    const pode = await this.limiteDeEnvio.registrarEnvio(
+      chave,
+      LIMITE_DE_EMAILS_POR_DESTINATARIO,
+      JANELA_DE_ENVIO_POR_DESTINATARIO_MS,
     );
+    if (!pode) {
+      throw new HttpException(
+        'limite de emails por destinatário atingido; tente de novo mais tarde',
+        HttpStatus.TOO_MANY_REQUESTS,
+      );
+    }
+
+    try {
+      await this.onboarding.emitirConvite(
+        {
+          tenantId: input.tenantId,
+          email,
+          role: 'member',
+          tokenHash,
+          expiresAt,
+        },
+        [
+          {
+            id: randomUUID(),
+            template: 'convite',
+            destinatario: { email, nome: null },
+            // ⚠️ O LINK É RELATIVO: quem vira URL absoluta é o worker (que tem o
+            // `APP_URL`), e assim o token NUNCA entra num evento — nem no
+            // payload de um evento, que é o que ED7 mede.
+            payload: { link: `/convite/${token}` },
+            tenantId: input.tenantId,
+            reference: 'tenancy.convite-emitido',
+            criadoEm: new Date(),
+          },
+        ],
+      );
+    } catch (erro) {
+      // ⚠️ (revisão do PR #208) O ENVIO NÃO ACONTECEU (o convite já existia,
+      // o banco falhou): o orçamento é estornado, senão 3 tentativas que não
+      // mandaram nada deixariam a pessoa uma hora sem convite. O estorno que
+      // falha é engolido de propósito — a falha original é a que importa.
+      await this.limiteDeEnvio.estornarEnvio(chave).catch(() => undefined);
+      throw erro;
+    }
 
     return { expiresAt };
   }

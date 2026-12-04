@@ -9,12 +9,16 @@
 //
 // ⚠️ A LINHA É APAGADA DEPOIS DO ENVIO, e isso é o que mata o segredo: o
 // `payload` da linha pode carregar o token cru, e o token precisa morrer
-// COM o email — não ficar na fila para sempre. (A retenção das linhas que
-// FALHARAM é a pendência registrada no repo: elas podem carregar o token
-// até a poda do follow-up.)
+// COM o email — não ficar na fila para sempre. A linha que FALHOU fica como
+// registro, mas com o `payload` ZERADO (`marcarFalho`).
 //
 // ⚠️ A FALHA PROPAGA: o BullMQ é quem faz o retry, com backoff. Uma falha
 // engolida aqui marcaria a linha como enviada sem email nenhum.
+//
+// ⚠️ A ENTREGA É AT-LEAST-ONCE, e isso é declarado: se o `enviar` conclui e
+// o `marcarEnviado` falha, o retry envia de novo — o SMTP não tem
+// transação, e perder o email é pior que duplicar. O que NÃO se duplica é o
+// job cuja linha já foi marcada como enviada (`carregar` não a devolve).
 
 import { Inject, Injectable } from '@nestjs/common';
 import { OUTBOX_DE_EMAIL_PORT } from '../../domain/ports/outbox-de-email.port.js';
@@ -35,6 +39,22 @@ import type { NomeTemplate } from '../design/templates.js';
  */
 export const APP_URL = Symbol('AppUrl');
 
+/**
+ * As tentativas do job ACABARAM?
+ *
+ * ⚠️ (revisão do PR #208) A decisão é PURA, e por isso tem spec: ela vivia
+ * dentro do `main()` do `worker.ts`, que não tem seam de teste. E ela compara
+ * com as tentativas DO JOB (`job.opts.attempts`), e não com a constante do
+ * módulo: um job com outro `attempts` (ou sem nenhum) é decidido pelo que ele
+ * declara.
+ */
+export function esgotouAsTentativas(job: {
+  attemptsMade: number;
+  opts: { attempts?: number };
+}): boolean {
+  return job.attemptsMade >= (job.opts.attempts ?? 1);
+}
+
 @Injectable()
 export class MailSendWorker {
   constructor(
@@ -50,11 +70,16 @@ export class MailSendWorker {
   async processar(job: MailJob): Promise<void> {
     const linha = await this.outbox.carregar(job.outboxId);
 
-    // ⚠️ A LINHA NÃO EXISTE = o email JÁ SAIU (a linha foi apagada depois
-    // do envio) — ou o id é inválido. Nos dois casos, não há o que enviar, e
-    // "não enviar" é o resultado CORRETO: é o que torna a reexecução do job
-    // inofensiva.
-    if (linha === null) return;
+    // ⚠️ A LINHA NÃO É CARREGADA = o email já saiu (e a poda ficou por
+    // fazer), já falhou, ou o id é inválido. Nos três casos não há o que
+    // enviar — e o único efeito que resta é a PODA de uma linha enviada
+    // (o `apagar` só apaga linha com `sent_at`): é o que fecha o caso "o
+    // `apagar` lançou, o BullMQ retenta, e a linha ficava para sempre com o
+    // token cru".
+    if (linha === null) {
+      await this.outbox.apagar(job.outboxId);
+      return;
+    }
 
     const payload = linha.payload;
     const renderizado = renderizaEmail(linha.template as NomeTemplate, {
@@ -77,5 +102,17 @@ export class MailSendWorker {
     await this.outbox.marcarEnviado(linha.id);
     // A PODA: o segredo que a linha carregava morre com ela.
     await this.outbox.apagar(linha.id);
+  }
+
+  /**
+   * Marca a linha como falhada — é o que o `worker.on('failed')` chama
+   * quando as tentativas do BullMQ ACABARAM.
+   *
+   * ⚠️ (revisão do PR #208) Sem isto, `marcarFalho` não tinha chamador: a
+   * linha ficava com `dispatched_at` preenchido e `sent_at`/`failed_at`
+   * NULL, e o email se perdia em silêncio.
+   */
+  async marcarFalhaDefinitiva(outboxId: string, erro: string): Promise<void> {
+    await this.outbox.marcarFalho(outboxId, erro);
   }
 }

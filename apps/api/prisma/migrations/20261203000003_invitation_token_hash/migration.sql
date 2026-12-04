@@ -3,7 +3,7 @@
 --
 -- A CONVENÇÃO `migracao-de-dados.md` tem 3 passos: add nullable → backfill →
 -- drop. Esta é a migration do PASSO 1 (a coluna nasce NULLABLE); o
--- backfill é a `20261203000004` e o `SET NOT NULL` é a `20261203000005`.
+-- backfill é a `20261203000004` e o `SET NOT NULL` é a `20261203000008`.
 --
 -- POR QUE O HASH DO TOKEN DE CONVITE
 --

@@ -39,6 +39,15 @@ token em claro não é gravado. O aceite compara pelo hash, e os links
 emitidos antes da mudança continuam valendo (o backfill preencheu o hash
 deles).
 
+⚠️ (revisão do PR #208) **O convite tem limite por destinatário** — 3 emails
+por hora para o mesmo e-mail, o mesmo teto do reset de senha (o `@Throttle`
+protege o IP, e não a caixa de quem recebe). Estourado, a rota responde
+**`429`** e **nenhum convite é emitido** (a reemissão não renova o prazo).
+O registro é a tabela `envios_por_destinatario` (durável e atômica com a
+decisão), e o orçamento é **por fluxo**: `convite:<e-mail>` é separado de
+`reset:<e-mail>`, para um reset disparado por um atacante não barrar o
+convite legítimo de um gerente.
+
 ### 3.4 `POST /invitations/accept` — aceitar e entrar na empresa
 
 Request:

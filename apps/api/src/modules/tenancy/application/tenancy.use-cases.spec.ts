@@ -129,6 +129,10 @@ describe('TenancyUseCases — entrada na empresa (D5)', () => {
   let usuarioComEmpresas: {
     detalhar: ReturnType<typeof vi.fn>;
   };
+  let limiteDeEnvio: {
+    registrarEnvio: ReturnType<typeof vi.fn>;
+    estornarEnvio: ReturnType<typeof vi.fn>;
+  };
   let useCases: TenancyUseCases;
   let agora: Date;
 
@@ -160,6 +164,10 @@ describe('TenancyUseCases — entrada na empresa (D5)', () => {
     usuarioComEmpresas = {
       detalhar: vi.fn().mockResolvedValue(null),
     };
+    limiteDeEnvio = {
+      registrarEnvio: vi.fn().mockResolvedValue(true),
+      estornarEnvio: vi.fn().mockResolvedValue(undefined),
+    };
 
     useCases = new TenancyUseCases(
       onboarding as unknown as TenantOnboardingPort,
@@ -167,6 +175,7 @@ describe('TenancyUseCases — entrada na empresa (D5)', () => {
       users as unknown as UserRepositoryPort,
       admin as unknown as AdminTenancyRepositoryPort,
       usuarioComEmpresas as unknown as UsuarioComEmpresasRepositoryPort,
+      limiteDeEnvio,
     );
   });
 
@@ -244,9 +253,35 @@ describe('TenancyUseCases — entrada na empresa (D5)', () => {
     expect(primeiro.tokenHash).not.toBe(segundo.tokenHash);
   });
 
+  // ⚠️ (revisão do PR #208) Sem o limite, um `gerente` comprometido mandava
+  // email do domínio da empresa para qualquer endereço, sem teto.
+  it('o LIMITE por destinatário estourado recusa o convite — e nada é gravado', async () => {
+    limiteDeEnvio.registrarEnvio.mockResolvedValue(false);
+
+    await expect(
+      useCases.emitirConvite({ tenantId: ACME, convidadorId: DONO, email: 'ana@acme.com' }),
+    ).rejects.toMatchObject({ status: 429 });
+
+    expect(onboarding.emitirConvite).not.toHaveBeenCalled();
+    expect(limiteDeEnvio.registrarEnvio).toHaveBeenCalledWith(
+      'convite:ana@acme.com',
+      3,
+      60 * 60 * 1000,
+    );
+  });
+
+  it('o convite que FALHA (o 409 de convite pendente) estorna o orçamento', async () => {
+    onboarding.emitirConvite.mockRejectedValue(new Error('já existe um convite pendente'));
+
+    await expect(
+      useCases.emitirConvite({ tenantId: ACME, convidadorId: DONO, email: 'ana@acme.com' }),
+    ).rejects.toThrow('já existe um convite pendente');
+
+    expect(limiteDeEnvio.estornarEnvio).toHaveBeenCalledWith('convite:ana@acme.com');
+  });
+
   it('quem NÃO é gerente da empresa não emite convite — e nada é gravado', async () => {
     memberships.findRole.mockResolvedValue('member');
-
     await expect(
       useCases.emitirConvite({ tenantId: ACME, convidadorId: VISITANTE, email: 'ana@acme.com' }),
     ).rejects.toBeInstanceOf(NaoAdministraEmpresaException);
@@ -533,9 +568,17 @@ describe('TenancyUseCases — o detalhe de uma pessoa, no escopo do ator', () =>
   let users: { findById: ReturnType<typeof vi.fn> };
   let admin: { listarInventario: ReturnType<typeof vi.fn> };
   let usuarioComEmpresas: { detalhar: ReturnType<typeof vi.fn> };
+  let limiteDeEnvio: {
+    registrarEnvio: ReturnType<typeof vi.fn>;
+    estornarEnvio: ReturnType<typeof vi.fn>;
+  };
   let useCases: TenancyUseCases;
 
   beforeEach(() => {
+    limiteDeEnvio = {
+      registrarEnvio: vi.fn().mockResolvedValue(true),
+      estornarEnvio: vi.fn().mockResolvedValue(undefined),
+    };
     onboarding = {
       provisionarEmpresaPropria: vi.fn(),
       abrirEmpresaParaUsuario: vi.fn(),
@@ -555,6 +598,7 @@ describe('TenancyUseCases — o detalhe de uma pessoa, no escopo do ator', () =>
       users as unknown as UserRepositoryPort,
       admin as unknown as AdminTenancyRepositoryPort,
       usuarioComEmpresas as unknown as UsuarioComEmpresasRepositoryPort,
+      limiteDeEnvio,
     );
   });
 

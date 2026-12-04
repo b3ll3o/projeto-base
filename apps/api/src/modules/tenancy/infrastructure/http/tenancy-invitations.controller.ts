@@ -109,6 +109,9 @@ export class TenancyInvitationsController {
   // convite pendente ou convide outro e-mail"). O irmão `tenancy-empresas`
   // declara os seus — a omissão aqui era uma contradição do contrato.
   @ApiResponse({ status: 409, description: 'Já existe um convite pendente para este e-mail' })
+  // ⚠️ (revisão do PR #208) O 429 é o limite de emails por destinatário — o
+  // mesmo teto do reset de senha, agora aplicado ao convite.
+  @ApiResponse({ status: 429, description: 'Limite de emails por destinatário atingido' })
   @ApiResponse({ status: 404, description: FLAG_DESLIGADA_404 })
   async convidar(
     // ⚠️ (PR #101) O `:id` É validado, e não só o body. Sem este pipe o valor

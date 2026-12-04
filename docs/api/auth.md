@@ -86,6 +86,12 @@ a mesma regra, seria desmentido por aqui). O link com o token sai pelo
 O `429` é do limite de envio (5/h por `(IP, destinatário)`) — e ele é sobre a
 REQUISIÇÃO, não sobre a existência da conta.
 
+⚠️ (revisão do PR #208) O **limite por destinatário** (3 envios por hora na
+chave `reset:<e-mail>`, registrado em `envios_por_destinatario`) é
+**silencioso**: a resposta continua `202`, porque um `429` aqui diria que a
+conta existe. E consumir um token **invalida os outros tokens pendentes da
+conta** — dois pedidos não deixam dois links válidos.
+
 ### `POST /auth/reset-password`
 
 ```json

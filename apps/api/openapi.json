@@ -586,6 +586,9 @@
           },
           "409": {
             "description": "Já existe um convite pendente para este e-mail"
+          },
+          "429": {
+            "description": "Limite de emails por destinatário atingido"
           }
         },
         "security": [

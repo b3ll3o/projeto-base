@@ -13,7 +13,9 @@
 //
 // reenfileirar o mesmo id NÃO cria um job novo (o BullMQ ignora o id
 // repetido enquanto o job existe) — e um job reexecutado não manda o email
-// duas vezes, porque o worker confere se a linha já foi enviada.
+// duas vezes QUANDO A LINHA JÁ FOI MARCADA como enviada (o `carregar` não a
+// devolve). A entrega é at-least-once: se o SMTP aceitou o email e o
+// `marcarEnviado` falhou, o retry envia de novo.
 //
 // ⚠️ O RETRY É DO BULLMQ, COM BACKOFF EXPONENCIAL: a falha de SMTP é
 // TRANSITÓRIA na maioria das vezes (o servidor caiu, a rede falhou), e
@@ -68,9 +70,15 @@ export class BullMqMailQueue implements MailQueuePort {
         // O job concluído SAI da fila: a fila guarda o PENDENTE, e a linha da
         // outbox é a história do que foi enviado.
         removeOnComplete: true,
-        // ⚠️ O job que FALHOU fica: é o registro do que não saiu — e é o que
-        // o operador lê quando o email não chega.
-        removeOnFail: false,
+        // ⚠️ (revisão do PR #208) O job que FALHOU fica por 24 h: é o que o
+        // operador lê quando o email não chega. Sem prazo, todo job falho
+        // ficava para sempre no Redis — e com `noeviction` a fila inteira
+        // para de aceitar escrita quando a memória acaba. O registro
+        // duradouro é a linha da outbox (`failed_at` + o motivo). O prazo é
+        // a REDE DE SEGURANÇA: o job que esgotou as tentativas é removido
+        // pelo handler de `failed` do worker, e o prazo cobre o caso em que
+        // essa remoção não chegou a acontecer.
+        removeOnFail: { age: 24 * 60 * 60 },
       },
     );
   }

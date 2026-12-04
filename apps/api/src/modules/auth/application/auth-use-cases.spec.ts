@@ -63,7 +63,10 @@ interface Stubs {
     buscarPorHash: ReturnType<typeof vi.fn>;
     consumir: ReturnType<typeof vi.fn>;
   };
-  limiteDeEnvio: { podeEnviar: ReturnType<typeof vi.fn> };
+  limiteDeEnvio: {
+    registrarEnvio: ReturnType<typeof vi.fn>;
+    estornarEnvio: ReturnType<typeof vi.fn>;
+  };
   userRepo: UserRepositoryPort;
   hasher: PasswordHasherPort;
   issuer: TokenIssuerPort;
@@ -139,7 +142,10 @@ function criarStubs(): Stubs {
       buscarPorHash: vi.fn(async () => null),
       consumir: vi.fn(async () => true),
     },
-    limiteDeEnvio: { podeEnviar: vi.fn(async () => true) },
+    limiteDeEnvio: {
+      registrarEnvio: vi.fn(async () => true),
+      estornarEnvio: vi.fn(async () => undefined),
+    },
   };
 }
 
@@ -453,6 +459,21 @@ describe('AuthUseCases.login', () => {
     // cadastro é o que a resposta idêntica existe para impedir).
     expect(s.pendencias.gravar).not.toHaveBeenCalled();
     expect(s.resetTokens.criar).not.toHaveBeenCalled();
+    // ⚠️ (revisão do PR #208) E O ENVIO É REGISTRADO: os dois caminhos
+    // pagam a mesma transação de registro, para a latência não virar oráculo
+    // de cadastro (a conta que não existe responderia mais rápido).
+    expect(s.limiteDeEnvio.registrarEnvio).toHaveBeenCalledTimes(1);
+  });
+
+  it('o pedido que FALHA ao gravar estorna o orçamento do destinatário', async () => {
+    vi.mocked(s.userRepo.findByEmail).mockResolvedValue(criarUser());
+    vi.mocked(s.pendencias.gravar).mockRejectedValue(new Error('banco fora'));
+
+    await expect(useCases.solicitarResetDeSenha({ email: 'joao@example.com' })).rejects.toThrow(
+      'banco fora',
+    );
+
+    expect(s.limiteDeEnvio.estornarEnvio).toHaveBeenCalledWith('reset:joao@example.com');
   });
 
   it('o pedido de reset enfileira o email — e o token vai no LINK', async () => {
@@ -472,7 +493,7 @@ describe('AuthUseCases.login', () => {
 
   it('o limite por destinatário recusa o envio — e a recusa é SILENCIOSA', async () => {
     vi.mocked(s.userRepo.findByEmail).mockResolvedValue(criarUser());
-    vi.mocked(s.limiteDeEnvio.podeEnviar).mockResolvedValue(false);
+    vi.mocked(s.limiteDeEnvio.registrarEnvio).mockResolvedValue(false);
 
     // ⚠️ SEM EXCEÇÃO: um 429 aqui seria sobre a EXISTÊNCIA da conta — que é
     // o oráculo que a resposta idêntica existe para impedir.

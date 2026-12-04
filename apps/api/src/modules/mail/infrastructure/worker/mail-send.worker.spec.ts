@@ -11,7 +11,7 @@
 //   Postgres.
 
 import { describe, it, expect } from 'vitest';
-import { MailSendWorker } from './mail-send.worker.js';
+import { MailSendWorker, esgotouAsTentativas } from './mail-send.worker.js';
 import type { OutboxDeEmailPort } from '../../domain/ports/outbox-de-email.port.js';
 import type { MailSenderPort, MensagemDeEmail } from '../../domain/ports/mail-sender.port.js';
 import type { PendingEmail } from '../../../../shared/domain/pending-email.js';
@@ -41,7 +41,6 @@ function outboxDuble(existente: PendingEmail | null): {
     gravar: async () => {
       chamadas.push('gravar');
     },
-    reclaim: undefined as never,
     reclamar: async () => {
       chamadas.push('reclamar');
       return [];
@@ -87,7 +86,7 @@ describe('MailSendWorker', () => {
     expect(enviadas[0]?.corpoHtml).toContain('João da Silva');
   });
 
-  it('a linha que NÃO EXISTE não gera email nenhum (o job repetido é inofensivo)', async () => {
+  it('a linha que NÃO EXISTE não gera email nenhum — e a poda ainda é tentada', async () => {
     const { port: outbox, chamadas } = outboxDuble(null);
     const { port: sender, enviadas } = senderDuble();
     const worker = new MailSendWorker(outbox, sender, 'https://app.exemplo');
@@ -95,7 +94,10 @@ describe('MailSendWorker', () => {
     await worker.processar({ outboxId: 'outbox-que-nao-existe' });
 
     expect(enviadas).toHaveLength(0);
-    expect(chamadas).toEqual(['carregar:outbox-que-nao-existe']);
+    // ⚠️ (revisão do PR #208) O `apagar` no ramo vazio é o que poda a linha
+    // que foi ENVIADA e cuja poda falhou (o `apagar` só apaga linha com
+    // `sent_at`); para a linha que não existe, é no-op.
+    expect(chamadas).toEqual(['carregar:outbox-que-nao-existe', 'apagar:outbox-que-nao-existe']);
   });
 
   it('a FALHA do SMTP propaga — e a linha NÃO é marcada como enviada', async () => {
@@ -123,5 +125,37 @@ describe('MailSendWorker', () => {
     await worker.processar({ outboxId: 'outbox-1' });
 
     expect(enviadas[0]?.corpoHtml).toContain('https://app.exemplo/reset?token=abc');
+  });
+
+  // ⚠️ (revisão do PR #208) `marcarFalho` não tinha chamador: a linha que
+  // esgotava as tentativas do BullMQ ficava para sempre sem `failed_at`.
+  it('as tentativas acabaram: a linha é marcada como FALHADA, e nada é enviado', async () => {
+    const { port: outbox, chamadas } = outboxDuble(linha());
+    const { port: sender, enviadas } = senderDuble();
+    const worker = new MailSendWorker(outbox, sender, 'https://app.exemplo');
+
+    await worker.marcarFalhaDefinitiva('outbox-1', 'SMTP indisponível');
+
+    expect(chamadas).toEqual(['marcarFalho:outbox-1']);
+    expect(enviadas).toHaveLength(0);
+  });
+});
+
+describe('esgotouAsTentativas', () => {
+  // ⚠️ (revisão do PR #208) A decisão vivia no `main()` do `worker.ts`, sem
+  // seam de teste — e comparava com a constante do módulo, não com o que o
+  // job declara.
+  it('as tentativas do JOB acabaram', () => {
+    expect(esgotouAsTentativas({ attemptsMade: 5, opts: { attempts: 5 } })).toBe(true);
+    expect(esgotouAsTentativas({ attemptsMade: 4, opts: { attempts: 5 } })).toBe(false);
+  });
+
+  it('o job sem `attempts` declarado tem UMA tentativa', () => {
+    expect(esgotouAsTentativas({ attemptsMade: 1, opts: {} })).toBe(true);
+    expect(esgotouAsTentativas({ attemptsMade: 0, opts: {} })).toBe(false);
+  });
+
+  it('o job com OUTRO `attempts` é decidido pelo que ele declara', () => {
+    expect(esgotouAsTentativas({ attemptsMade: 2, opts: { attempts: 2 } })).toBe(true);
   });
 });

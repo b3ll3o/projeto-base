@@ -130,7 +130,7 @@ pnpm exec prisma migrate diff \
 # campo que MENTE. A lista está escrita nos DOIS lugares de propósito: este
 # passo é um script de shell (não importa TypeScript), e o do reviewer é o
 # instrumento que reprova no pre-commit.
-MODELOS_SEM_CICLO_DE_VIDA='ChaveDeAssinatura RefreshToken IdempotencyKey TentativaDeLogin'
+MODELOS_SEM_CICLO_DE_VIDA='ChaveDeAssinatura RefreshToken IdempotencyKey TentativaDeLogin EnvioPorDestinatario'
 grep -E "^model " apps/api/prisma/schema.prisma | while read m; do
   model=$(echo "$m" | awk '{print $2}')
   case " $MODELOS_SEM_CICLO_DE_VIDA " in
