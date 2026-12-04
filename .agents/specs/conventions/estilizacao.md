@@ -291,7 +291,7 @@ popover), o único caso em que sombra entra no sistema.
 - [`estilizacao-acessibilidade.md`](./estilizacao-acessibilidade.md) — a §5: o
   mínimo de acessibilidade (foco, erro, nome acessível, reflow).
 - [`estilizacao-contraste.md`](./estilizacao-contraste.md) — a §2.2: a
-  medida de contraste, o comando e os 17 pares.
+  medida de contraste, o comando e os 19 pares.
 - [`ui-craft`](../../skills/ui-craft/SKILL.md) — as leis de craft que o padrão assume.
 - [`ui-modes`](../../skills/ui-modes/SKILL.md) — o modo da tela (este app é **Operar**).
 - [`ui-break`](../../skills/ui-break/SKILL.md) — o pior caso de cada valor.

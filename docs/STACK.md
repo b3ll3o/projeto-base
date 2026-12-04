@@ -57,7 +57,8 @@ projeto-base (monorepo)
 | Logging | Pino | ^10.3.0 | Estruturado JSON, rápido |
 | Observabilidade | OpenTelemetry + Grafana + Tempo + Prometheus | ^0.301.2 (node) · ^2.12.1 (browser) / 11.2.0 / 2.5.0 / v2.54.1 | Vendor-neutral na produção; backends locais no perfil `observability` do Compose. Grafana é a tela (http://localhost:3300), Tempo guarda traces e o Prometheus faz *scrape* das métricas. Sem Loki — o Pino escreve em stdout e quem indexa é o driver de container. No browser o SDK é o `@opentelemetry/sdk-trace-web` `^2.12.1` (a linha 2.x é a última estável do browser: o `core` 3.x que o node usa não tem equivalente estável para browser). Detalhe em [ADR-0003](./adr/0003-backends-locais-de-telemetria.md) |
 | Testes | **Vitest** + Testcontainers | ^2.1.9 | Unit + e2e com Postgres real. **Não há Jest** no repositório, e o harness e2e usa `app.inject` do Fastify, não `supertest` — a `devDep` `supertest` não é importada em lugar nenhum |
-| Fila / Cache | — | — | Não existem. Nenhum serviço de fila ou cache foi adotado; a versão anterior desta tabela listava BullMQ + Redis (ioredis) e nenhuma das duas libs estava em nenhum `package.json` |
+| Fila / Cache | **BullMQ** + **Redis** (ioredis) | ^6.7.12 · ^6.1.1 | A fila do envio de email. O canal é descrito em [`docs/api/asyncapi.yaml`](./api/asyncapi.yaml): o job leva **só** o `outboxId` — o conteúdo do email nunca sai do Postgres. Redis exige `--appendonly yes` e `--maxmemory-policy noeviction` (sem os dois, o job confirmado some no restart) |
+| Email | **nodemailer** (SMTP) | ^10.6.3 | O transporte. O `from` é **fixo** (do ambiente) e o assunto é sempre uma linha (CR/LF no assunto é header injection). O corpo é HTML com os tokens do design system em valor **inline** — email não roda Tailwind. O desenho (outbox + fila + worker separado) está no [ADR-0014](./adr/0014-email-transacional.md); o doc canônico é [`docs/api/mail.md`](./api/mail.md) |
 
 > **Versões medidas em 2026-10-29**, todas com o comando que as reproduz:
 > `node -p "const p=require('./apps/api/package.json'); p.dependencies['@nestjs/swagger']"`
@@ -120,7 +121,7 @@ projeto-base (monorepo)
 | Categoria | Ferramenta | Uso |
 |-----------|-----------|-----|
 | Editor | VS Code | Suporte nativo a TS, ESLint, Prisma |
-| Container | Docker + Compose | Postgres + api + web + `otel-collector` + `tempo` + `prometheus` + `grafana` (os 4 últimos, perfil `observability`). **Sem Redis** — nenhum serviço de cache/fila existe |
+| Container | Docker + Compose | Postgres + api + web + `redis` (a fila do BullMQ) + `otel-collector` + `tempo` + `prometheus` + `grafana` (os 4 últimos, perfil `observability`). No **dev** ainda o `mailpit` (caixa de entrada local dos emails) |
 | Git hooks | Husky + lint-staged | `pre-commit`: `lint-staged` → `stack-code-reviewer` → `doc-sync` · `commit-msg`: `commit-msg-gate` (Conventional Commits) · `pre-push`: `ci:preflight` → `ci:boot` → `pr:refresh` (advisory). **Nenhum hook roda `tdd-enforcer`** — ele existe como agent ([`tdd-enforcer`](../.agents/agents/tdd-enforcer.md)), mas `grep -rn "tdd-enforcer" .husky/ .github/workflows/` volta vazio. Detalhe linha a linha em [`docs/fluxo-desenvolvimento.md` §3.1](./fluxo-desenvolvimento.md) |
 | CI | GitHub Actions (`.github/workflows/`) | `ci.yml` + `review-stack.yml` + `sync-docs.yml` + `pr-review.yml` + `release-template.yml` + `delete-merged-branch.yml` (apaga a branch do PR mergeado — regra [git-workflow.md](../.agents/specs/conventions/git-workflow.md) §"Branch Morta") |
 | Secrets | (a definir por projeto) | Doppler / Vault / 1Password |

@@ -159,7 +159,7 @@ describe('PrismaTenantOnboardingRepository — a tradução do P2002', () => {
 
     await expect(
       repo.criarContaPorConvite(
-        { userId: 'u1', invitationId: 'i1', token: 'secreto' },
+        { userId: 'u1', invitationId: 'i1', tokenHash: 'secreto' },
         usuario('ana@acme.dev'),
       ),
     ).rejects.toBeInstanceOf(EmailAlreadyInUseException);
@@ -184,7 +184,7 @@ describe('PrismaTenantOnboardingRepository — a tradução do P2002', () => {
         tenantId: 't1',
         email: 'ana@acme.dev',
         role: 'member',
-        token: 'a'.repeat(64),
+        tokenHash: 'a'.repeat(64),
         expiresAt: new Date('2026-10-29T12:00:00.000Z'),
       }),
     ).rejects.toBeInstanceOf(ConviteJaEmitidoException);
@@ -205,7 +205,7 @@ describe('PrismaTenantOnboardingRepository — a tradução do P2002', () => {
         tenantId: 't1',
         email: 'ana@acme.dev',
         role: 'member',
-        token: 'a'.repeat(64),
+        tokenHash: 'a'.repeat(64),
         expiresAt: new Date('2026-10-29T12:00:00.000Z'),
       }),
     ).rejects.toBeInstanceOf(Prisma.PrismaClientKnownRequestError);

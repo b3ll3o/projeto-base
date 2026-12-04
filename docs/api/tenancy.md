@@ -10,11 +10,11 @@
 > ADR-0001 (DDD + Hexagonal, a estrutura `domain/application/infrastructure` que
 > este BC segue): [`../adr/0001-arquitetura-ddd-hexagonal-auditoria.md`](../adr/0001-arquitetura-ddd-hexagonal-auditoria.md).
 > Medido em 2026-12-03: os 6 endpoints deste BC (`grep -hoE "@(Get|Post|Patch|Put|Delete)\(" apps/api/src/modules/tenancy/infrastructure/http/*.controller.ts | wc -l` → `6`)
-> conferem com `apps/api/openapi.json`. O contrato inteiro tem 25 paths e 31 operações
-> (`node -e "const d=require('./apps/api/openapi.json');console.log(Object.keys(d.paths).length)"` → `25`;
-> `node -e "const d=require('./apps/api/openapi.json');console.log(Object.values(d.paths).flatMap(p=>Object.keys(p).filter(k=>['get','post','put','patch','delete'].includes(k))).length)"` → `31`),
+> conferem com `apps/api/openapi.json`. O contrato inteiro tem 27 paths e 33 operações
+> (`node -e "const d=require('./apps/api/openapi.json');console.log(Object.keys(d.paths).length)"` → `27`;
+> `node -e "const d=require('./apps/api/openapi.json');console.log(Object.values(d.paths).flatMap(p=>Object.keys(p).filter(k=>['get','post','put','patch','delete'].includes(k))).length)"` → `33`),
 > das quais 19 são de `tenancy`, `profiles`, `feature-flags` e `health` — os
-> outros 11 são `auth` (4) e `users` (8).
+> outros 14 são `auth` (6) e `users` (8).
 
 ## §1. Visão geral
 
@@ -91,42 +91,12 @@ perfil efetivo (a mais recente primeiro), por último as que não têm.
 `role` é o rótulo de vínculo (`gerente` | `member`) e **não** é o RBAC — quem
 diz o que a pessoa pode fazer é o perfil que ela veste na empresa.
 
-### 3.3 `POST /tenants/{id}/invitations` — convidar
+### 3.3 Convites — emitir e aceitar
 
-Path `:id` é validado como **uuid** (Zod no boundary; um path malformado daria
-`400`, não `500` do driver). Request:
-
-```json
-{ "email": "pessoa@example.com" }
-```
-
-Response `201`:
-
-```json
-{ "token": "6f1a…(64 hex)", "expiresAt": "2026-11-05T12:00:00.000Z" }
-```
-
-⚠️ O **token volta na resposta** porque o repo não tem maileiro: é a única
-forma de a tela de admin mostrar o link. Validade: 7 dias
-(`VALIDADE_CONVITE_MS`, `tenancy.use-cases.ts:54`).
-
-### 3.4 `POST /invitations/accept` — aceitar e entrar na empresa
-
-Request:
-
-```json
-{ "token": "6f1a…(64 hex)" }
-```
-
-Response `201`:
-
-```json
-{ "aceito": true, "tenantId": "0190a8b6-…" }
-```
-
-⚠️ O `tenantId` volta porque é o que o web precisa para apontar a sessão
-(cookie de empresa). Sem ele a conta entra na empresa e fica com **zero**
-permissões na tela — membership sem escopo.
+→ [`docs/api/tenancy-convite.md`](./tenancy-convite.md) — o arquivo irmão que
+guarda o fluxo do convite (o principal passou do teto de 300 linhas, e a regra
+é **dividir**, nunca encurtar): a emissão, o aceite, e o que mudou quando o
+segredo do convite passou a sair pelo **email**.
 
 ### 3.5 `GET /admin/tenancy` — o inventário do sistema
 
@@ -230,7 +200,7 @@ Modelos Prisma do BC (`apps/api/prisma/schema.prisma`):
 |-------|--------|-------|
 | `Tenant` | `tenants` | a empresa. `slug` é **único global** (`@unique`); sem soft-delete |
 | `TenantMembership` | `tenant_memberships` | o vínculo usuário↔empresa. `role` (`gerente`\|`member`), `profileId` (perfil efetivo **naquela empresa**) |
-| `Invitation` | `invitations` | o convite por empresa + e-mail. `token` único; `acceptedAt`/`expiresAt` nulos = pendente |
+| `Invitation` | `invitations` | o convite por empresa + e-mail. `token_hash` único (o SHA-256 do segredo — o token em claro **não é gravado** desde a T11); `acceptedAt`/`expiresAt` nulos = pendente |
 
 Relações: `Tenant` 1..N `TenantMembership` e 1..N `Invitation` (ambos
 `onDelete: Cascade`). `TenantMembership` N..1 `User` (`Cascade`) e N..1 `Profile`

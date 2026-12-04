@@ -49,9 +49,31 @@ describe('Profile (aggregate)', () => {
       expect(p.authorizations().tem('users.read')).toBe(true);
     });
 
+    // pt-BR (T5 — email transacional, 2026-12-03): o evento v2 carrega o
+    // `tenantId` do perfil.
+    //
+    // ⚠️ POR QUE: o destinatário do email de perfil é o GERENTE da EMPRESA —
+    // e quem resolve o gerente é a membership DA EMPRESA. O evento precisa
+    // dizer DE QUAL EMPRESA é o perfil; `null` = perfil global (que não
+    // notifica: não há empresa, e portanto não há gerente).
+    it('o evento carrega o tenantId do perfil', () => {
+      const p = Profile.criar({ slug: 'viewer', name: 'Visualizador', agora: T0 });
+      expect((pullEvents(p)[0] as unknown as { tenantId: string | null }).tenantId).toBeNull();
+
+      const daEmpresa = Profile.criar({
+        slug: 'editor',
+        name: 'Editor',
+        tenantId: 'tenant-acme',
+        agora: T0,
+      });
+      expect((pullEvents(daEmpresa)[0] as unknown as { tenantId: string | null }).tenantId).toBe(
+        'tenant-acme',
+      );
+    });
+
     it('emite ProfileCreatedEvent na criação', () => {
       const p = Profile.criar({ slug: 'viewer', name: 'Visualizador', agora: T0 });
-      expect(firstEventName(p)).toBe('profiles.profile.created.v1');
+      expect(firstEventName(p)).toBe('profiles.profile.created.v2');
     });
   });
 
@@ -113,7 +135,7 @@ describe('Profile (aggregate)', () => {
       expect(p.nome().value).toBe('Novo');
       expect(p.version()).toBe(2);
       expect(p.updatedAt()).toEqual(t1);
-      expect(firstEventName(p)).toBe('profiles.profile.updated.v1');
+      expect(firstEventName(p)).toBe('profiles.profile.updated.v2');
     });
 
     it('alterarDescricao aceita null', () => {
@@ -166,7 +188,7 @@ describe('Profile (aggregate)', () => {
       const p = Profile.criar({ slug: 'custom', name: 'Customizado', agora: T0 });
       pullEvents(p);
       p.deletar('obsoleto', T0);
-      expect(firstEventName(p)).toBe('profiles.profile.deleted.v1');
+      expect(firstEventName(p)).toBe('profiles.profile.deleted.v2');
     });
 
     it('bloqueia deleção de profile isSystem', () => {

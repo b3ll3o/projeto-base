@@ -20,6 +20,7 @@ import {
   UserProfileUseCases,
   type AtorAutenticado,
 } from './profiles.use-cases.js';
+import type { EventPublisherPort } from '../../../shared/domain/event-publisher.port.js';
 import { Profile } from '../domain/profile.aggregate.js';
 import { profileSlug } from '../domain/value-objects/profile-slug.vo.js';
 import type { ProfileRepositoryPort } from '../domain/ports/profile-repository.port.js';
@@ -236,6 +237,10 @@ class InMemoryMembershipRepo implements TenantMembershipRepositoryPort {
   }
 }
 
+function publicadorQueNaoTemHandler(): EventPublisherPort {
+  return { publicar: async () => [] };
+}
+
 describe('ProfileUseCases', () => {
   let repo: InMemoryProfileRepo;
   let users: InMemoryUserRepo;
@@ -247,7 +252,13 @@ describe('ProfileUseCases', () => {
     repo = new InMemoryProfileRepo();
     users = new InMemoryUserRepo();
     cache = new UserProfileCacheService();
-    uc = new ProfileUseCases(repo, users, cache, new InMemoryMembershipRepo(users));
+    uc = new ProfileUseCases(
+      repo,
+      users,
+      cache,
+      new InMemoryMembershipRepo(users),
+      publicadorQueNaoTemHandler(),
+    );
   });
 
   describe('criar', () => {
@@ -510,7 +521,13 @@ describe('AuthorizationUseCases — auto-concessão (#97)', () => {
     repo = new InMemoryProfileRepo();
     users = new InMemoryUserRepo();
     cache = new UserProfileCacheService();
-    uc = new AuthorizationUseCases(repo, users, cache, new InMemoryMembershipRepo(users));
+    uc = new AuthorizationUseCases(
+      repo,
+      users,
+      cache,
+      new InMemoryMembershipRepo(users),
+      publicadorQueNaoTemHandler(),
+    );
   });
 
   it('recusa ator sem isAdmin conceder permissão ao PRÓPRIO profile', async () => {
@@ -672,7 +689,13 @@ describe('UserProfileUseCases — atribuir profile admin (#97)', () => {
     repo = new InMemoryProfileRepo();
     users = new InMemoryUserRepo();
     cache = new UserProfileCacheService();
-    uc = new UserProfileUseCases(users, repo, cache, new InMemoryMembershipRepo(users));
+    uc = new UserProfileUseCases(
+      users,
+      repo,
+      cache,
+      new InMemoryMembershipRepo(users),
+      publicadorQueNaoTemHandler(),
+    );
   });
 
   it('recusa ator sem isAdmin atribuir profile admin a si mesmo', async () => {
@@ -980,7 +1003,13 @@ describe('ProfileUseCases — `criar` com permissão inicial é concessão (#97/
     repo = new InMemoryProfileRepo();
     users = new InMemoryUserRepo();
     cache = new UserProfileCacheService();
-    uc = new ProfileUseCases(repo, users, cache, new InMemoryMembershipRepo(users));
+    uc = new ProfileUseCases(
+      repo,
+      users,
+      cache,
+      new InMemoryMembershipRepo(users),
+      publicadorQueNaoTemHandler(),
+    );
   });
 
   it('recusa criar com uma permissão que o ator não tem', async () => {
@@ -1057,6 +1086,7 @@ describe('escalada recusada deixa rastro no log (#97)', () => {
       users,
       new UserProfileCacheService(),
       new InMemoryMembershipRepo(users),
+      publicadorQueNaoTemHandler(),
     );
     const meu = Profile.criar({
       slug: 'meu-perfil',
@@ -1106,7 +1136,7 @@ describe('Fase 4 — perfil por empresa (D4)', () => {
     users = new InMemoryUserRepo();
     memberships = new InMemoryMembershipRepo(users);
     cache = new UserProfileCacheService();
-    uc = new UserProfileUseCases(users, repo, cache, memberships);
+    uc = new UserProfileUseCases(users, repo, cache, memberships, publicadorQueNaoTemHandler());
   });
 
   /** Perfil com slug próprio — dois perfis de empresas diferentes precisam de
@@ -1210,7 +1240,13 @@ describe('Fase 4 — perfil por empresa (D4)', () => {
     users.prime(userComProfile(ATOR_ID, noGlobal.id().value));
     memberships.prime(ATOR_ID, ACME, naAcme.id().value);
 
-    const auth = new AuthorizationUseCases(repo, users, cache, memberships);
+    const auth = new AuthorizationUseCases(
+      repo,
+      users,
+      cache,
+      memberships,
+      publicadorQueNaoTemHandler(),
+    );
     // Na Acme ele veste o `forte-acme`, e é ele que ele tentaria auto-conceder.
     // Se a trava comparasse `users.profile_id` (o `forte-global`, id distinto),
     // ela não dispararia e `recusaConcessaoQueNaoTem` deixaria passar — a
@@ -1226,7 +1262,13 @@ describe('Fase 4 — perfil por empresa (D4)', () => {
     users.prime(userComProfile(ATOR_ID, noGlobal.id().value));
     memberships.prime(ATOR_ID, ACME, naAcme.id().value);
 
-    const criar = new ProfileUseCases(repo, users, cache, memberships);
+    const criar = new ProfileUseCases(
+      repo,
+      users,
+      cache,
+      memberships,
+      publicadorQueNaoTemHandler(),
+    );
     // Na Acme ele é leitor e não pode inventar `admin.manage-users`; no bucket
     // global ele pode. Ler o global abria a escalada por `POST /profiles`.
     await expect(
@@ -1244,7 +1286,13 @@ describe('Fase 4 — perfil por empresa (D4)', () => {
     users.prime(userComProfile(ATOR_ID, noGlobal.id().value));
     memberships.prime(ATOR_ID, ACME, naAcme.id().value);
 
-    const atribuir = new UserProfileUseCases(users, repo, cache, memberships);
+    const atribuir = new UserProfileUseCases(
+      users,
+      repo,
+      cache,
+      memberships,
+      publicadorQueNaoTemHandler(),
+    );
     // `users.write` está no perfil global dele e NÃO no da Acme. Entregar o
     // perfil completo a um terceiro exigiria a posse da chave na empresa em
     // que ele está agindo; ler o global faria a entrega passar.
@@ -1270,7 +1318,13 @@ describe('Fase 4 — perfil por empresa (D4)', () => {
     users.prime(userComProfile(ATOR_ID, global.id().value));
     memberships.prime(ATOR_ID, ACME, naAcme.id().value);
 
-    const auth = new AuthorizationUseCases(repo, users, cache, memberships);
+    const auth = new AuthorizationUseCases(
+      repo,
+      users,
+      cache,
+      memberships,
+      publicadorQueNaoTemHandler(),
+    );
     // Se a trava ainda comparasse `users.profile_id`, `global` === profile do
     // ator → falso positivo, e o ator ficava sem poder conceder a chave que
     // ele legitimamente tem na empresa em que está agindo.
@@ -1283,7 +1337,13 @@ describe('Fase 4 — deletar um perfil que uma empresa ainda usa', () => {
     const repo = new InMemoryProfileRepo();
     const users = new InMemoryUserRepo();
     const memberships = new InMemoryMembershipRepo(users);
-    const uc = new ProfileUseCases(repo, users, new UserProfileCacheService(), memberships);
+    const uc = new ProfileUseCases(
+      repo,
+      users,
+      new UserProfileCacheService(),
+      memberships,
+      publicadorQueNaoTemHandler(),
+    );
 
     const p = Profile.criar({ slug: 'coordenador-acme', name: 'Coordenador', agora: new Date() });
     repo.prime(p);
@@ -1301,7 +1361,13 @@ describe('Fase 4 — deletar um perfil que uma empresa ainda usa', () => {
     const repo = new InMemoryProfileRepo();
     const users = new InMemoryUserRepo();
     const memberships = new InMemoryMembershipRepo(users);
-    const uc = new ProfileUseCases(repo, users, new UserProfileCacheService(), memberships);
+    const uc = new ProfileUseCases(
+      repo,
+      users,
+      new UserProfileCacheService(),
+      memberships,
+      publicadorQueNaoTemHandler(),
+    );
 
     const p = Profile.criar({ slug: 'coordenador-acme', name: 'Coordenador', agora: new Date() });
     repo.prime(p);
@@ -1362,7 +1428,7 @@ describe('Fase 6 — atribuir perfil POR EMPRESA', () => {
     users = new InMemoryUserRepo();
     memberships = new InMemoryMembershipRepo(users);
     cache = new UserProfileCacheService();
-    uc = new UserProfileUseCases(users, repo, cache, memberships);
+    uc = new UserProfileUseCases(users, repo, cache, memberships, publicadorQueNaoTemHandler());
   });
 
   it('o perfil dado dentro da empresa é o que a PRÓXIMA leitura devolve', async () => {
@@ -1682,9 +1748,15 @@ describe('Fase 9 — o bucket de SISTEMA administra só o bucket de SISTEMA', ()
     users = new InMemoryUserRepo();
     memberships = new InMemoryMembershipRepo(users);
     cache = new UserProfileCacheService();
-    perfis = new ProfileUseCases(repo, users, cache, memberships);
-    auths = new AuthorizationUseCases(repo, users, cache, memberships);
-    uc = new UserProfileUseCases(users, repo, cache, memberships);
+    perfis = new ProfileUseCases(repo, users, cache, memberships, publicadorQueNaoTemHandler());
+    auths = new AuthorizationUseCases(
+      repo,
+      users,
+      cache,
+      memberships,
+      publicadorQueNaoTemHandler(),
+    );
+    uc = new UserProfileUseCases(users, repo, cache, memberships, publicadorQueNaoTemHandler());
     // O ator PRECISA estar ligado ao perfil que o dá as permissões: sem isto
     // `permissoesDoAtor` resolve `null` e é a trava de subconjunto que recusa,
     // não a de DONA — e o teste mede a trava errada.
@@ -1835,7 +1907,13 @@ describe('Fase 9 — o use case repassa o escopo da sessão ao repositório', ()
     repo = new InMemoryProfileRepo();
     users = new InMemoryUserRepo();
     const memberships = new InMemoryMembershipRepo(users);
-    perfis = new ProfileUseCases(repo, users, new UserProfileCacheService(), memberships);
+    perfis = new ProfileUseCases(
+      repo,
+      users,
+      new UserProfileCacheService(),
+      memberships,
+      publicadorQueNaoTemHandler(),
+    );
   });
 
   it('obterPorId pede a EMPRESA do ator, não a empresa do perfil nem a global', async () => {
@@ -1879,7 +1957,13 @@ describe('Fase 9 — o use case repassa o escopo da sessão ao repositório', ()
 
     const memberships = new InMemoryMembershipRepo(users);
     memberships.prime(ATOR_ID, ACME, daAcme.id().value);
-    const uc = new UserProfileUseCases(users, repo, new UserProfileCacheService(), memberships);
+    const uc = new UserProfileUseCases(
+      users,
+      repo,
+      new UserProfileCacheService(),
+      memberships,
+      publicadorQueNaoTemHandler(),
+    );
 
     await uc.obterMeuPerfil(ATOR_ID, ACME);
 

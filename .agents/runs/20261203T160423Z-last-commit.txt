@@ -1,0 +1,61 @@
+commit 5e76862354e8552ca49487e3b35b60dfac7f59b1
+Author:     Leonardo Andreazzi <andreazzi-leonardo@hotmail.com>
+AuthorDate: Thu Dec 3 13:01:08 2026 -0300
+Commit:     GitHub <noreply@github.com>
+CommitDate: Thu Dec 3 13:01:08 2026 -0300
+
+    feat(users): o detalhe de uma pessoa também é do dono da empresa, e a lista de empresas é do escopo dele (#207)
+    
+    * feat(users): o detalhe de uma pessoa também é do dono da empresa, e a lista de empresas é do escopo dele
+    
+    O endpoint novo `GET /users/:id/tenants` (BC tenancy) devolve UMA pessoa e as
+    empresas que o ATOR pode ver: o administrador do SISTEMA (bucket GLOBAL) vê
+    todas as empresas dela, e o DONO da empresa vê só as do escopo DELE. A tela
+    `/users/[id]` — que já listava as empresas em cards — passa a aceitar os dois,
+    e o guard novo devolve o ESCOPO, que é o que decide a leitura.
+    
+    O filtro do escopo vai NO `where`, e não só na RLS: a conexão do DONO
+    (superuser) ignora a RLS por completo — e foi assim que o e2e do F20 mediu o
+    vazamento (o dono via as DUAS empresas da pessoa). E a pessoa que não é membro
+    do escopo devolve 404, e não 403: um 403 confirmaria que ela existe em outra
+    empresa.
+    
+    No escopo da empresa o card NÃO é link (a página da empresa é do admin do
+    SISTEMA) e o HISTÓRICO não é entregue (a trilha de auditoria atravessa
+    empresas) — a seção diz isso, e a pessoa continua na tela.
+    
+    MEDIDO 2026-12-03: 7 casos de integração contra Postgres de verdade (o escopo
+    filtra no papel de runtime E numa conexão que ignora a RLS), 34 casos do spec
+    da tela, 9 specs e2e do F20/F21 verdes no browser, e o `openapi.json`
+    versionado regerado (25 paths, 31 operações).
+    
+    Co-Authored-By: Claude Code <noreply@anthropic.com>
+    
+    * fix(tooling): o gate de escopo conta 44 call sites — o repositório novo do detalhe
+    
+    O detalhe de UMA pessoa abre o escopo com `comEscopoDeEmpresa` (o mesmo helper
+    do repositório de memberships), e o gate de escopo conta 44 call sites. O
+    spec fixava 43 — e o número é uma afirmação viva sobre o corpus.
+    
+    Co-Authored-By: Claude Code <noreply@anthropic.com>
+    
+    * chore(review): o gate da revisão roda depois do comentário do PR
+    
+    O `review-comment` é disparado pelo push, e a revisão do PR #207 foi
+    publicada DEPOIS do push — o check do head ficou vermelho por falta do
+    marcador. Este commit re-dispara o gate, que agora encontra o comentário.
+    
+    Co-Authored-By: Claude Code <noreply@anthropic.com>
+    
+    * docs(planos): o plano do detalhe de uma pessoa está executado
+    
+    O `status` e a versão do plano acompanharam a execução — e a descrição passa
+    a dizer o contrato DEPOIS da mudança (25 paths, 31 operações), e não o de
+    antes dela.
+    
+    Co-Authored-By: Claude Code <noreply@anthropic.com>
+    
+    ---------
+    
+    Co-authored-by: CEO Agent <ceo@paperclip.ai>
+    Co-authored-by: Claude Code <noreply@anthropic.com>

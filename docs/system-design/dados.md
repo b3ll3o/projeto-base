@@ -1,7 +1,7 @@
 # System Design — Dados
 
 > **Nível C4:** L4 (dados) — quem guarda o quê, e sob qual escopo.
-> **Medido em 2026-11-10:** `apps/api/prisma/schema.prisma` (12 models) e as
+> **Medido em 2026-12-04:** `apps/api/prisma/schema.prisma` (17 models) e as
 > migrations de RLS.
 > **Dono do modelo:** `apps/api/prisma/schema.prisma`. **Dono da política de
 > escopo:** [ADR-0004](../adr/0004-tenancy-multi-empresa.md). Este documento
@@ -11,7 +11,7 @@
 
 ## §1. O modelo
 
-12 models. O desenho abaixo é o **relacionamento real** — e ele tem uma
+17 models. O desenho abaixo é o **relacionamento real** — e ele tem uma
 particularidade que o diagrama mostra: `users_history` e `users_archive`
 **não têm chave estrangeira** para `users`.
 
@@ -69,7 +69,12 @@ erDiagram
     }
 ```
 
-### §1.1 Os seis models que **não** têm relação com FK
+⚠️ **O ERD tem três entidades a mais, e elas moram no arquivo irmão**:
+[`dados-email.md`](./dados-email.md) — as tabelas do email, as relações delas e
+a contagem das tabelas com RLS. O principal passou do teto de 300 linhas, e a
+regra é **dividir**, nunca encurtar.
+
+### §1.1 Os models que **não** têm relação com FK
 
 | Model | Por quê | Consequência |
 |---|---|---|
@@ -79,10 +84,12 @@ erDiagram
 | `chaves_de_assinatura` | o segredo que assina `criar_membership` | **o `REVOKE ALL` de `app_runtime` é o que exclui**; a RLS ligada **sem policy** é a segunda barreira |
 | `refresh_tokens` | o registro do `jti` do refresh | **sem RLS**, e `REVOKE ALL` de `app_runtime`: só `app_system` lê |
 | `idempotency_keys` | o registro da chave de idempotência de escrita | o mesmo: **sem RLS**, e `REVOKE ALL` de `app_runtime` — a resposta guardada é PII de outra empresa |
+| `envios_por_destinatario` | o registro dos envios autorizados pelo limite por destinatário (PR #208) | o mesmo: **sem RLS**, e `REVOKE ALL` de `app_runtime` — só `app_system` escreve |
 
-> `grep -rh "ALTER TABLE .* ENABLE ROW LEVEL SECURITY" apps/api/prisma/migrations/*/migration.sql | awk '{print $3}' | sort -u | wc -l` → **9**:
-> `authorizations`, `chaves_de_assinatura`, `invitations`, `profiles`,
-> `tenant_memberships`, `tenants`, `users`, `users_archive`, `users_history`.
+> `grep -rh "ALTER TABLE .* ENABLE ROW LEVEL SECURITY" apps/api/prisma/migrations/*/migration.sql | awk '{print $3}' | sort -u | wc -l` → **10**:
+> `authorizations`, `chaves_de_assinatura`, `email_outbox`, `invitations`,
+> `profiles`, `tenant_memberships`, `tenants`, `users`, `users_archive`,
+> `users_history`.
 
 ---
 
@@ -269,20 +276,9 @@ e ela é o que separa uma mudança de schema de uma mudança de dado:
 
 ## §8. O custo por empresa
 
-O que cresce com o número de empresas:
-
-| Recurso | Cresce com | Por quê |
-|---|---|---|
-| Linhas em `tenant_memberships` | **empresas × contas** | é a tabela que liga os dois |
-| Custo do `EXISTS` da policy de `users` | **empresas** | o `EXISTS` varre `tenant_memberships` por linha avaliada — **é a policy mais cara do banco** |
-| Índice parcial de `profiles.slug` | empresas | dois índices: um global (`tenant_id IS NULL`), um por empresa |
-| I/O do banco | **empresas** | o Postgres é **um** banco, **uma** migration, **uma** operação |
-| Custo de memória da aplicação | **não** | api e web são stateless |
-
-**O que NÃO cresce:** número de migrations, de serviços, de instâncias. É o
-preço da decisão "schema único + `tenant_id`" — e o
-[ADR-0004](../adr/0004-tenancy-multi-empresa.md) registra a alternativa
-rejeitada (schema-per-tenant / db-per-tenant) e o que ela custaria.
+→ [`dados-custo.md`](./dados-custo.md) — o arquivo irmão que guarda essa
+seção (o principal passou do teto de 300 linhas, e a regra é **dividir**, nunca
+encurtar).
 
 ---
 

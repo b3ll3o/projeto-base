@@ -228,6 +228,58 @@ function composeConfig(profile?: string): string {
   }
 }
 
+// pt-BR (T2, 2026-12-03): o overlay de DEV. O render acima mede SO o compose
+// base — e o `docker compose config` (sem `-f`) NAO carrega
+// `docker-compose.dev.yml`. Os serviços que nasceram no overlay (o `redis`
+// publicado e o `mailpit`) ficavam SEM cobertura: apagar o prefixo
+// `127.0.0.1` de uma porta do overlay deixava a suíte verde.
+//
+// O helper é o MESMO render, com o `-f` do overlay — e o mesmo `env`, porque a
+// sonda do guard de vazamento depende dele.
+function composeConfigDevCru(): string {
+  const envFile = `${REPO_ROOT}.env.production`;
+  const fs = require('node:fs') as typeof import('node:fs');
+  const envFileExisted = fs.existsSync(envFile);
+  if (!envFileExisted) {
+    fs.writeFileSync(envFile, `${LINHA_CANARIO}\n`, { mode: 0o600 });
+  }
+  try {
+    return execFileSync(
+      'docker',
+      ['compose', '-f', 'docker-compose.yml', '-f', 'docker-compose.dev.yml', 'config'],
+      {
+        cwd: REPO_ROOT,
+        encoding: 'utf-8',
+        stdio: ['ignore', 'pipe', 'pipe'],
+        env: {
+          ...process.env,
+          POSTGRES_PASSWORD: 'test-fixture-not-real',
+          DATABASE_URL: 'postgresql://test:test@localhost:5432/test',
+          JWT_SECRET: undefined,
+          COMPOSE_DISABLE_ENV_FILE: '1',
+          GF_SECURITY_ADMIN_USER: VALOR_CANARIO,
+        },
+      },
+    );
+  } finally {
+    if (!envFileExisted) {
+      try {
+        fs.unlinkSync(envFile);
+      } catch {
+        /* already removed */
+      }
+    }
+  }
+}
+
+// pt-BR: o render do overlay, MASCARADO — para as asserções que imprimem o
+// bloco recebido. O `env_file` do compose base entrega o `.env.production`
+// real na maquina de dev, e o valor da senha do banco esta no render: um
+// `expect` vermelho imprimiria o segredo no log do CI.
+function composeConfigDev(): string {
+  return mascaraSegredos(composeConfigDevCru());
+}
+
 describe('docker compose profile: observability (Task 5.4)', () => {
   it('exclui otel-collector do default profile (gating funciona)', () => {
     const defaultConfig = composeConfig();
@@ -436,5 +488,101 @@ describe('docker compose profile: observability (backends de acompanhamento)', (
     expect(bloco).toMatch(/source:\s+\/.*infra\/tempo\/tempo\.yaml/);
     expect(bloco).toMatch(/target:\s+\/etc\/tempo\/tempo\.yaml/);
     expect(mountReadOnly(bloco, '/etc/tempo/tempo\\.yaml')).toBe(true);
+  });
+});
+
+// pt-BR (T2, 2026-12-03): as portas do OVERLAY de dev. O `redis` publica
+// `6379` e o `mailpit` publica `1025` (SMTP) e `8025` (UI) — e o bind tem de
+// ser em LOOPBACK: o Mailpit mostra o conteudo dos emails recebidos, e um
+// `0.0.0.0` entregaria a caixa de entrada para a rede.
+//
+// A ASSERÇÃO é o contrário da de cima: aqui o que se mede é a EXISTÊNCIA da
+// porta (`published`), e a que se exige é o `host_ip: 127.0.0.1`. A lista de
+// serviços é escrita à mão de propósito — são os que o overlay DECLARA, e
+// um serviço novo do overlay entra na lista quando entra no compose.
+describe('docker compose overlay de dev: portas em loopback', () => {
+  const EXCECOES_PUBLICA = ['api', 'web'];
+
+  it('publica toda porta do overlay em 127.0.0.1', () => {
+    const devConfig = composeConfigDev();
+    const emRedeAberta: string[] = [];
+    for (const svc of servicosDo(devConfig)) {
+      if (EXCECOES_PUBLICA.includes(svc)) continue;
+      const bloco = blocoDoServico(devConfig, svc);
+      expect(bloco).not.toBe('');
+      for (const entrada of bloco.split('- mode: ingress')) {
+        const published = /published:\s*"?(\d+)/.exec(entrada)?.[1];
+        if (published === undefined) continue;
+        if (!entrada.includes('host_ip: 127.0.0.1')) emRedeAberta.push(`${svc}:${published}`);
+      }
+    }
+    expect(emRedeAberta).toEqual([]);
+  });
+
+  it('publica a porta do Redis e as duas do Mailpit (o guard precisa do dado)', () => {
+    // O teste acima é uma AUSÊNCIA: verde por ausência de porta. Esta é a
+    // PRESENÇA — sem ela, apagar as três portas do overlay deixaria o
+    // primeiro teste verde por vacuidade.
+    const devConfig = composeConfigDev();
+    for (const publicado of ['6379', '1025', '8025']) {
+      expect(devConfig).toMatch(new RegExp(`published:\\s*"${publicado}"`));
+    }
+  });
+
+  it('o Mailpit e o Redis do overlay sao nao-root, read-only e sem caps', () => {
+    const devConfig = composeConfigDev();
+    for (const svc of ['redis', 'mailpit']) {
+      const bloco = blocoDoServico(devConfig, svc);
+      expect(bloco).not.toBe('');
+      expect(bloco).toMatch(/^ {4}user:\s+['"]?\d+:\d+['"]?$/m);
+      expect(bloco).toMatch(/^ {4}read_only:\s+true$/m);
+      expect(bloco).toMatch(/^ {4}cap_drop:\n {6}- ALL$/m);
+      expect(bloco).toMatch(/^ {4}security_opt:\n {6}- ['"]?no-new-privileges:true['"]?$/m);
+    }
+  });
+
+  it('a API do overlay recebe REDIS_URL e SMTP do Mailpit, sem credencial', () => {
+    // `SMTP_USER`/`SMTP_PASSWORD` VAZIOS: o Mailpit nao suporta AUTH, e a
+    // credencial de PRODUCAO nao pode entrar no container de dev.
+    //
+    // ⚠️ As asserções são BOOLEANAS de propósito: o render CRU carrega o
+    // `.env.production` real (a senha do banco está no `env_file`), e um
+    // `expect(bloco).toMatch(...)` vermelho imprimiria o bloco INTEIRO no
+    // log do CI. Com `.test()`, a falha imprime `expected false to be true` —
+    // e nenhum valor.
+    const bloco = blocoDoServico(composeConfigDevCru(), 'api');
+    expect(/^ {6}REDIS_URL:\s+redis:\/\/redis:6379$/m.test(bloco)).toBe(true);
+    expect(/^ {6}SMTP_HOST:\s+mailpit$/m.test(bloco)).toBe(true);
+    expect(/^ {6}SMTP_PORT:\s+"?1025"?$/m.test(bloco)).toBe(true);
+    expect(/^ {6}SMTP_SECURE:\s+"?false"?$/m.test(bloco)).toBe(true);
+    // As DUAS credenciais vazias: o valor é `""` (string vazia), e não
+    // ausente — ausente faria o `nodemailer` herdar o valor do `env_file`.
+    expect(/^ {6}SMTP_USER:\s+""$/m.test(bloco)).toBe(true);
+    expect(/^ {6}SMTP_PASSWORD:\s+""$/m.test(bloco)).toBe(true);
+  });
+
+  // pt-BR (T2, 2026-12-03): MUTAÇÃO que a spec anterior deixava passar.
+  //
+  // MEDIDO: trocar `axllent/mailpit:v1.34.1@sha256:…` por
+  // `axllent/mailpit:latest` derrubava ZERO dos testes — nenhuma asserção
+  // olhava o digest das imagens novas. A tag flutuante num serviço que
+  // guarda o conteudo dos emails é exatamente o que o repo pinou por digest
+  // (#74). Este teste é o dente.
+  it('as imagens novas sao pinadas por DIGEST (redis e mailpit)', () => {
+    const base = composeConfig();
+    expect(/image:\s+redis:7\.4-alpine@sha256:[0-9a-f]{64}/.test(base)).toBe(true);
+    const dev = composeConfigDev();
+    expect(/image:\s+axllent\/mailpit:v[\d.]+@sha256:[0-9a-f]{64}/.test(dev)).toBe(true);
+  });
+
+  // pt-BR (T2, 2026-12-03): o `redis` do compose BASE é interno — como o
+  // postgres. Publicar `6379` (mesmo em loopback) abriria a fila para fora
+  // da rede `backend`, e o teste de loopback do overlay NÃO pegaria isso:
+  // ele mede o overlay. Este é o teste que mede o BASE.
+  it('o redis do compose BASE nao publica porta no host', () => {
+    const bloco = blocoDoServico(composeConfig(), 'redis');
+    expect(bloco).not.toBe('');
+    expect(/^ {4}ports:/m.test(bloco)).toBe(false);
+    expect(/^ {4}expose:\n {6}- ['"]?6379['"]?$/m.test(bloco)).toBe(true);
   });
 });

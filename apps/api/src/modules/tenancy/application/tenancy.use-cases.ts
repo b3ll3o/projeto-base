@@ -12,8 +12,15 @@
 // E o caminho do quem JÁ tem conta, que é o comum sob D4 (1 conta, N
 // empresas): `POST /invitations/accept` → aceitaConvite.
 
-import { ForbiddenException, Inject, Injectable, Logger } from '@nestjs/common';
-import { randomBytes } from 'node:crypto';
+import {
+  ForbiddenException,
+  HttpException,
+  HttpStatus,
+  Inject,
+  Injectable,
+  Logger,
+} from '@nestjs/common';
+import { createHash, randomBytes, randomUUID } from 'node:crypto';
 
 import {
   TENANT_ONBOARDING_PORT,
@@ -49,6 +56,12 @@ import {
   NaoAdministraEmpresaException,
 } from '../domain/exceptions/tenancy.exceptions.js';
 import { Email } from '../../users/domain/value-objects/email.vo.js';
+import {
+  JANELA_DE_ENVIO_POR_DESTINATARIO_MS,
+  LIMITE_DE_EMAILS_POR_DESTINATARIO,
+  LIMITE_DE_ENVIO_PORT,
+  type LimiteDeEnvioPort,
+} from '../../auth/domain/ports/limite-de-envio.port.js';
 import { UserId } from '../../users/domain/value-objects/user-id.vo.js';
 import { UserNotFoundException } from '../../users/domain/exceptions/user.exceptions.js';
 import {
@@ -57,7 +70,16 @@ import {
 } from '../../users/domain/ports/user-repository.port.js';
 
 /** Validade do convite. Sem maileiro no repo, 7 dias é o prazo que a pessoa tem de verdade. */
-const VALIDADE_CONVITE_MS = 7 * 24 * 60 * 60 * 1000;
+/**
+ * A VALIDADE do convite: **24 horas**.
+ *
+ * ⚠️ (T11 — email transacional) Era 7 dias — e o prazo caía com o token em
+ * claro na resposta HTTP (quem emitia podia copiar). Com o token saindo
+ * pelo email, um prazo de 7 dias deixaria um convite aceito por uma semana
+ * depois de a pessoa ter esquecido que foi convidada. 24 h é o prazo que o
+ * convite aguenta sem virar lixo.
+ */
+const VALIDADE_CONVITE_MS = 24 * 60 * 60 * 1000;
 
 /**
  * O registro da leitura do inventário — a leitura mais densa em PII do sistema.
@@ -95,6 +117,12 @@ export class TenancyUseCases {
     // membro da empresa pedida.
     @Inject(USUARIO_COM_EMPRESAS_PORT)
     private readonly usuarioComEmpresas: UsuarioComEmpresasRepositoryPort,
+    /**
+     * O limite de envio por destinatário — o mesmo do reset de senha.
+     * ⚠️ (revisão do PR #208) Sem ele, um `gerente` comprometido mandava
+     * email do domínio da empresa para qualquer endereço, sem teto.
+     */
+    @Inject(LIMITE_DE_ENVIO_PORT) private readonly limiteDeEnvio: LimiteDeEnvioPort,
   ) {}
 
   // ───────────────────────── empresa própria ─────────────────────────
@@ -231,28 +259,81 @@ export class TenancyUseCases {
   }
 
   // ───────────────────────── emitir convite ─────────────────────────
+  /**
+   * Emite o convite — e o EMAIL que convida.
+   *
+   * ⚠️ (T11 — email transacional) O TOKEN NÃO VOLTA MAIS: ele sai pelo
+   * email, e a resposta HTTP leva só o prazo. Um token na resposta é um
+   * segredo no log de acesso, no histórico do proxy e no browser de quem
+   * pediu.
+   */
   async emitirConvite(input: {
     tenantId: string;
     convidadorId: string;
     email: string;
-  }): Promise<{ token: string; expiresAt: Date }> {
+  }): Promise<{ expiresAt: Date }> {
     const role = await this.memberships.findRole(input.convidadorId, input.tenantId);
     if (role !== 'gerente') {
       throw new NaoAdministraEmpresaException(input.tenantId);
     }
 
     const token = randomBytes(32).toString('hex');
+    // ⚠️ O QUE É GRAVADO É O HASH: o token cru não vai para o banco.
+    const tokenHash = createHash('sha256').update(token).digest('hex');
     const expiresAt = new Date(Date.now() + VALIDADE_CONVITE_MS);
+    const email = Email.create(input.email).value;
 
-    await this.onboarding.emitirConvite({
-      tenantId: input.tenantId,
-      email: Email.create(input.email).value,
-      role: 'member',
-      token,
-      expiresAt,
-    });
+    // ⚠️ (revisão do PR #208) O LIMITE POR DESTINATÁRIO — o mesmo do reset:
+    // o `@Throttle` protege o IP, e não a caixa de quem recebe. Aqui a
+    // recusa é um 429 (quem convida é autenticado e já sabe o e-mail), e
+    // NENHUM convite é emitido: a reemissão não renova o prazo.
+    const chave = `convite:${email}`;
+    const pode = await this.limiteDeEnvio.registrarEnvio(
+      chave,
+      LIMITE_DE_EMAILS_POR_DESTINATARIO,
+      JANELA_DE_ENVIO_POR_DESTINATARIO_MS,
+    );
+    if (!pode) {
+      throw new HttpException(
+        'limite de emails por destinatário atingido; tente de novo mais tarde',
+        HttpStatus.TOO_MANY_REQUESTS,
+      );
+    }
 
-    return { token, expiresAt };
+    try {
+      await this.onboarding.emitirConvite(
+        {
+          tenantId: input.tenantId,
+          email,
+          role: 'member',
+          tokenHash,
+          expiresAt,
+        },
+        [
+          {
+            id: randomUUID(),
+            template: 'convite',
+            destinatario: { email, nome: null },
+            // ⚠️ O LINK É RELATIVO: quem vira URL absoluta é o worker (que tem o
+            // `APP_URL`), e assim o token NUNCA entra num evento — nem no
+            // payload de um evento, que é o que ED7 mede.
+            payload: { link: `/convite/${token}` },
+            tenantId: input.tenantId,
+            reference: 'tenancy.convite-emitido',
+            criadoEm: new Date(),
+          },
+        ],
+      );
+    } catch (erro) {
+      // ⚠️ (revisão do PR #208) O ENVIO NÃO ACONTECEU (o convite já existia,
+      // o banco falhou): o orçamento é estornado, senão 3 tentativas que não
+      // mandaram nada deixariam a pessoa uma hora sem convite. O estorno que
+      // falha é engolido de propósito — a falha original é a que importa.
+      await this.limiteDeEnvio.estornarEnvio(chave).catch(() => undefined);
+      throw erro;
+    }
+
+    return { expiresAt };
   }
 
   // ───────────────────────── conta nova, por convite ─────────────────────────
@@ -301,7 +382,7 @@ export class TenancyUseCases {
     // (o `@@unique` de `(tenantId, email)` não permite duas), trocando o
     // token. Sem o token, um aceite que começou antes da reemissão consumiria
     // a linha trocada — e o token novo nasceria consumido.
-    return { userId, invitationId: convite.id, token: convite.token };
+    return { userId, invitationId: convite.id, tokenHash: convite.tokenHash };
   }
 
   /**
@@ -317,7 +398,10 @@ export class TenancyUseCases {
     token: string,
     emailDaPessoa: string,
   ): Promise<ConvitePendente> {
-    const convite = await this.onboarding.buscarConvitePorToken(token);
+    // ⚠️ O TOKEN APRESENTADO É HASHEADO antes da busca: é o hash que está
+    // na linha (o token em claro não é gravado).
+    const tokenHash = createHash('sha256').update(token).digest('hex');
+    const convite = await this.onboarding.buscarConvitePorHash(tokenHash);
     if (convite === null) {
       throw new ConviteInvalidoException('nao-encontrado');
     }

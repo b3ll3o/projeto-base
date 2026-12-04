@@ -15,6 +15,8 @@ import { Inject, Injectable } from '@nestjs/common';
 import type { PrismaClient } from '@prisma/client';
 import { PrismaService } from '../../../../shared/infrastructure/prisma/prisma.service.js';
 import { AssinaturaDeMembership } from '../../../../shared/infrastructure/prisma/assinatura-de-membership.js';
+import { gravaEmailsNaOutbox } from '../../../../shared/infrastructure/prisma/grava-emails-na-outbox.js';
+import type { PendingEmail } from '../../../../shared/domain/pending-email.js';
 import {
   type ConviteParaAceitar,
   type ConviteParaEmitir,
@@ -503,7 +505,7 @@ export class PrismaTenantOnboardingRepository implements TenantOnboardingPort {
         // começou ANTES da reemissão marcaria a linha trocada como aceita —
         // e o token novo, que o dono acabou de mandar por e-mail, nasceria
         // consumido (`ja-aceito` para quem o recebeu).
-        where: { id: atual.id, token: convite.token, acceptedAt: null },
+        where: { id: atual.id, tokenHash: convite.tokenHash, acceptedAt: null },
         data: { acceptedAt: new Date() },
       });
       if (consumido.count !== 1) {
@@ -539,7 +541,10 @@ export class PrismaTenantOnboardingRepository implements TenantOnboardingPort {
     });
   }
 
-  async emitirConvite(convite: ConviteParaEmitir): Promise<void> {
+  async emitirConvite(
+    convite: ConviteParaEmitir,
+    emails: readonly PendingEmail[] = [],
+  ): Promise<void> {
     // ⚠️ (#135) A LEITURA vem ANTES do insert, e é ela que decide entre as
     // três saídas:
     //
@@ -567,22 +572,27 @@ export class PrismaTenantOnboardingRepository implements TenantOnboardingPort {
       if (conviteEstaPendente(existente, new Date())) {
         throw new ConviteJaEmitidoException(convite.tenantId, convite.email);
       }
-      await this.reemitirConvite(existente, convite);
+      await this.reemitirConvite(existente, convite, emails);
       return;
     }
 
     try {
-      await comEscopo(this.prisma, escopoDoTenant(convite.tenantId), (tx) =>
-        tx.invitation.create({
+      await comEscopo(this.prisma, escopoDoTenant(convite.tenantId), async (tx) => {
+        await tx.invitation.create({
           data: {
             tenantId: convite.tenantId,
             email: convite.email,
             role: convite.role,
-            token: convite.token,
+            // ⚠️ (T11) O HASH: o token em claro não é gravado.
+            tokenHash: convite.tokenHash,
             expiresAt: convite.expiresAt,
           },
-        }),
-      );
+        });
+        // ⚠️ (T11) O EMAIL DO CONVITE é gravado NA MESMA TRANSAÇÃO da linha
+        // do convite: sem isto, o convite existia e o email não — e a pessoa
+        // nunca saberia que tinha sido convidada.
+        await gravaEmailsNaOutbox(tx, emails);
+      });
     } catch (erro) {
       // Dois uniques existem em `invitations`: `token` e `(tenantId, email)`, e
       // a resposta HTTP correta é DIFERENTE para cada um. Traduzir os dois
@@ -630,14 +640,14 @@ export class PrismaTenantOnboardingRepository implements TenantOnboardingPort {
     email: string,
   ): Promise<{
     id: string;
-    token: string;
+    tokenHash: string;
     acceptedAt: Date | null;
     expiresAt: Date | null;
   } | null> {
     return comEscopo(this.prisma, escopoDoTenant(tenantId), (tx) =>
       tx.invitation.findUnique({
         where: { tenantId_email: { tenantId, email } },
-        select: { id: true, token: true, acceptedAt: true, expiresAt: true },
+        select: { id: true, tokenHash: true, acceptedAt: true, expiresAt: true },
       }),
     );
   }
@@ -654,22 +664,26 @@ export class PrismaTenantOnboardingRepository implements TenantOnboardingPort {
    * leu; se não era, outra emissão ganhou a corrida e o `count` é 0.
    */
   private async reemitirConvite(
-    existente: { id: string; token: string },
+    existente: { id: string; tokenHash: string },
     convite: ConviteParaEmitir,
+    emails: readonly PendingEmail[] = [],
   ): Promise<void> {
-    const reescrito = await comEscopo(this.prisma, escopoDoTenant(convite.tenantId), (tx) =>
-      tx.invitation.updateMany({
-        where: { id: existente.id, token: existente.token },
+    const reescrito = await comEscopo(this.prisma, escopoDoTenant(convite.tenantId), async (tx) => {
+      const resultado = await tx.invitation.updateMany({
+        where: { id: existente.id, tokenHash: existente.tokenHash },
         data: {
-          token: convite.token,
+          tokenHash: convite.tokenHash,
           expiresAt: convite.expiresAt,
           // O convite volta a ser PENDENTE: é um convite novo, com prazo
           // novo, e a pessoa precisa poder aceitá-lo.
           acceptedAt: null,
           version: { increment: 1 },
         },
-      }),
-    );
+      });
+      // ⚠️ (T11) O EMAIL DA REEMISSÃO também é gravado na mesma transação.
+      await gravaEmailsNaOutbox(tx, emails);
+      return resultado;
+    });
     if (reescrito.count !== 1) {
       // Outra emissão ganhou a corrida e trocou o token entre a leitura e
       // a escrita. O estado que o caller queria (um convite PENDENTE para
@@ -695,12 +709,16 @@ export class PrismaTenantOnboardingRepository implements TenantOnboardingPort {
     return encontrado !== null;
   }
 
-  async buscarConvitePorToken(token: string): Promise<ConvitePendente | null> {
+  async buscarConvitePorHash(tokenHash: string): Promise<ConvitePendente | null> {
     // pt-BR (Fase 9 — RLS): escopo de SISTEMA, e é a única leitura do sistema que
-    // é legitimamente ampla. O `token` é a CREDENCIAL: `randomBytes(32)` gerado
-    // fora do banco, impossível de adivinhar e de colidir (`emitirConvite` trata
-    // colisão como erro cru). A query é um `findUnique` por esse token — o
-    // resultado é a linha do convite ou nada.
+    // é legitimamente ampla.
+    //
+    // ⚠️ (T11 — email transacional) A busca é pelo **HASH** do token, e não
+    // pelo token: o segredo em claro não está mais na coluna `token` (que
+    // ninguém escreve), e a comparação é por `tokenHash` — o SHA-256 do token
+    // que a pessoa recebeu. O hash é a CREDENCIAL: `randomBytes(32)` gerado
+    // fora do banco, impossível de adivinhar e de colidir (`emitirConvite`
+    // trata colisão como erro cru).
     //
     // O que isto NÃO é: uma abertura para listar convites de outras empresas. O
     // primeiro `it()` de `prisma-rls.integration.spec.ts` mede o fail-closed do
@@ -708,7 +726,7 @@ export class PrismaTenantOnboardingRepository implements TenantOnboardingPort {
     // aqui — quem achar que é engano lê este comentário antes de mudar.
     const linha = await comEscopoDeSistema((tx) =>
       tx.invitation.findUnique({
-        where: { token },
+        where: { tokenHash },
         select: {
           id: true,
           tenantId: true,
@@ -716,9 +734,10 @@ export class PrismaTenantOnboardingRepository implements TenantOnboardingPort {
           role: true,
           acceptedAt: true,
           expiresAt: true,
-          // ⚠️ (#135) O token vigente vem junto: o aceite precisa levá-lo de
-          // volta, para não consumir uma linha que uma reemissão trocou.
-          token: true,
+          // ⚠️ (#135) O HASH do token vigente vem junto: o aceite precisa
+          // levá-lo de volta, para não consumir uma linha que uma reemissão
+          // trocou.
+          tokenHash: true,
         },
       }),
     );

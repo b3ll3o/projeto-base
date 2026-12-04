@@ -10,4 +10,16 @@
 export interface LoginInput {
   email: string;
   senha: string;
+  /**
+   * O USER-AGENT do cliente — e é ele que diz se o login é de um
+   * dispositivo novo.
+   *
+   * ⚠️ (T9 — email transacional) É **falsificável**: o que o registro
+   * mede é "o cliente mudou de user-agent", e não "a pessoa está em outro
+   * aparelho". O que o recurso compra é a NOTA de um acesso incomum.
+   *
+   * ⚠️ É opcional de propósito: um login sem user-agent (um cliente que
+   * não o envia) não é "dispositivo novo" — seria um email a cada login.
+   */
+  userAgent?: string;
 }

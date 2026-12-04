@@ -1,7 +1,7 @@
 ---
 name: documentacao
-version: 1.0
-updated: 2026-10-29
+version: 1.2
+updated: 2026-12-03
 maintainer: documentation-specialist
 description: "Convenção canônica da documentação da aplicação — a documentação é parte do código: uma unidade de código sem doc canônica é uma lacuna nomeada; um doc que afirma o que o código não faz é defeito P0. Define a matriz de cobertura (unidade → doc dono), a regra do fato único, o frescor verificável, e o gate executável que cobra os dois."
 ---
@@ -174,7 +174,6 @@ acusa a linha para que seja removida.
 
 | Unidade | Motivo |
 |---|---|
-| (nenhuma — a matriz §3 é fechada) | — |
 
 A coluna **Unidade** é o caminho da unidade de código, o mesmo que a matriz
 §3 nomeia: `apps/api/src/modules/<bc>` para um bounded context,
@@ -240,4 +239,6 @@ do diretório de trabalho aplicaria a convenção **real** a um repo de mentira.
 
 | Versão | Data | Mudança |
 |---|---|---|
+| 1.2 | 2026-12-03 | A exceção declarada para `apps/api/src/modules/mail` **sai** — o doc canônico do BC de mail existe ([`docs/api/mail.md`](../../../docs/api/mail.md)), e exceção que não exclui nada é mentira (a §1.2 do AGENTS.md). A entrada do 1.1 fica como histórico datado. |
+| 1.1 | 2026-12-03 | Exceção declarada para `apps/api/src/modules/mail` — o BC de mail entra em T4 (plano do email transacional) e o doc canônico dele é da T13 do mesmo plano. A exceção dá DONO à lacuna; a T13 remove a linha ao criar `docs/api/mail.md`. |
 | 1.0 | 2026-10-29 | Criação. Matriz de cobertura (§3), fato único (§2), frescor (§4), gate `check-doc-coverage` (§5), exceções declaradas (§6). |

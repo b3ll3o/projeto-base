@@ -68,15 +68,22 @@ model User {
   // Relação: um User pertence a 0..1 Profile. Nullable para rollback /
   // usuários legados sem profile. onDelete: Restrict porque o admin precisa
   // reatribuir antes de deletar o Profile.
-  profile       Profile?           @relation(fields: [profileId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  profile             Profile?             @relation(fields: [profileId], references: [id], onDelete: Restrict, onUpdate: Cascade)
   // D4: um User pode estar em N empresas. `users.profile_id` continua valendo
   // (a Fase 4 troca só o caminho de leitura), mas o perfil efetivo passa a ser
   // o do tenant — ver `multi-tenant-specialist` Passo 4.
-  memberships   TenantMembership[]
+  memberships         TenantMembership[]
   // #132: o registro dos refresh tokens emitidos — a tabela que dá ao
   // refresh token um `jti` revogável. A relação é `CASCADE`: apagar a
   // conta (hard delete) apaga os tokens dela.
-  refreshTokens RefreshToken[]
+  refreshTokens       RefreshToken[]
+  // ⚠️ (T3 — email transacional, 2026-12-03) As duas relações novas: os
+  // tokens de recuperação de senha e os dispositivos conhecidos. As duas
+  // são `CASCADE`: apagar a conta (hard delete) apaga o que é dela — e um
+  // token de reset de uma conta que não existe é lixo que o atacante pode
+  // usar para tentar.
+  passwordResetTokens PasswordResetToken[]
+  devices             UserDevice[]
 
   @@index([email])
   @@index([deletedAt])
@@ -165,7 +172,7 @@ model Profile {
   // `timestamp(3)` (sem fuso) e o diff propõe converter a coluna — o que
   // reinterpretava o instante como hora-local (3 h de deslocamento, MEDIDO).
   createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt   DateTime @updatedAt @default(now()) @map("updated_at") @db.Timestamptz(6)
+  updatedAt   DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
   version     Int      @default(1)
 
   tenant         Tenant?            @relation(fields: [tenantId], references: [id], onDelete: Cascade, onUpdate: Cascade)
@@ -199,7 +206,7 @@ model Authorization {
   // ⚠️ (issue #183, prisma-N1-002) `TIMESTAMPTZ` como no `Profile` — a
   // migration `20261016000000` (linhas 31-32) cria as duas colunas com fuso.
   createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt     DateTime @updatedAt @default(now()) @map("updated_at") @db.Timestamptz(6)
+  updatedAt     DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
   version       Int      @default(0)
 
   profile Profile @relation(fields: [profileId], references: [id], onDelete: Cascade, onUpdate: Cascade)
@@ -271,6 +278,33 @@ model TenantMembership {
 // pt-BR (Fase 2 — tenancy, 2026-10-16): a D5 — "empresa própria OU convite".
 // Um convite é POR EMAIL e por tenant: quem aceita precisa existir (ou criar
 // conta) e precisa estar autenticado, então o aceite acontece na Fase 4.
+// ⚠️ (T3 — email transacional, 2026-12-03) O `token_hash` do convite.
+//
+// O token em claro (`token`) existe porque, sem mailer no repo, ele voltava
+// na RESPOSTA do produtor (`POST /tenants/:id/invitations`) — e a resposta
+// HTTP é logada. Com o mailer, o segredo sai pelo EMAIL e a resposta volta
+// sem token (a T11 troca o produtor). A linha guarda o SHA-256 do token.
+//
+// ⚠️ POR QUE SHA-256 E NÃO ARGON2: o token tem entropia alta (256 bits,
+// gerado pelo servidor) — não há dicionário para atacar. Argon2 é para senha,
+// que a pessoa escolhe (e por isso é de baixa entropia). O hash também
+// dispensa "pepper": um pepper quebraria o backfill (a coluna é preenchida
+// por UPDATE, e o pepper morre com o processo).
+//
+// ⚠️ A TRANSIÇÃO TEM 3 PASSOS (a convenção `migracao-de-dados.md`): a coluna
+// nasce NULLABLE (migration `20261203000003`) e o backfill preenche
+// (`20261203000004`). O PASSO 3 — o `SET NOT NULL` — é da T11 do plano, e
+// não desta: o `NOT NULL` aqui quebraria o `POST /tenants/:id/invitations`
+// (o produtor de hoje ainda grava só o token em claro) — e um 500 no
+// cadastro de convite é pior do que uma coluna nullable por mais um PR.
+// A coluna `token` também só é dropada na T11, quando o código já lê por
+// hash.
+//
+// ⚠️ O COMENTÁRIO CURTO fica no campo, e o longo aqui: a auditoria de audit
+// fields (`prisma-audit`, Passo 5) mede os campos de auditoria nas 30
+// LINHAS após o `model` — e um comentário longo dentro do model empurra o
+// `createdAt` para fora da janela, e o auditor acusa "missing audit fields"
+// num model que tem os três.
 model Invitation {
   id         String    @id @default(uuid()) @db.Uuid
   tenantId   String    @map("tenant_id") @db.Uuid
@@ -282,7 +316,14 @@ model Invitation {
   // saiu continua no histórico dela — e aí o furo é real. O token é o que
   // prova que o convite foi emitido. Sem mailer no repo, o token volta na
   // resposta do produtor (`POST /tenants/:id/invitations`).
-  token      String    @unique @map("token")
+  // ⚠️ (T11) O token em claro vira NULLABLE, e NINGUÉM o escreve mais —
+  // a explicação longa está acima do model.
+  token      String?   @unique @map("token")
+  // O HASH do token (SHA-256) — a explicação longa está acima do model.
+  // ⚠️ (T11) OBRIGATÓRIO: o código escreve o hash em TODO convite novo, e
+  // o backfill preencheu os antigos. O `SET NOT NULL` é a migration
+  // `20261203000008`.
+  tokenHash  String    @unique @map("token_hash")
   // NULL = pendente. Preenchido = já consumida (aceite). Não há `revokedAt`
   // nesta fase: revogar é um DELETE, e o histórico de convite não é dado
   // regulado aqui.
@@ -297,6 +338,151 @@ model Invitation {
   @@unique([tenantId, email])
   @@index([tenantId])
   @@map("invitations")
+}
+
+// pt-BR (T3 — email transacional, 2026-12-03): a OUTBOX de email.
+//
+// A REGRA que a tabela existe para servir: o email NUNCA é enviado dentro da
+// transação da mutação de negócio. A linha é GRAVADA na mesma transação da
+// mutação (é o que fecha ED8 — ou os dois acontecem, ou nenhum), e o ENVIO
+// acontece depois, por um worker que reclama a linha.
+//
+// A alternativa (enviar dentro da transação) tem dois defeitos que a
+// outbox não tem: o SMTP lento segura a transação aberta, e um crash entre o
+// envio e o commit manda o email de uma mutação que NUNCA EXISTIU.
+//
+// ⚠️ O `payload` GUARDA O TOKEN CRU do reset de senha, em claro, até a poda.
+// É o preço do envio confiável: o segredo não pode ir no evento (ED7 mede o
+// nome do campo) nem na fila (o job leva só o id). A retenção — a poda do que
+// já foi enviado — é a tarefa que fecha esse furo, e ela está registrada
+// como pendência com dono.
+model EmailOutbox {
+  // ⚠️ (issue #183, prisma-N1-003) DEFAULT do BANCO (`gen_random_uuid()`), como
+  // em `UserHistory` — o `@default(uuid())` do Prisma é client-side e
+  // materializa "UUID NOT NULL" sem DEFAULT.
+  id             String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  // O NOME do template — o que o worker renderiza. O catálogo de templates
+  // vive no BC de email (`modules/mail/infrastructure/design/templates.ts`).
+  template       String
+  // O destinatário. O e-mail é NORMALIZADO (trim + toLowerCase) pelo mesmo
+  // value object que o cadastro usa — a comparação do rate limit e a
+  // deduplicação dependem de a forma ser uma só.
+  recipientEmail String    @map("recipient_email")
+  recipientName  String?   @map("recipient_name")
+  // DE ONDE veio o pedido — o nome do evento, ou `null` (reset de senha).
+  reference      String?
+  // O CONTEÚDO que o template renderiza.
+  payload        Json
+  // NULL = email GLOBAL (reset, login novo, bloqueio); preenchido = email DE
+  // EMPRESA (o convite). Quem preenche é o PRODUTOR, nunca o worker.
+  tenantId       String?   @map("tenant_id") @db.Uuid
+  // O ciclo: o DISPATCHER reclamou, o ENVIO aconteceu, ou o envio FALHOU. A
+  // CHECK do banco proíbe `sent_at` e `failed_at` juntos.
+  dispatchedAt   DateTime? @map("dispatched_at") @db.Timestamptz(6)
+  sentAt         DateTime? @map("sent_at") @db.Timestamptz(6)
+  failedAt       DateTime? @map("failed_at") @db.Timestamptz(6)
+  // A CAUSA da falha, em texto curto — e SEM o link do reset (o token).
+  error          String?
+  // ⚠️ (issue #183, prisma-N1-002) `TIMESTAMPTZ` como no `Profile` — sem
+  // `@db`, o Prisma mapeia para `timestamp(3)` (sem fuso) e o diff propõe
+  // converter a coluna.
+  createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+  version        Int       @default(1)
+
+  // O dispatcher varre por aqui: as linhas que NINGUÉM reclamou.
+  // ⚠️ O reclaim (claim órfão) usa TAMBÉM o índice parcial
+  // `email_outbox_pendentes_idx` (migration `20261204000000`), que o Prisma
+  // não expressa — um `migrate dev` que proponha removê-lo está errado.
+  @@index([dispatchedAt, createdAt])
+  // O índice por destinatário — a consulta "o que há para este e-mail?".
+  // (O limite por destinatário NÃO conta a outbox: a linha é apagada depois
+  // do envio; ele conta `envios_por_destinatario`.)
+  @@index([recipientEmail, createdAt])
+  // A RLS filtra por `tenant_id`.
+  @@index([tenantId])
+  @@map("email_outbox")
+}
+
+// pt-BR (revisão do PR #208, 2026-12-04): o REGISTRO dos envios autorizados
+// pelo limite por destinatário. A chave é `<fluxo>:<e-mail>`; a linha é
+// apagada quando sai da janela (o adapter poda na própria transação), então
+// a tabela não cresce para sempre. Migration `20261204000000`.
+model EnvioPorDestinatario {
+  id       String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  chave    String
+  criadoEm DateTime @default(now()) @map("criado_em") @db.Timestamptz(6)
+
+  @@index([chave, criadoEm])
+  // A poda é por janela (todas as chaves): sem este índice ela seria um
+  // Seq Scan a cada pedido.
+  @@index([criadoEm])
+  @@map("envios_por_destinatario")
+}
+
+// pt-BR (T3 — email transacional, 2026-12-03): o TOKEN de recuperação de senha.
+//
+// ⚠️ O TOKEN CRU NÃO FICA AQUI. Fica o SHA-256 (`token_hash`): o token de 256
+// bits tem entropia alta, então o hash dispensa argon2 (argon2 é para senha,
+// que o usuário escolhe — e por isso é de baixa entropia) e dispensa pepper (que
+// quebraria o backfill).
+//
+// A tabela NÃO tem `tenant_id` e NÃO tem RLS: o escopo do token é a CONTA,
+// não a empresa — e uma policy que não filtra nada é pior do que nenhuma.
+// O alcance real da tabela é o `REVOKE` da migration.
+model PasswordResetToken {
+  // ⚠️ (issue #183, prisma-N1-003) DEFAULT do BANCO, como em `UserHistory`.
+  id        String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId    String    @map("user_id") @db.Uuid
+  // O SHA-256 do token cru, em hex. UNIQUE: o token é o que prova o pedido.
+  tokenHash String    @unique @map("token_hash")
+  // A VALIDADE do token (15 minutos). O token expirado é lixo que a poda
+  // leva — e a poda é o que impede a tabela de crescer para sempre.
+  expiresAt DateTime  @map("expires_at") @db.Timestamptz(6)
+  // O CONSUMO é único e atômico: o reset marca `used_at` com um UPDATE que
+  // só bate em linha sem `used_at` (`WHERE used_at IS NULL`) — dois resets
+  // simultâneos com o mesmo token: um ganha, o outro pega 0 linhas.
+  usedAt    DateTime? @map("used_at") @db.Timestamptz(6)
+  // ⚠️ (issue #183, prisma-N1-002) `TIMESTAMPTZ` como no `Profile`.
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+  version   Int       @default(1)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+
+  @@index([userId, expiresAt])
+  @@map("password_reset_tokens")
+}
+
+// pt-BR (T3 — email transacional, 2026-12-03): os DISPOSITIVOS conhecidos.
+//
+// A BASE do gatilho "login em dispositivo novo": sem esta tabela, o nome do
+// dispositivo não tem de onde sair, e o email seria um palpite.
+//
+// ⚠️ O QUE NÃO FICA AQUI: o USER-AGENT em claro. Ele é fingerprint de
+// navegador — dado pessoal, e dado que muda sozinho (versão do navegador,
+// sistema operacional). O que fica é o SHA-256 dele, que serve para PERGUNTAR
+// "é o mesmo dispositivo? e não como ele é".
+model UserDevice {
+  // ⚠️ (issue #183, prisma-N1-003) DEFAULT do BANCO, como em `UserHistory`.
+  id         String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId     String   @map("user_id") @db.Uuid
+  // O SHA-256 do user-agent. UNIQUE por usuário: o mesmo dispositivo não é
+  // contado duas vezes.
+  deviceHash String   @map("device_hash")
+  // A ÚLTIMA vez que este dispositivo autenticou. É o que responde "quando
+  // essa pessoa usou o celular".
+  lastSeenAt DateTime @default(now()) @map("last_seen_at") @db.Timestamptz(6)
+  // ⚠️ (issue #183, prisma-N1-002) `TIMESTAMPTZ` como no `Profile`.
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt  DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+  version    Int      @default(1)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+
+  @@unique([userId, deviceHash])
+  @@index([userId])
+  @@map("user_devices")
 }
 
 // pt-BR (feature-flags, 2026-10-18 — decisão D1): o estado das functionalities
@@ -322,7 +508,7 @@ model FeatureFlag {
   // ⚠️ (issue #183, prisma-N1-002) `TIMESTAMPTZ` como no `Profile` — a
   // migration `20261020000006_feature_flags` (linhas 47-48) cria as duas com fuso.
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt DateTime @updatedAt @default(now()) @map("updated_at") @db.Timestamptz(6)
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
   version   Int      @default(1)
 
   @@map("feature_flags")
@@ -452,11 +638,11 @@ model IdempotencyKey {
 // da migration: só a credencial de SISTEMA e o dono chegam aqui.
 model TentativaDeLogin {
   // O e-mail NORMALIZADO da conta tentada.
-  email String @id
+  email             String   @id
   // O contador dentro da janela.
-  tentativas Int @default(0)
+  tentativas        Int      @default(0)
   // O começo da janela: quando expira, o contador zera.
-  janelaIniciadaEm DateTime @default(now()) @map("janela_iniciada_em") @db.Timestamptz(6)
+  janelaIniciadaEm  DateTime @default(now()) @map("janela_iniciada_em") @db.Timestamptz(6)
   // O instante da última falha.
   ultimaTentativaEm DateTime @default(now()) @map("ultima_tentativa_em") @db.Timestamptz(6)
 

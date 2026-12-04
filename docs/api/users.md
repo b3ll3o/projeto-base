@@ -9,10 +9,10 @@
 > Medido em 2026-11-17: os 8 endpoints deste BC conferem com
 > `apps/api/openapi.json`. Contagem por
 > `grep -hoE "@(Get|Post|Patch|Put|Delete)\(" apps/api/src/modules/users/infrastructure/http/*.controller.ts | wc -l`
-> → `8`. O contrato inteiro tem 25 paths e 31 operações
-> (`node -e "const d=require('./apps/api/openapi.json');console.log(Object.keys(d.paths).length)"` → `25`;
-> `node -e "const d=require('./apps/api/openapi.json');console.log(Object.values(d.paths).flatMap(p=>Object.keys(p).filter(k=>['get','post','put','patch','delete'].includes(k))).length)"` → `31`),
-> das quais 8 são de `users` — as outras 23 são `auth` (4), `tenancy` (6),
+> → `8`. O contrato inteiro tem 27 paths e 33 operações
+> (`node -e "const d=require('./apps/api/openapi.json');console.log(Object.keys(d.paths).length)"` → `27`;
+> `node -e "const d=require('./apps/api/openapi.json');console.log(Object.values(d.paths).flatMap(p=>Object.keys(p).filter(k=>['get','post','put','patch','delete'].includes(k))).length)"` → `33`),
+> das quais 8 são de `users` — as outras 25 são `auth` (6), `tenancy` (6),
 > `profiles` (10), `feature-flags` (2) e `health` (1). A conferência é manual:
 > nada impede que a tabela derive do contrato.
 > Spec de design: [`docs/superpowers/specs/2026-09-21-cadastro-usuario-com-auditoria-04-contrato-http.md`](../superpowers/specs/2026-09-21-cadastro-usuario-com-auditoria-04-contrato-http.md).

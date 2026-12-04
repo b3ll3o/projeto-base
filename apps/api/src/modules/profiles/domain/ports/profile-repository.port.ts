@@ -14,6 +14,8 @@ import type { ProfileSlug } from '../value-objects/profile-slug.vo.js';
 
 export const PROFILE_REPOSITORY_PORT = Symbol('ProfileRepositoryPort');
 
+import type { PendingEmail } from '../../../../shared/domain/pending-email.js';
+
 export interface ProfileRepositoryPort {
   /**
    * pt-BR (Fase 9 — RLS): `tenantId` é o ESCOPO DA SESSÃO, o mesmo `null` de
@@ -46,7 +48,7 @@ export interface ProfileRepositoryPort {
    * Passar `string` devolve só os perfis DAQUELA empresa.
    */
   list(tenantId: string | null): Promise<Profile[]>;
-  save(profile: Profile): Promise<Profile>;
+  save(profile: Profile, emails?: readonly PendingEmail[]): Promise<Profile>;
   /** Mesmo `tenantId` de `findById`: o escopo da sessão que apaga. */
   delete(id: ProfileId, tenantId: string | null): Promise<void>;
 }

@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { Test } from '@nestjs/testing';
+import { EventsModule } from '../../shared/infrastructure/events/events.module.js';
 import { UsersModule } from './users.module.js';
 import { UserUseCases, USER_USE_CASES } from './application/user-use-cases.js';
 import { USER_REPOSITORY_PORT } from './domain/ports/user-repository.port.js';
@@ -11,7 +12,7 @@ import { PrismaModule } from '../../shared/infrastructure/prisma/prisma.module.j
 describe('UsersModule (DI wiring)', () => {
   it('compila e resolve o grafo de DI', async () => {
     const moduleRef = await Test.createTestingModule({
-      imports: [PrismaModule, UsersModule],
+      imports: [EventsModule, PrismaModule, UsersModule],
     }).compile();
 
     expect(moduleRef.get(USER_USE_CASES)).toBeInstanceOf(UserUseCases);

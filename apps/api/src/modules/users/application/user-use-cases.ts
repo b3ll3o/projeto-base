@@ -26,6 +26,10 @@ import type {
 } from '../../../shared/audit/application/audit-service.port.js';
 import { AuditContextStore } from '../../../shared/audit/shared/audit-context-store.js';
 import { paraRegistro } from '../../../shared/domain/para-registro.js';
+import { EVENT_PUBLISHER_PORT } from '../../../shared/domain/event-publisher.port.js';
+import type { EventPublisherPort } from '../../../shared/domain/event-publisher.port.js';
+import type { DomainEvent } from '../../../shared/domain/domain-event.js';
+import type { PendingEmail } from '../../../shared/domain/pending-email.js';
 import { TENANCY_USE_CASES } from '../../tenancy/application/tenancy.use-cases.js';
 import {
   ehAdministradorDeSistema,
@@ -117,6 +121,15 @@ export class UserUseCases {
     @Inject(AUDIT_SERVICE_PORT) private readonly auditService: AuditServicePort,
     @Inject(PASSWORD_HASHER_PORT) private readonly passwordHasher: PasswordHasherPort,
     @Inject(TENANCY_USE_CASES) private readonly tenancy: TenancyUseCases,
+    /**
+     * O PUBLICADOR DE EVENTOS — é por ele que o email vira linha da outbox.
+     *
+     * ⚠️ O use case não chama o port de email: ele PUBLICA o evento, e o
+     * handler do BC de mail devolve o `PendingEmail[]`. É essa separação que
+     * a ED5 mede — e é ela que mantém o BC de `users` sem conhecer o BC de
+     * mail.
+     */
+    @Inject(EVENT_PUBLISHER_PORT) private readonly publisher: EventPublisherPort,
   ) {}
 
   // ----- CREATE -----
@@ -162,6 +175,11 @@ export class UserUseCases {
       agora: ctx.timestamp,
     });
 
+    // ⚠️ OS EVENTOS SÃO PUXADOS UMA VEZ, AQUI: `pullEvents()` esvazia o
+    // agregado, e puxar de novo (para a auditoria, para o email) devolveria
+    // uma lista VAZIA — e o email sumiria sem erro nenhum.
+    const eventos = user.pullEvents();
+
     // 5. Persistir (INSERT, expectedVersion=0)
     //
     //    Fase 5 (D5): COM destino, o `users` NÃO é escrito por este
@@ -175,9 +193,7 @@ export class UserUseCases {
     if (input.destino === undefined) {
       // ⚠️ (issue #184) A auditoria viaja DENTRO da escrita: a mutação e o
       // registro do histórico são a MESMA transação.
-      await this.userRepo.save(user, 0, tenantId, {
-        historico: this.registrosDeAuditoria(user),
-      });
+      await this.salvar(user, 0, tenantId, eventos);
     } else {
       const usuario = {
         id: user.id().value,
@@ -213,7 +229,7 @@ export class UserUseCases {
     // cliente leva 500; repetir o cadastro dá "email já em uso"). Dono: quem
     // mexer no port de tenancy. Sem dono declarado, isto é dívida silenciosa.
     if (input.destino !== undefined) {
-      for (const registro of this.registrosDeAuditoria(user)) {
+      for (const registro of this.registrosDeAuditoria(user, eventos)) {
         await this.auditService.record(
           {
             entityName: 'User',
@@ -424,9 +440,7 @@ export class UserUseCases {
     } catch (e) {
       this.translateDomainException(e, 'User', id.value);
     }
-    await this.userRepo.save(user, input.expectedVersion, tenantId, {
-      historico: this.registrosDeAuditoria(user),
-    });
+    await this.salvar(user, input.expectedVersion, tenantId);
     return toUserOutput(user);
   }
 
@@ -456,9 +470,7 @@ export class UserUseCases {
     } catch (e) {
       this.translateDomainException(e, 'User', id.value);
     }
-    await this.userRepo.save(user, input.expectedVersion, tenantId, {
-      historico: this.registrosDeAuditoria(user),
-    });
+    await this.salvar(user, input.expectedVersion, tenantId);
     return toUserOutput(user);
   }
 
@@ -484,14 +496,23 @@ export class UserUseCases {
     // transação da mutação — eram DUAS antes (o `save` e o `archive` abriam
     // transações diferentes), e um soft-delete sem arquivo é um registro que
     // não volta.
-    await this.userRepo.save(user, input.expectedVersion, tenantId, {
-      historico: this.registrosDeAuditoria(user),
-      arquivo: {
-        version: user.version(),
-        snapshot: toUserOutput(user) as unknown as Record<string, unknown>,
-        reason: input.reason,
+    // ⚠️ OS EVENTOS SÃO PUXADOS UMA VEZ (o `pullEvents` esvazia o agregado):
+    // a auditoria e o email leem a MESMA lista de eventos.
+    const eventos = user.pullEvents();
+    await this.userRepo.save(
+      user,
+      input.expectedVersion,
+      tenantId,
+      {
+        historico: this.registrosDeAuditoria(user, eventos),
+        arquivo: {
+          version: user.version(),
+          snapshot: toUserOutput(user) as unknown as Record<string, unknown>,
+          reason: input.reason,
+        },
       },
-    });
+      await this.publicarEmails(eventos, tenantId),
+    );
 
     return toUserOutput(user);
   }
@@ -520,9 +541,7 @@ export class UserUseCases {
     } catch (e) {
       this.translateDomainException(e, 'User', id.value);
     }
-    await this.userRepo.save(user, input.expectedVersion, tenantId, {
-      historico: this.registrosDeAuditoria(user),
-    });
+    await this.salvar(user, input.expectedVersion, tenantId);
     return toUserOutput(user);
   }
 
@@ -543,8 +562,52 @@ export class UserUseCases {
    * e são gravados na MESMA transação da mutação — ou os dois acontecem, ou
    * nenhum.
    */
-  private registrosDeAuditoria(user: User): LinhaDeHistoricoDaEscrita[] {
-    const events = user.pullEvents();
+  /**
+   * SALVA — e publica o email na MESMA transação da mutação.
+   *
+   * ⚠️ POR QUE UM MÉTODO E NÃO TRÊS CHAMADAS SOLTAS: o `save()` é o ponto
+   * onde a mutação vira escrita, e é ali que a ED8 é fechada — a linha da
+   * outbox é gravada NA TRANSAÇÃO que o repositório abre. O use case entrega
+   * o que o handler produziu; o repositório grava, junto da mutação.
+   *
+   * ⚠️ OS EVENTOS SÃO PUXADOS UMA VEZ: `pullEvents()` esvazia o agregado, e
+   * puxar duas vezes (uma para a auditoria, outra para o email) faria a
+   * segunda vir vazia — e o email sumiria sem erro.
+   */
+  private async salvar(
+    user: User,
+    expectedVersion: number,
+    tenantId: string | null,
+    eventos: readonly DomainEvent[] = user.pullEvents(),
+  ): Promise<User> {
+    const auditoria = this.registrosDeAuditoria(user, eventos);
+    const emails = await this.publicarEmails(eventos, tenantId);
+    return this.userRepo.save(user, expectedVersion, tenantId, { historico: auditoria }, emails);
+  }
+
+  /**
+   * PUBLICA os eventos e devolve os emails pendentes.
+   *
+   * ⚠️ O ESCOPO DO EMAIL É O DA MUTAÇÃO: a linha da outbox registra de quem
+   * é o email, e quem sabe o escopo em que a mutação roda é a mutação. O
+   * handler não decide — e a razão é a RLS: a linha GLOBAL (`tenant_id`
+   * NULL) é invisível para a sessão de uma empresa, e uma sessão de empresa
+   * NÃO pode gravar uma linha global (a policy de inserção é fail-closed
+   * também). Sem esta regra, criar uma conta DENTRO de uma empresa falharia
+   * no INSERT da outbox — a mutação inteira cairia por causa de um email.
+   */
+  private async publicarEmails(
+    eventos: readonly DomainEvent[],
+    tenantId: string | null,
+  ): Promise<PendingEmail[]> {
+    const pendentes = await this.publisher.publicar([...eventos]);
+    return pendentes.map((email) => ({ ...email, tenantId }));
+  }
+
+  private registrosDeAuditoria(
+    user: User,
+    events: readonly DomainEvent[],
+  ): LinhaDeHistoricoDaEscrita[] {
     return events.map((ev) => {
       const op = mapEventNameToOperation(ev.eventName);
       const previousVersion = extractPreviousVersion(
@@ -591,16 +654,41 @@ export class UserUseCases {
   }
 }
 
+/**
+ * A AÇÃO do evento — `users.user.created.v2` → `created`.
+ *
+ * ⚠️ POR QUE NÃO `endsWith('.created.v1')`: o nome do evento carrega a
+ * VERSÃO, e a versão SOBE quando o contrato muda (ED1). Casar pela versão
+ * quebra em silêncio na próxima versão — e o `throw` de baixo, que é o que
+ * denuncia um evento sem mapeamento, viraria o primeiro aviso de um defeito
+ * que ninguém veria.
+ *
+ * ⚠️ A AÇÃO é o pedaço ESTÁVEL do nome: o formato canônico é
+ * `<bc>.<agregado>.<ação>.vN` (a regra ED1), e a ação é o terceiro
+ * segmento.
+ */
+function acaoDoEvento(eventName: string): string {
+  const achado = /\.([a-z][a-z-]*)\.v\d+$/.exec(eventName);
+  return achado?.[1] ?? '';
+}
+
 function mapEventNameToOperation(eventName: string): AuditOperation {
-  if (eventName.endsWith('.created.v1')) return 'INSERT';
-  if (eventName.endsWith('.updated.v1')) return 'UPDATE';
-  if (eventName.endsWith('.deleted.v1')) return 'DELETE';
-  if (eventName.endsWith('.restored.v1')) return 'RESTORE';
-  throw new Error(`Operação desconhecida para eventName: ${eventName}`);
+  switch (acaoDoEvento(eventName)) {
+    case 'created':
+      return 'INSERT';
+    case 'updated':
+      return 'UPDATE';
+    case 'deleted':
+      return 'DELETE';
+    case 'restored':
+      return 'RESTORE';
+    default:
+      throw new Error(`Operação desconhecida para eventName: ${eventName}`);
+  }
 }
 
 function extractPreviousVersion(ev: { eventName: string; [k: string]: unknown }): number | null {
-  if (ev.eventName.endsWith('.created.v1')) return null;
+  if (acaoDoEvento(ev.eventName) === 'created') return null;
   if ('previousVersion' in ev && typeof ev.previousVersion === 'number') return ev.previousVersion;
   if ('restoredFromVersion' in ev && typeof ev.restoredFromVersion === 'number') {
     return ev.restoredFromVersion;
@@ -612,7 +700,8 @@ function extractReason(ev: { eventName: string; [k: string]: unknown }): string 
   // ⚠️ A EXCLUSÃO e a RESTAURAÇÃO: as duas carregam o motivo. Antes, só a
   // exclusão carregava — e o motivo que a API aceitava na restauração era
   // descartado (MEDIDO 2026-11-17 na revisão do PR #171).
-  const temMotivo = ev.eventName.endsWith('.deleted.v1') || ev.eventName.endsWith('.restored.v1');
+  const acao = acaoDoEvento(ev.eventName);
+  const temMotivo = acao === 'deleted' || acao === 'restored';
   if (temMotivo && 'reason' in ev) {
     return (ev as unknown as { reason: string | null }).reason;
   }

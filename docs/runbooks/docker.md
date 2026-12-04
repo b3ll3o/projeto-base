@@ -37,7 +37,7 @@ Mudanças em `apps/api/src/` → `tsx watch` recarrega; `apps/web/app/` → Fast
 O `.env` e o `.env.production` da raiz são **gitignored** — o conteúdo deles é local
 de cada máquina, então este runbook **não** publica a contagem de chaves que cada
 um tem. O que é verdade para todo mundo está no template versionado
-(`.env.production.example`, **17** chaves — `grep -cE '^[A-Z][A-Z0-9_]*='
+(`.env.production.example`, **25** chaves — `grep -cE '^[A-Z][A-Z0-9_]*='
 .env.production.example`), e é o que o compose e a API esperam.
 
 ⚠️ **DUAS conexões desde a Fase 9 (RLS).** A da APLICAÇÃO tem de ser o papel
@@ -97,6 +97,22 @@ migration precisa de posse das tabelas para criar o papel e as policies. E a
 Portas publicadas: api `3000`, web `3001`, otel `4317`/`4318` (perfil
 observabilidade), Grafana `3300` e Prometheus `9090` — as três últimas **só em
 `127.0.0.1`**.
+
+No overlay de DEV (`docker-compose.dev.yml`), o `redis` publica `6379` e o
+`mailpit` publica `1025` (SMTP) e `8025` (UI) — **todas em `127.0.0.1`**. As
+**três** portas são parametrizadas (`REDIS_PORT`, `MAILPIT_SMTP_PORT`,
+`MAILPIT_UI_PORT`, default `6379`/`1025`/`8025`) porque elas colidem com as de
+outro projeto na mesma máquina — MEDIDO 2026-12-03: `6379` com um
+`redis-server` nativo da máquina e `1025`/`8025` com um `mailpit` de outro
+projeto. Quem tem o conflito exporta antes do `up`:
+
+```bash
+REDIS_PORT=6380 MAILPIT_SMTP_PORT=2525 MAILPIT_UI_PORT=8525 \
+  docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d
+```
+
+No **compose base** (prod) o `redis` NÃO publica porta nenhuma — só `expose`,
+como o `postgres`. A fila é interna à rede `backend`.
 
 ### §2.2 O que já foi corrigido (e o que o CI não prova)
 

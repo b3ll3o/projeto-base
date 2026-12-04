@@ -25,9 +25,11 @@ evento, escrever o handler) é papel do **agent**, não da skill.
 - Gate: `.tooling/scripts/ci/check-event-driven.ts` (registrado no preflight,
   camadas A e B)
 - Registro: `.tooling/scripts/ci/excecoes-event-driven.json`
-- Medido: **7 eventos** de domínio, em **2 módulos** (`users` com 4,
-  `profiles` com 3); **0** com consumidor na camada `application`; **1** escrita de efeito
-  colateral direto na camada `application`
+- Medido (2026-12-03, PR #208): **9 eventos** de domínio, em **3 módulos**
+  (`users` com 4, `profiles` com 3, `auth` com 2); **9** com consumidor na
+  camada `application` (um handler por evento, em
+  `modules/mail/application/handlers/`); **1** escrita de efeito colateral
+  direto na camada `application`
 
 ## Decisões fechadas que o agente herda
 
@@ -50,3 +52,27 @@ evento, escrever o handler) é papel do **agent**, não da skill.
 - Se o **handler faz** o que promete — o gate prova que ele existe
 - Se o **payload basta** ao consumidor — o evento hoje quase não carrega dado
 - A **atomicidade** (ED8) — é do spec de integração, não do gate
+
+## 2026-12-03 — O NOME DO EVENTO É DERIVADO DO CAMINHO (PR #208)
+
+⚠️ **O `eventName` é `<bc>.<agregado>.<ação>.vN`, e o gate deriva o esperado
+do CAMINHO do arquivo** — o agregado é o PRIMEIRO token do nome do arquivo e
+a ação é o resto:
+
+| arquivo | `eventName` |
+|---------|------------|
+| `users/domain/events/user-created.event.ts` | `users.user.created.v2` |
+| `profiles/domain/events/profile-created.event.ts` | `profiles.profile.created.v2` |
+| `auth/domain/events/login-em-dispositivo-novo.event.ts` | `auth.login.em-dispositivo-novo.v1` |
+| `auth/domain/events/conta-bloqueada.event.ts` | `auth.conta.bloqueada.v1` |
+
+⚠️ E **todo evento de domínio carrega `version`** (o número) — não só o nome.
+
+⚠️ **ED3 mede onde o evento é CONSTRUÍDO**: `new XEvent(` não pode aparecer na
+camada de `application` nem na de `infrastructure/http` — o evento é do
+DOMÍNIO, e um serviço de domínio (que não tem estado) o constrói.
+
+⚠️ E **ED7 mede o NOME do campo declarado**: `email`, `nome` e `dispositivo`
+passam; `token`, `senha` e `secret` reprovam. (O token cru NUNCA entra no
+evento: o que viaja é o caminho RELATIVO do link, e quem vira URL absoluta é o
+worker — que tem o `APP_URL`.)

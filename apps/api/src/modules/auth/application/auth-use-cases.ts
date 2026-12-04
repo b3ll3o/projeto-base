@@ -46,6 +46,30 @@ import {
   type RefreshTokenRepositoryPort,
 } from '../domain/ports/refresh-token-repository.port.js';
 import { Email } from '../../users/domain/value-objects/email.vo.js';
+import { PasswordHash } from '../../users/domain/value-objects/password-hash.vo.js';
+import type { DomainEvent } from '../../../shared/domain/domain-event.js';
+import {
+  EVENT_PUBLISHER_PORT,
+  type EventPublisherPort,
+} from '../../../shared/domain/event-publisher.port.js';
+import {
+  PENDENCIA_DE_EMAIL_PORT,
+  type PendenciaDeEmailPort,
+} from '../../../shared/domain/pendencia-de-email.port.js';
+import { DISPOSITIVO_PORT, type DispositivoPort } from '../domain/ports/dispositivo.port.js';
+import { RegistroDeDispositivo } from '../domain/registro-de-dispositivo.js';
+import { eventoDeContaBloqueada } from '../domain/travamento-de-conta.js';
+import { createHash, randomUUID } from 'node:crypto';
+import {
+  PASSWORD_RESET_TOKEN_PORT,
+  type PasswordResetTokenPort,
+} from '../domain/ports/password-reset-token.port.js';
+import {
+  JANELA_DE_ENVIO_POR_DESTINATARIO_MS,
+  LIMITE_DE_EMAILS_POR_DESTINATARIO,
+  LIMITE_DE_ENVIO_PORT,
+  type LimiteDeEnvioPort,
+} from '../domain/ports/limite-de-envio.port.js';
 import { UserId } from '../../users/domain/value-objects/user-id.vo.js';
 import {
   PASSWORD_HASHER_PORT,
@@ -103,6 +127,9 @@ let hashIsca: Promise<string> | null = null;
  * aparece em produção, no primeiro login (é o mesmo modo de falha que
  * o `UserUseCases` documenta no construtor).
  */
+/** A VALIDADE do token de recuperação: 15 minutos. */
+const VALIDADE_DO_RESET_DE_SENHA_MS = 15 * 60 * 1000;
+
 @Injectable()
 export class AuthUseCases {
   constructor(
@@ -112,6 +139,24 @@ export class AuthUseCases {
     @Inject(REFRESH_TOKEN_REPOSITORY_PORT)
     private readonly refreshTokens: RefreshTokenRepositoryPort,
     @Inject(LOGIN_LOCKOUT_PORT) private readonly loginLockout: LoginLockoutPort,
+    /**
+     * O PUBLICADOR de eventos — é por ele que o aviso de "dispositivo novo" e
+     * o de "conta bloqueada" viram email.
+     */
+    @Inject(EVENT_PUBLISHER_PORT) private readonly publisher: EventPublisherPort,
+    /**
+     * O PORT das pendências de email — o login não tem mutação para ser
+     * atômica com (nada muda na conta), então o email sai pela própria
+     * transação do port.
+     */
+    @Inject(PENDENCIA_DE_EMAIL_PORT) private readonly pendencias: PendenciaDeEmailPort,
+    /** Os DISPOSITIVOS conhecidos — a base do "login em dispositivo novo". */
+    @Inject(DISPOSITIVO_PORT) private readonly dispositivos: DispositivoPort,
+    /** Os tokens de recuperação de senha. */
+    @Inject(PASSWORD_RESET_TOKEN_PORT)
+    private readonly resetTokens: PasswordResetTokenPort,
+    /** O limite de envio por destinatário. */
+    @Inject(LIMITE_DE_ENVIO_PORT) private readonly limiteDeEnvio: LimiteDeEnvioPort,
   ) {}
 
   // ─── login ───────────────────────────────────────────────────────────────
@@ -160,6 +205,28 @@ export class AuthUseCases {
       // existentes, o tempo do `findByEmail` viraria um oráculo de existência
       // (e o NIST valeria só para quem já sabia o nome).
       await this.loginLockout.registrarFalha(email.value);
+
+      // ⚠️ (T9 — email transacional) A CONTA ACABOU DE TRAVAR — e o aviso
+      // é o que permite à vítima agir. ⚠️ O evento só sai quando a conta
+      // EXISTE (não há quem avisar de uma conta que não existe), e só
+      // quando o contador CHEGOU ao limite: a partir daí, a contagem não
+      // cresce mais (o lockout é consultado ANTES da senha), e cada
+      // tentativa nova repetiria o mesmo email.
+      if (user !== null && !user.isDeleted()) {
+        const contagem = await this.loginLockout.tentativas(email.value);
+        if (contagem === LIMITE_DE_TENTATIVAS_DE_LOGIN) {
+          await this.enfileirarEmails([
+            eventoDeContaBloqueada(
+              user.id().value,
+              user.version(),
+              user.email().value,
+              user.nome().value,
+              new Date(),
+            ),
+          ]);
+        }
+      }
+
       throw new InvalidCredentialsException();
     }
 
@@ -180,7 +247,157 @@ export class AuthUseCases {
     // por 7 dias e não haveria o que revogar.
     await this.refreshTokens.registrar(refreshJti, user.id().value, refreshExpiresAt);
 
+    // ⚠️ (T9 — email transacional) O DISPOSITIVO é registrado aqui, e é
+    // ele que decide se o email de "acesso novo" sai. ⚠️ O `userAgent` é
+    // FALSIFICÁVEL: o que o registro mede é "o cliente mudou de
+    // user-agent", e não "a pessoa está em outro aparelho" (a nota está no
+    // port do dispositivo).
+    const registro = new RegistroDeDispositivo(this.dispositivos);
+    const eventoDeDispositivo = await registro.registrarLogin(
+      user.id().value,
+      user.email().value,
+      user.nome().value,
+      input.userAgent ?? '',
+      new Date(),
+    );
+    if (eventoDeDispositivo !== null) {
+      await this.enfileirarEmails([eventoDeDispositivo]);
+    }
+
     return { accessToken, refreshToken, user: toUserOutput(user) };
+  }
+
+  /**
+   * PUBLICA os eventos e enfileira os emails que eles viraram.
+   *
+   * ⚠️ O email de autenticação é GLOBAL, e a linha global da outbox é
+   * invisível para a sessão de runtime — por isso a gravação é pela
+   * credencial de SISTEMA (é o que o port das pendências faz).
+   */
+  private async enfileirarEmails(eventos: DomainEvent[]): Promise<void> {
+    if (eventos.length === 0) return;
+    const pendentes = await this.publisher.publicar(eventos);
+    await this.pendencias.gravar(pendentes);
+  }
+
+  // ─── recuperação de senha ───────────────────────────────────────────────
+
+  /**
+   * PEDE a recuperação de senha.
+   *
+   * ⚠️ A RESPOSTA É SEMPRE A MESMA (o controller responde 202 sem corpo
+   * útil): o chamador **não** sabe se a conta existe. Um "não encontramos
+   * essa conta" é um oráculo de cadastro — e o login, que já tem a mesma
+   * regra (a exceção é a MESMA para e-mail inexistente e senha errada),
+   * seria desmentido por aqui.
+   *
+   * ⚠️ O TOKEN SAI PELO EMAIL — nunca pela resposta.
+   */
+  async solicitarResetDeSenha(input: { email: string }): Promise<void> {
+    const email = Email.create(input.email);
+    const user = await this.userRepo.findByEmail(email, null);
+
+    // ⚠️ O LIMITE POR DESTINATÁRIO: o `@Throttle` protege o IP, e não a
+    // pessoa. Um atacante que varia o IP dispararia o pedido para a MESMA
+    // pessoa — e o efeito é uma enxurrada de email na caixa dela.
+    //
+    // ⚠️ E ELE É REGISTRADO ANTES DO RAMO DA CONTA: os dois caminhos (a
+    // conta existe e a conta não existe) pagam a mesma transação de
+    // registro, para a latência não virar oráculo de cadastro. O preço é
+    // que 3 pedidos para um e-mail sem conta gastam o orçamento do `reset:`
+    // daquele e-mail por uma hora.
+    // shortcut: o caminho da conta existente ainda paga duas escritas (o
+    // token e a linha da outbox) que o da conta inexistente não paga; se a
+    // enumeração por latência for medida, o conserto é um `verify` de argon2
+    // nos dois lados — o que o login já faz.
+    const chave = `reset:${email.value}`;
+    const pode = await this.limiteDeEnvio.registrarEnvio(
+      chave,
+      LIMITE_DE_EMAILS_POR_DESTINATARIO,
+      JANELA_DE_ENVIO_POR_DESTINATARIO_MS,
+    );
+
+    // Sem conta (ou conta apagada): não há o que fazer — e a resposta é a
+    // mesma de quem existe.
+    if (user === null || user.isDeleted()) return;
+
+    if (!pode) {
+      // ⚠️ A RECUSA É SILENCIOSA: a resposta continua 202 e idêntica. O
+      // "429" aqui seria sobre a EXISTÊNCIA da conta — que é o oráculo que
+      // a resposta idêntica existe para impedir.
+      return;
+    }
+
+    const token = randomBytes(32).toString('hex');
+    const tokenHash = createHash('sha256').update(token).digest('hex');
+    const expiraEm = new Date(Date.now() + VALIDADE_DO_RESET_DE_SENHA_MS);
+
+    try {
+      await this.resetTokens.criar(user.id().value, tokenHash, expiraEm);
+
+      await this.pendencias.gravar([
+        {
+          id: randomUUID(),
+          template: 'recuperacao-de-senha',
+          destinatario: { email: email.value, nome: user.nome().value },
+          // ⚠️ O LINK É RELATIVO: quem vira URL absoluta é o worker (que tem o
+          // `APP_URL`), e assim o token NUNCA entra num evento (ED7).
+          payload: { link: `/recuperar-senha/${token}` },
+          criadoEm: new Date(),
+          // GLOBAL: o reset é da CONTA, e não de uma empresa.
+          tenantId: null,
+          reference: 'auth.reset-de-senha',
+        },
+      ]);
+    } catch (erro) {
+      // ⚠️ (revisão do PR #208) O ENVIO NÃO ACONTECEU (o banco falhou): o
+      // orçamento é estornado, senão 3 falhas seguidas deixariam a pessoa uma
+      // hora sem poder pedir o reset. O estorno que falha é engolido de
+      // propósito — a falha original é a que importa.
+      await this.limiteDeEnvio.estornarEnvio(chave).catch(() => undefined);
+      throw erro;
+    }
+  }
+
+  /**
+   * TROCA a senha — consumindo o token.
+   *
+   * ⚠️ A MENSAGEM É A MESMA para token inexistente, usado ou expirado: três
+   * recusas com três textos diriam qual dos três aconteceu — e isso é
+   * informação sobre o token (que o atacante escolheu).
+   *
+   * ⚠️ O RESET INVALIDA TODAS AS SESSÕES da conta: quem tinha a senha
+   * antiga (inclusive o atacante) perde o acesso.
+   */
+  async redefinirSenha(input: { token: string; novaSenha: string }): Promise<void> {
+    const tokenHash = createHash('sha256').update(input.token).digest('hex');
+    const agora = new Date();
+
+    const consumido = await this.resetTokens.consumir(tokenHash, agora);
+    if (!consumido) {
+      throw new InvalidTokenException('token de recuperação inválido');
+    }
+
+    const pendente = await this.resetTokens.buscarPorHash(tokenHash);
+    if (pendente === null) {
+      throw new InvalidTokenException('token de recuperação inválido');
+    }
+
+    const user = await this.userRepo.findById(UserId.create(pendente.userId), null);
+    if (user === null || user.isDeleted()) {
+      throw new InvalidTokenException('token de recuperação inválido');
+    }
+
+    const hash = PasswordHash.create(await this.passwordHasher.hash(input.novaSenha));
+    // ⚠️ `trocarSenha` MUTA o agregado (e devolve void): o `save` recebe o
+    // MESMO agregado, com a versão já incrementada — e o `expectedVersion` é
+    // a versão ANTERIOR (a que o repositório vai encontrar no banco).
+    user.trocarSenha(hash, agora);
+    await this.userRepo.save(user, user.version() - 1, null);
+
+    // ⚠️ AS SESSÕES ANTIGUAS MORREM: o refresh token de quem tinha a senha
+    // antiga (inclusive do atacante) deixa de valer.
+    await this.refreshTokens.revogarTodosDoUsuario(user.id().value);
   }
 
   // ─── renovar ─────────────────────────────────────────────────────────────

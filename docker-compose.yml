@@ -85,6 +85,91 @@ services:
         reservations:
           memory: 256M
     restart: unless-stopped
+  redis:
+    # pt-BR (T2, 2026-12-03): fila do BullMQ (plano de email transacional).
+    # A imagem e pinada por DIGEST, como todo o resto do compose (#74) — `:latest`
+    # aqui viria com o AOF e o `noeviction` num estado que ninguem revisou.
+    image: redis:7.4-alpine@sha256:7f7d30b7fdd09467bac58198a1f166dd69789d348d4fe859cccb20e0cf287fbe
+    container_name: projeto-base-redis
+    # OS DOIS COMANDOS SAO OBRIGATORIOS, e cada um fecha um defeito diferente:
+    #
+    #   `--appendonly yes` + `--appendfsync everysec` — o BullMQ confirma o job
+    #   no Redis ANTES de o worker executar. Sem AOF o default do Redis e
+    #   `appendonly no`, e um restart do container perde o estado inteiro — o
+    #   job confirmado some e NUNCA e executado. Com AOF e `everysec`, o que
+    #   foi confirmado ha menos de 1s pode ser perdido (janela de 1s), e o que
+    #   foi confirmado antes disso sobrevive.
+    #
+    #   `--maxmemory-policy noeviction` — o default e `allkeys-lru`, que
+    #   EVICTA chaves quando a memoria enche. O Redis do BullMQ guarda o
+    #   payload do job; ser evicado significa "o job some" — e o job some sem
+    #   erro nenhum, que e a pior falha possivel (a fila parece viva).
+    command:
+      - redis-server
+      - --appendonly
+      - 'yes'
+      - --appendfsync
+      - everysec
+      - --maxmemory-policy
+      - noeviction
+      #   `--maxmemory 128mb` — o limite do CONTAINER e 256M. Sem `--maxmemory`,
+      #   o Redis cresce ate o cgroup MATAR o processo (SIGKILL) em vez de
+      #   recusar a escrita: com `noeviction`, o limite de memoria e o que
+      #   transforma "memoria cheia" em "a gravacao falha e o worker sabe",
+      #   e nao em "o container morreu e o job confirmado sumiu". MEDIDO
+      #   2026-12-03: `maxmemory 0` + limite 256M = OOM-kill, nao recusa.
+      #   ⚠️ (revisao do PR #208) Era `200mb`: o `fork()` do rewrite do AOF
+      #   NAO passa por `maxmemory`, e com o dataset perto de 200 MB o
+      #   cgroup matava o Redis no meio do rewrite. A metade do limite e o
+      #   que deixa o fork caber. (Calculo, nao medicao.)
+      - --maxmemory
+      - 128mb
+    # pt-BR: uid/gid MEDIDO na imagem — `redis:x:999:1000`, e o `/data` da imagem
+    # e `999:1000` tambem. O volume nomeado nasce com a DONA do diretorio da
+    # imagem (o Docker copia conteudo E dono do mount point para o volume
+    # novo), entao o `appendonlydir` e gravavel pelo mesmo uid.
+    user: '999:1000'
+    read_only: true
+    tmpfs:
+      - /tmp:size=16m
+    security_opt:
+      - 'no-new-privileges:true'
+    cap_drop:
+      - ALL
+    volumes:
+      - redis_data:/data
+    # pt-BR (#91): so `expose`, sem `ports` — o mesmo tratamento do postgres. O
+    # Redis fala com a api pela rede `backend`; publicar 6379 no host abriria
+    # uma porta sem autenticacao para fora da maquina.
+    expose:
+      - '6379'
+    networks:
+      - backend
+    healthcheck:
+      # `redis-cli` existe na imagem `redis:7.4-alpine` — e o probe e o
+      # caminho REAL do cliente: o PING responde quando o servidor aceitou o
+      # comando (durante o `loading` ainda nao aceitaria).
+      #
+      # ⚠️ `redis-cli ping` SOZINHO NAO SERVE (MEDIDO 2026-12-03): durante o
+      # `loading` o cliente imprime `LOADING Redis is loading the dataset in
+      # memory` e sai com **exit 0** — o healthcheck passava com o Redis ainda
+      # carregando, e o `depends_on: service_healthy` da api liberava nesse
+      # instante (o worker BullMQ receberia `-LOADING`). O `grep -q PONG` e o
+      # que exige a resposta de verdade.
+      test: ['CMD-SHELL', 'redis-cli ping | grep -q PONG']
+      interval: 10s
+      timeout: 3s
+      start_period: 5s
+      retries: 3
+    deploy:
+      resources:
+        limits:
+          cpus: '0.5'
+          memory: 256M
+          pids: 100
+        reservations:
+          memory: 128M
+    restart: unless-stopped
   api:
     build:
       context: .
@@ -248,12 +333,81 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
+      # pt-BR (T2): o worker da fila (BullMQ) sobe depois que o Redis aceita
+      # comando — sem isso, o primeiro job seria enfileirado contra um Redis
+      # que ainda nao aceitou conexao, e a conexao seria recusada sem erro
+      # util no log da API.
+      redis:
+        condition: service_healthy
     deploy:
       resources:
         limits:
           memory: 1G
         reservations:
           memory: 512M
+    restart: unless-stopped
+  # pt-BR (T8 — email transacional, 2026-12-03): o WORKER DE EMAIL.
+  #
+  # É um PROCESSO SEPARADO da API — e a razão é a credencial: o worker
+  # precisa da CREDENCIAL DE SISTEMA (a única que enxerga a linha GLOBAL da
+  # outbox, que é a do reset de senha — a RLS é fail-closed). A API roda com
+  # a credencial de runtime, e essa não deve ver aquele payload.
+  #
+  # ⚠️ O `entrypoint` SOBRESCREVE o da imagem (que roda a migration e
+  # sobe a API): o worker não é HTTP, e a migration é do serviço `api`.
+  # A corrida entre os dois (o worker subindo antes da migration) é
+  # AUTOCORRIGIDA: o dispatcher volta em 5 s.
+  worker:
+    build:
+      context: .
+      dockerfile: apps/api/Dockerfile
+      target: prod
+    container_name: projeto-base-worker
+    # ⚠️ (revisão do PR #208) O `cd` é obrigatório: o `WORKDIR` da imagem é
+    # `/repo` e o `dist` está em `/repo/apps/api` — sem ele o node procura
+    # `/repo/dist/worker.js` e o container reinicia em loop sem enviar nada.
+    # ⚠️ E o `unset DIRECT_DATABASE_URL` é o mesmo do `api` (#180): o
+    # `env_file` traz a URI de DONO, e o guard de boot do `PrismaService`
+    # recusa o processo que a carrega. O `exec` faz o SIGTERM chegar ao node.
+    entrypoint:
+      - 'sh'
+      - '-c'
+      - 'cd /repo/apps/api && unset DIRECT_DATABASE_URL && exec node dist/worker.js'
+    environment:
+      NODE_ENV: production
+      # ⚠️ A CREDENCIAL DE SISTEMA é a que o worker usa — e ela vem do
+      # `env_file` (o `.env.production`), pelo mesmo motivo do `api`.
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+    env_file:
+      - .env.production
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    # pt-BR (#83/#92): o mesmo endurecimento dos outros serviços — FS
+    # read-only, sem caps e sem privilégios novos.
+    read_only: true
+    tmpfs:
+      - /tmp:size=16m
+    cap_drop:
+      - ALL
+    security_opt:
+      - 'no-new-privileges:true'
+    # pt-BR (#90): `init: true` injeta tini como PID 1 — sem ele, o
+    # SIGTERM não chega ao processo node, e o worker só morre no grace do
+    # Docker (30 s default).
+    init: true
+    networks:
+      - backend
+    deploy:
+      resources:
+        limits:
+          cpus: '0.5'
+          memory: 256M
+          pids: 100
+        reservations:
+          memory: 128M
     restart: unless-stopped
   web:
     build:
@@ -559,6 +713,7 @@ networks:
 
 volumes:
   postgres_data:
+  redis_data:
   tempo_data:
   prometheus_data:
   grafana_data:

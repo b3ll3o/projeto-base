@@ -21,6 +21,10 @@
 //      independentes (é a razão de existirem dois índices e não um).
 
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
+import { createHash } from 'node:crypto';
+
+/** O HASH do token — é o que a linha do convite carrega (T11). */
+const hash = (token: string): string => createHash('sha256').update(token).digest('hex');
 import { Prisma } from '@prisma/client';
 import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
@@ -129,10 +133,12 @@ describe('Migration de tenancy (Fase 2)', () => {
           tenantId: t,
           email: 'convidado@acme.dev',
           role: 'member',
-          // pt-BR (Fase 5): `token` é `@unique` e obrigatório — a coluna
-          // nasceu na migration `20261019000000_invitation_token` com `SET
-          // NOT NULL`, que falha alto em vez de aceitar convite sem segredo.
+          // pt-BR (Fase 5): `token` é `@unique` — e, desde a T11 (email
+          // transacional), a coluna é NULLABLE: quem escreve é o HASH, e o
+          // token em claro saiu do caminho do código.
           token: 'token-de-teste-da-fase-2',
+          // ⚠️ (T11) O hash é o que a linha carrega — e é OBRIGATÓRIO.
+          tokenHash: hash('token-de-teste-da-fase-2'),
         },
       });
       expect(inv.email).toBe('convidado@acme.dev');

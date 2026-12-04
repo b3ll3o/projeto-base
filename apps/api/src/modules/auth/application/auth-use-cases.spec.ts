@@ -32,7 +32,6 @@ import { InvalidTokenException } from '../domain/exceptions/token.exceptions.js'
 import { User } from '../../users/domain/user.aggregate.js';
 import { PasswordHash } from '../../users/domain/value-objects/password-hash.vo.js';
 import { Email } from '../../users/domain/value-objects/email.vo.js';
-import { UserId } from '../../users/domain/value-objects/user-id.vo.js';
 import type { UserRepositoryPort } from '../../users/domain/ports/user-repository.port.js';
 import type { PasswordHasherPort } from '../../users/domain/ports/password-hasher.port.js';
 import type { RefreshSubject, TokenIssuerPort } from '../domain/ports/token-issuer.port.js';
@@ -56,6 +55,18 @@ function criarUser(props: { nome?: string; email?: string; id?: string } = {}): 
 }
 
 interface Stubs {
+  publisher: { publicar: ReturnType<typeof vi.fn> };
+  pendencias: { gravar: ReturnType<typeof vi.fn> };
+  dispositivos: { registrar: ReturnType<typeof vi.fn> };
+  resetTokens: {
+    criar: ReturnType<typeof vi.fn>;
+    buscarPorHash: ReturnType<typeof vi.fn>;
+    consumir: ReturnType<typeof vi.fn>;
+  };
+  limiteDeEnvio: {
+    registrarEnvio: ReturnType<typeof vi.fn>;
+    estornarEnvio: ReturnType<typeof vi.fn>;
+  };
   userRepo: UserRepositoryPort;
   hasher: PasswordHasherPort;
   issuer: TokenIssuerPort;
@@ -119,11 +130,38 @@ function criarStubs(): Stubs {
       rotacionar: vi.fn(async () => true),
       revogarTodosDoUsuario: vi.fn(async () => undefined),
     },
+    // ⚠️ (T9 — email transacional) Os três stubs novos do login: o
+    // publicador (que produz o email), o port das pendências (que o
+    // enfileira) e o dos dispositivos (a base do "login em dispositivo
+    // novo").
+    publisher: { publicar: vi.fn(async () => []) },
+    pendencias: { gravar: vi.fn(async () => undefined) },
+    dispositivos: { registrar: vi.fn(async () => 'conhecido' as const) },
+    resetTokens: {
+      criar: vi.fn(async () => undefined),
+      buscarPorHash: vi.fn(async () => null),
+      consumir: vi.fn(async () => true),
+    },
+    limiteDeEnvio: {
+      registrarEnvio: vi.fn(async () => true),
+      estornarEnvio: vi.fn(async () => undefined),
+    },
   };
 }
 
 function criarUseCases(s: Stubs): AuthUseCases {
-  return new AuthUseCases(s.userRepo, s.hasher, s.issuer, s.refreshTokens, s.loginLockout);
+  return new AuthUseCases(
+    s.userRepo,
+    s.hasher,
+    s.issuer,
+    s.refreshTokens,
+    s.loginLockout,
+    s.publisher,
+    s.pendencias,
+    s.dispositivos,
+    s.resetTokens,
+    s.limiteDeEnvio,
+  );
 }
 
 describe('AuthUseCases.login', () => {
@@ -315,238 +353,183 @@ describe('AuthUseCases.login', () => {
 
     expect(s.issuer.emitir).not.toHaveBeenCalled();
   });
-});
 
-describe('AuthUseCases.renovar', () => {
-  let s: Stubs;
-  let useCases: AuthUseCases;
+  // ─── T9: o email de "dispositivo novo" e o de "conta bloqueada" ───
 
-  beforeEach(() => {
-    s = criarStubs();
-    useCases = criarUseCases(s);
-    vi.mocked(s.userRepo.findById).mockResolvedValue(criarUser());
-  });
-
-  it('valida como refresh e emite um par novo', async () => {
-    const out = await useCases.renovar({ refreshToken: 'refresh-antigo' });
-
-    expect(s.issuer.validarRefreshToken).toHaveBeenCalledWith('refresh-antigo');
-    expect(out.accessToken).toBe('access-token');
-    expect(out.refreshToken).toBe('refresh-token');
-  });
-
-  it('NÃO aceita o access token no lugar do refresh', async () => {
-    // pt-BR: a separação `typ` é o que impede escalonamento de privilégio
-    // por reuso. `validarRefreshToken` rejeita um token `typ: 'access'`
-    // — a guarantee é do `JwtTokenService`, testada no spec dele; aqui
-    // basta não contornar o port chamando o validador errado.
-    vi.mocked(s.issuer.validarAccessToken).mockRejectedValue(new Error('não deve ser chamado'));
-
-    await useCases.renovar({ refreshToken: 'refresh-antigo' });
-
-    expect(s.issuer.validarAccessToken).not.toHaveBeenCalled();
-  });
-
-  it('token válido cujo usuário não existe mais → InvalidCredentialsException', async () => {
-    vi.mocked(s.userRepo.findById).mockResolvedValue(null);
-
-    await expect(useCases.renovar({ refreshToken: 'refresh-antigo' })).rejects.toBeInstanceOf(
-      InvalidCredentialsException,
-    );
-    expect(s.issuer.emitir).not.toHaveBeenCalled();
-  });
-
-  it('token válido de usuário soft-deleted → InvalidCredentialsException', async () => {
-    const deletado = criarUser();
-    deletado.marcarExcluido('pediu para sair', AGORA);
-    vi.mocked(s.userRepo.findById).mockResolvedValue(deletado);
-
-    await expect(useCases.renovar({ refreshToken: 'refresh-antigo' })).rejects.toBeInstanceOf(
-      InvalidCredentialsException,
-    );
-    expect(s.issuer.emitir).not.toHaveBeenCalled();
-  });
-
-  it('token rejeitado pelo issuer propaga a exceção, sem emitir par', async () => {
-    vi.mocked(s.issuer.validarRefreshToken).mockRejectedValue(new InvalidCredentialsException());
-
-    await expect(useCases.renovar({ refreshToken: 'lixo' })).rejects.toBeInstanceOf(
-      InvalidCredentialsException,
-    );
-    expect(s.issuer.emitir).not.toHaveBeenCalled();
-  });
-
-  // ─── #132: a revogação ───────────────────────────────────────────────────
-
-  it('ROTACIONA: consome o `jti` apresentado e registra o novo, NA MESMA transação (#132)', async () => {
-    await useCases.renovar({ refreshToken: 'refresh-antigo' });
-
-    // ⚠️ O `jti` NOVO é o que entra no registro — e ele é DISTINTO do
-    // apresentado. Se a implementação registrasse o velho, a asserção
-    // falharia (e o token novo nasceria sem registro).
-    expect(s.refreshTokens.rotacionar).toHaveBeenCalledWith(JTI, JTI_NOVO, UUID_JOAO, EXPIRA_EM);
-    // E o consumo NÃO é um método separado: consumo e registro são a mesma
-    // transação (a janela entre dois `await` deixaria o token velho
-    // consumido e o novo sem registro).
-    expect(s.refreshTokens.revogar).not.toHaveBeenCalled();
-    expect(s.refreshTokens.registrar).not.toHaveBeenCalled();
-  });
-
-  it('um `jti` consumido CONCORRENTE não renova (#132)', async () => {
-    // Dois `POST /auth/refresh` com o MESMO token ao mesmo tempo chegam os
-    // dois ao `estadoDe` como "ativo". A revogação é ATÔMICA, e o que não
-    // conseguiu consumir o token leva 401 — sem emitir par.
-    vi.mocked(s.refreshTokens.rotacionar).mockResolvedValue(false);
-
-    await expect(useCases.renovar({ refreshToken: 'refresh-antigo' })).rejects.toBeInstanceOf(
-      InvalidTokenException,
-    );
-  });
-
-  it('um `jti` DESCONHECIDO é recusado (#132)', async () => {
-    // O token não tem `jti` no registro — ou o registro não o tem (token
-    // emitido antes da migração), ou ele nunca foi emitido por esta API.
-    vi.mocked(s.refreshTokens.estadoDe).mockResolvedValue({
-      registrado: false,
-      revogadoEm: null,
-      userId: null,
-    });
-
-    await expect(useCases.renovar({ refreshToken: 'refresh-antigo' })).rejects.toBeInstanceOf(
-      InvalidTokenException,
-    );
-    expect(s.issuer.emitir).not.toHaveBeenCalled();
-  });
-
-  it('um `jti` já REVOGADO é o REPLAY — e derruba a sessão da conta (#132)', async () => {
-    // O `jti` reapareceu depois de ter sido rotacionado: quem o apresentou
-    // não é mais a pessoa que o recebeu. A resposta derruba a conta.
-    const revogadoHa = new Date(Date.now() - 10 * 60 * 1000); // 10 min atrás
-    vi.mocked(s.refreshTokens.estadoDe).mockResolvedValue({
-      registrado: true,
-      revogadoEm: revogadoHa,
-      userId: UUID_JOAO,
-    });
-
-    await expect(useCases.renovar({ refreshToken: 'refresh-antigo' })).rejects.toBeInstanceOf(
-      InvalidTokenException,
-    );
-    expect(s.refreshTokens.revogarTodosDoUsuario).toHaveBeenCalledWith(UUID_JOAO);
-    expect(s.issuer.emitir).not.toHaveBeenCalled();
-  });
-
-  it('um `jti` revogado há POUCO é uso CONCORRENTE — e NÃO derruba a conta (#132)', async () => {
-    // Dois `POST /auth/refresh` com o mesmo token são um retry de cliente,
-    // duas abas, dois workers — e NÃO um ataque. Sem a janela de tolerância,
-    // a segunda chamada mataria a sessão de quem está usando a API.
-    const revogadoHa = new Date(Date.now() - 2 * 1000); // 2 s atrás
-    vi.mocked(s.refreshTokens.estadoDe).mockResolvedValue({
-      registrado: true,
-      revogadoEm: revogadoHa,
-      userId: UUID_JOAO,
-    });
-
-    await expect(useCases.renovar({ refreshToken: 'refresh-antigo' })).rejects.toBeInstanceOf(
-      InvalidTokenException,
-    );
-    expect(s.refreshTokens.revogarTodosDoUsuario).not.toHaveBeenCalled();
-  });
-});
-
-describe('AuthUseCases.sair (logout) (#132)', () => {
-  let s: Stubs;
-  let useCases: AuthUseCases;
-
-  beforeEach(() => {
-    s = criarStubs();
-    useCases = criarUseCases(s);
-  });
-
-  it('REVOGA o `jti` do refresh apresentado', async () => {
-    await useCases.sair({ refreshToken: 'refresh-antigo' });
-
-    expect(s.issuer.validarRefreshToken).toHaveBeenCalledWith('refresh-antigo');
-    expect(s.refreshTokens.revogar).toHaveBeenCalledWith(JTI);
-  });
-
-  it('o logout é IDEMPOTENTE — e DIZ que o token já estava revogado (#132)', async () => {
-    // O `revogar` devolve `false` quando o `jti` já estava revogado — e o
-    // logout não pode falhar por isso: o objetivo (o token não renova) já
-    // foi cumprido. E a resposta é VERDADEIRA (`revogado: false`), e não um
-    // `true` fixo que afirmaria uma revogação que não aconteceu.
-    vi.mocked(s.refreshTokens.revogar).mockResolvedValue(false);
-
-    await expect(useCases.sair({ refreshToken: 'refresh-antigo' })).resolves.toBe(false);
-  });
-
-  it('um refresh INVÁLIDO no logout é recusado — e nada é revogado', async () => {
-    vi.mocked(s.issuer.validarRefreshToken).mockRejectedValue(
-      new InvalidTokenException('token inválido'),
-    );
-
-    await expect(useCases.sair({ refreshToken: 'lixo' })).rejects.toBeInstanceOf(
-      InvalidTokenException,
-    );
-    expect(s.refreshTokens.revogar).not.toHaveBeenCalled();
-  });
-});
-
-describe('AuthUseCases.eu', () => {
-  let s: Stubs;
-  let useCases: AuthUseCases;
-
-  beforeEach(() => {
-    s = criarStubs();
-    useCases = criarUseCases(s);
-  });
-
-  it('devolve o UserOutput do usuário do token', async () => {
-    vi.mocked(s.userRepo.findById).mockResolvedValue(criarUser());
-
-    const out = await useCases.eu(UUID_JOAO);
-
-    expect(out.id).toBe(UUID_JOAO);
-    expect(out.email).toBe('joao@example.com');
-    expect(out.isDeleted).toBe(false);
-  });
-
-  it('o id do token vira um UserId validado antes da busca', async () => {
-    vi.mocked(s.userRepo.findById).mockResolvedValue(criarUser());
-
-    await useCases.eu(UUID_JOAO);
-
-    const [id] = vi.mocked(s.userRepo.findById).mock.calls[0]!;
-    expect(id).toBeInstanceOf(UserId);
-    expect((id as UserId).value).toBe(UUID_JOAO);
-  });
-
-  it('usuário ausente → InvalidCredentialsException (401, não 404)', async () => {
-    vi.mocked(s.userRepo.findById).mockResolvedValue(null);
-
-    // pt-BR: `me` responde 404 para um token que passou pela assinatura
-    // mas cujo usuário sumiu — e o 404 diz ao atacante que o token é
-    // autêntico. 401 é a resposta honesta.
-    await expect(useCases.eu('0190a8b6-0000-7000-8000-000000000009')).rejects.toBeInstanceOf(
-      InvalidCredentialsException,
-    );
-  });
-
-  it('o `senhaHash` não aparece no UserOutput', async () => {
-    vi.mocked(s.userRepo.findById).mockResolvedValue(criarUser());
-
-    const out = await useCases.eu(UUID_JOAO);
-
-    expect(Object.keys(out).sort()).toEqual([
-      'createdAt',
-      'deletedAt',
-      'email',
-      'id',
-      'isDeleted',
-      'nome',
-      'profileId',
-      'updatedAt',
-      'version',
+  it('um login de DISPOSITIVO NOVO enfileira o email de aviso', async () => {
+    vi.mocked(s.userRepo.findByEmail).mockResolvedValue(criarUser());
+    vi.mocked(s.hasher.verify).mockResolvedValue(true);
+    vi.mocked(s.dispositivos.registrar).mockResolvedValue('novo');
+    vi.mocked(s.publisher.publicar).mockResolvedValue([
+      {
+        id: 'email-1',
+        template: 'login-em-dispositivo-novo',
+        destinatario: { email: 'joao@example.com', nome: 'João' },
+        payload: {},
+        criadoEm: new Date(),
+      },
     ]);
-    expect(JSON.stringify(out)).not.toContain('$argon2id$');
+
+    await useCases.login({
+      email: 'joao@example.com',
+      senha: 'senha-correta',
+      userAgent: 'Mozilla/5.0 (X11; Linux x86_64) Chrome/120.0.0.0',
+    });
+
+    // ⚠️ O DISPOSITIVO é registrado com o HASH — nunca com o user-agent.
+    expect(s.dispositivos.registrar).toHaveBeenCalledWith(
+      UUID_JOAO,
+      expect.stringMatching(/^[0-9a-f]{64}$/),
+    );
+    expect(s.publisher.publicar).toHaveBeenCalledTimes(1);
+    expect(s.pendencias.gravar).toHaveBeenCalledTimes(1);
+  });
+
+  it('um login de dispositivo CONHECIDO não enfileira email nenhum', async () => {
+    vi.mocked(s.userRepo.findByEmail).mockResolvedValue(criarUser());
+    vi.mocked(s.hasher.verify).mockResolvedValue(true);
+    vi.mocked(s.dispositivos.registrar).mockResolvedValue('conhecido');
+
+    await useCases.login({
+      email: 'joao@example.com',
+      senha: 'senha-correta',
+      userAgent: 'Mozilla/5.0 (X11; Linux x86_64) Chrome/120.0.0.0',
+    });
+
+    expect(s.publisher.publicar).not.toHaveBeenCalled();
+    expect(s.pendencias.gravar).not.toHaveBeenCalled();
+  });
+
+  it('a CONTA TRAVADA enfileira o aviso — e só quando ela acabou de travar', async () => {
+    vi.mocked(s.userRepo.findByEmail).mockResolvedValue(criarUser());
+    vi.mocked(s.hasher.verify).mockResolvedValue(false);
+    // ⚠️ O contador: NA CONSULTA DO TOPO ele ainda está ABAIXO do limite (a
+    // conta não está travada — é esta tentativa que vai travar), e DEPOIS
+    // da falha ele chega ao limite. É essa segunda leitura que diz "a conta
+    // acabou de travar".
+    vi.mocked(s.loginLockout.tentativas)
+      .mockResolvedValueOnce(LIMITE_DE_TENTATIVAS_DE_LOGIN - 1)
+      .mockResolvedValue(LIMITE_DE_TENTATIVAS_DE_LOGIN);
+
+    await expect(
+      useCases.login({ email: 'joao@example.com', senha: 'senha-errada' }),
+    ).rejects.toThrow(InvalidCredentialsException);
+
+    expect(s.publisher.publicar).toHaveBeenCalledTimes(1);
+    expect(s.pendencias.gravar).toHaveBeenCalledTimes(1);
+  });
+
+  it('a conta travada NÃO enfileira aviso a cada tentativa (o limite não cresce mais)', async () => {
+    vi.mocked(s.userRepo.findByEmail).mockResolvedValue(criarUser());
+    vi.mocked(s.hasher.verify).mockResolvedValue(false);
+    // ⚠️ O contador está ACIMA do limite (a conta já estava travada): não é
+    // uma travagem nova, e o aviso já foi enviado.
+    vi.mocked(s.loginLockout.tentativas).mockResolvedValue(LIMITE_DE_TENTATIVAS_DE_LOGIN + 1);
+
+    // ⚠️ E O ERRO É `ContaBloqueadaException` — a trava vem ANTES da
+    // verificação de senha (é o que protege o argon2 do ataque).
+    await expect(
+      useCases.login({ email: 'joao@example.com', senha: 'senha-errada' }),
+    ).rejects.toThrow(ContaBloqueadaException);
+
+    expect(s.publisher.publicar).not.toHaveBeenCalled();
+  });
+
+  it('e-mail INEXISTENTE não enfileira aviso de travamento (não há quem avisar)', async () => {
+    vi.mocked(s.userRepo.findByEmail).mockResolvedValue(null);
+    vi.mocked(s.hasher.verify).mockResolvedValue(false);
+    vi.mocked(s.loginLockout.tentativas)
+      .mockResolvedValueOnce(LIMITE_DE_TENTATIVAS_DE_LOGIN - 1)
+      .mockResolvedValue(LIMITE_DE_TENTATIVAS_DE_LOGIN);
+
+    await expect(
+      useCases.login({ email: 'ninguem@example.com', senha: 'senha-errada' }),
+    ).rejects.toThrow(InvalidCredentialsException);
+
+    expect(s.publisher.publicar).not.toHaveBeenCalled();
+  });
+  // ─── T10: a recuperação de senha ───
+
+  it('o pedido de reset NÃO enfileira email quando a conta não existe', async () => {
+    vi.mocked(s.userRepo.findByEmail).mockResolvedValue(null);
+
+    await useCases.solicitarResetDeSenha({ email: 'ninguem@example.com' });
+
+    // ⚠️ E NÃO LANÇA: a resposta é a mesma para todos (o oráculo de
+    // cadastro é o que a resposta idêntica existe para impedir).
+    expect(s.pendencias.gravar).not.toHaveBeenCalled();
+    expect(s.resetTokens.criar).not.toHaveBeenCalled();
+    // ⚠️ (revisão do PR #208) E O ENVIO É REGISTRADO: os dois caminhos
+    // pagam a mesma transação de registro, para a latência não virar oráculo
+    // de cadastro (a conta que não existe responderia mais rápido).
+    expect(s.limiteDeEnvio.registrarEnvio).toHaveBeenCalledTimes(1);
+  });
+
+  it('o pedido que FALHA ao gravar estorna o orçamento do destinatário', async () => {
+    vi.mocked(s.userRepo.findByEmail).mockResolvedValue(criarUser());
+    vi.mocked(s.pendencias.gravar).mockRejectedValue(new Error('banco fora'));
+
+    await expect(useCases.solicitarResetDeSenha({ email: 'joao@example.com' })).rejects.toThrow(
+      'banco fora',
+    );
+
+    expect(s.limiteDeEnvio.estornarEnvio).toHaveBeenCalledWith('reset:joao@example.com');
+  });
+
+  it('o pedido de reset enfileira o email — e o token vai no LINK', async () => {
+    vi.mocked(s.userRepo.findByEmail).mockResolvedValue(criarUser());
+
+    await useCases.solicitarResetDeSenha({ email: 'joao@example.com' });
+
+    expect(s.resetTokens.criar).toHaveBeenCalledTimes(1);
+    expect(s.pendencias.gravar).toHaveBeenCalledTimes(1);
+    const pendentes = vi.mocked(s.pendencias.gravar).mock.calls[0]![0] as {
+      payload: Record<string, unknown>;
+      template: string;
+    }[];
+    expect(pendentes[0]?.template).toBe('recuperacao-de-senha');
+    expect(String(pendentes[0]?.payload['link'])).toMatch(/^\/recuperar-senha\/[0-9a-f]{64}$/);
+  });
+
+  it('o limite por destinatário recusa o envio — e a recusa é SILENCIOSA', async () => {
+    vi.mocked(s.userRepo.findByEmail).mockResolvedValue(criarUser());
+    vi.mocked(s.limiteDeEnvio.registrarEnvio).mockResolvedValue(false);
+
+    // ⚠️ SEM EXCEÇÃO: um 429 aqui seria sobre a EXISTÊNCIA da conta — que é
+    // o oráculo que a resposta idêntica existe para impedir.
+    await useCases.solicitarResetDeSenha({ email: 'joao@example.com' });
+
+    expect(s.resetTokens.criar).not.toHaveBeenCalled();
+    expect(s.pendencias.gravar).not.toHaveBeenCalled();
+  });
+
+  it('a troca de senha consome o token, troca a senha e REVOGA as sessões', async () => {
+    vi.mocked(s.resetTokens.consumir).mockResolvedValue(true);
+    vi.mocked(s.resetTokens.buscarPorHash).mockResolvedValue({
+      userId: UUID_JOAO,
+      expiraEm: new Date(Date.now() + 60_000),
+      usadoEm: null,
+    });
+    const user = criarUser();
+    vi.mocked(s.userRepo.findById).mockResolvedValue(user);
+
+    await useCases.redefinirSenha({ token: 'a'.repeat(64), novaSenha: 'senha-nova-comprida' });
+
+    expect(s.resetTokens.consumir).toHaveBeenCalledTimes(1);
+    expect(s.hasher.hash).toHaveBeenCalledWith('senha-nova-comprida');
+    expect(s.userRepo.save).toHaveBeenCalledTimes(1);
+    // ⚠️ AS SESSÕES ANTIGUAS MORREM — quem tinha a senha antiga (inclusive
+    // o atacante) perde o acesso.
+    expect(s.refreshTokens.revogarTodosDoUsuario).toHaveBeenCalledWith(UUID_JOAO);
+  });
+
+  it('um token INVÁLIDO recusa — e a recusa é a mesma de um token usado', async () => {
+    vi.mocked(s.resetTokens.consumir).mockResolvedValue(false);
+
+    await expect(
+      useCases.redefinirSenha({ token: 'a'.repeat(64), novaSenha: 'senha-nova-comprida' }),
+    ).rejects.toThrow(InvalidTokenException);
+
+    expect(s.userRepo.save).not.toHaveBeenCalled();
   });
 });

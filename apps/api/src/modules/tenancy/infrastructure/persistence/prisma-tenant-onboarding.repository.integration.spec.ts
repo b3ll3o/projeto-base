@@ -20,6 +20,16 @@
 // users(dup)=1 profiles=1 auth=7 memb=0.
 
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
+import { createHash } from 'node:crypto';
+
+/**
+ * O HASH do token — é o que a linha carrega (T11).
+ *
+ * ⚠️ O token em claro não é gravado: o teste usa o hash como se fosse o
+ * segredo, porque o que a linha conhece é o hash — e é por ele que o aceite
+ * compara.
+ */
+const hash = (token: string): string => createHash('sha256').update(token).digest('hex');
 import { randomUUID } from 'node:crypto';
 import {
   setupTestDatabase,
@@ -315,17 +325,17 @@ describe('PrismaTenantOnboardingRepository — entrada na empresa (Fase 5)', () 
       tenantId: tenant.id,
       email: 'ana@acme.dev',
       role: 'member',
-      token: 'secreto',
+      tokenHash: hash('secreto'),
       expiresAt: FUTURO,
     });
 
-    const achado = await repo.buscarConvitePorToken('secreto');
+    const achado = await repo.buscarConvitePorHash(hash('secreto'));
     expect(achado).toMatchObject({ tenantId: tenant.id, email: 'ana@acme.dev', acceptedAt: null });
   });
 
   it('token que ninguém emitiu não acha convite nenhum', async () => {
     await cleanDatabase(ctx.prisma);
-    expect(await repo.buscarConvitePorToken('chute')).toBeNull();
+    expect(await repo.buscarConvitePorHash(hash('chute'))).toBeNull();
   });
 
   it('a conta que JÁ é membro da empresa não aceita outro convite dela', async () => {
@@ -340,13 +350,15 @@ describe('PrismaTenantOnboardingRepository — entrada na empresa (Fase 5)', () 
       tenantId: tenant.id,
       email: 'dono@acme.dev',
       role: 'member',
-      token: 'secreto',
+      tokenHash: hash('secreto'),
       expiresAt: FUTURO,
     });
-    const convite = await ctx.prisma.invitation.findFirstOrThrow({ where: { token: 'secreto' } });
+    const convite = await ctx.prisma.invitation.findFirstOrThrow({
+      where: { tokenHash: hash('secreto') },
+    });
 
     const erro = await repo
-      .entrarPorConvite({ userId: dono.id, invitationId: convite.id, token: convite.token })
+      .entrarPorConvite({ userId: dono.id, invitationId: convite.id, tokenHash: convite.tokenHash })
       .then(
         () => null,
         (e: unknown) => e,
@@ -365,7 +377,7 @@ describe('PrismaTenantOnboardingRepository — entrada na empresa (Fase 5)', () 
       tenantId: acme.tenant.id,
       email: 'ana@acme.dev',
       role: 'member',
-      token: 'mesmo',
+      tokenHash: hash('mesmo'),
       expiresAt: FUTURO,
     });
 
@@ -374,7 +386,7 @@ describe('PrismaTenantOnboardingRepository — entrada na empresa (Fase 5)', () 
         tenantId: globex.tenant.id,
         email: 'ana@globex.dev',
         role: 'member',
-        token: 'mesmo',
+        tokenHash: hash('mesmo'),
         expiresAt: FUTURO,
       }),
     ).rejects.toMatchObject({ code: 'P2002' });
@@ -387,7 +399,7 @@ describe('PrismaTenantOnboardingRepository — entrada na empresa (Fase 5)', () 
       tenantId: tenant.id,
       email: 'ana@acme.dev',
       role: 'member',
-      token: 't1',
+      tokenHash: hash('t1'),
       expiresAt: FUTURO,
     };
 
@@ -395,7 +407,7 @@ describe('PrismaTenantOnboardingRepository — entrada na empresa (Fase 5)', () 
     // Antes isto afirmava `code: 'P2002'` — ou seja, **travava o 500 no
     // lugar**. O P2002 cru não tem tradução e chega ao cliente como
     // "Erro interno", indistinguível de banco fora do ar.
-    await expect(repo.emitirConvite({ ...convite, token: 't2' })).rejects.toBeInstanceOf(
+    await expect(repo.emitirConvite({ ...convite, tokenHash: hash('t2') })).rejects.toBeInstanceOf(
       ConviteJaEmitidoException,
     );
   });
@@ -422,8 +434,8 @@ describe('PrismaTenantOnboardingRepository — entrada na empresa (Fase 5)', () 
       expiresAt: FUTURO,
     };
 
-    await repo.emitirConvite({ ...base, token: 't1' });
-    const emitido = await repo.buscarConvitePorToken('t1');
+    await repo.emitirConvite({ ...base, tokenHash: hash('t1') });
+    const emitido = await repo.buscarConvitePorHash(hash('t1'));
     expect(emitido).not.toBeNull();
 
     const ana = await ctx.prisma.user.create({
@@ -439,19 +451,19 @@ describe('PrismaTenantOnboardingRepository — entrada na empresa (Fase 5)', () 
     await repo.entrarPorConvite({
       userId: ana.id,
       invitationId: emitido!.id,
-      token: emitido!.token,
+      tokenHash: emitido!.tokenHash,
     });
-    expect((await repo.buscarConvitePorToken('t1'))?.acceptedAt).toBeInstanceOf(Date);
+    expect((await repo.buscarConvitePorHash(hash('t1')))?.acceptedAt).toBeInstanceOf(Date);
 
     // O RECONVITE passa — e devolve um convite NOVO, com token novo.
-    await repo.emitirConvite({ ...base, token: 't2' });
+    await repo.emitirConvite({ ...base, tokenHash: hash('t2') });
 
-    const reemitido = await repo.buscarConvitePorToken('t2');
+    const reemitido = await repo.buscarConvitePorHash(hash('t2'));
     expect(reemitido).not.toBeNull();
     expect(reemitido!.acceptedAt).toBeNull();
     expect(reemitido!.id).toBe(emitido!.id); // a MESMA linha, reescrita
     // E o token VELHO deixou de resolver — o segredo antigo não abre mais nada.
-    expect(await repo.buscarConvitePorToken('t1')).toBeNull();
+    expect(await repo.buscarConvitePorHash(hash('t1'))).toBeNull();
   });
 
   it('convite EXPIRADO não bloqueia um novo convite para o mesmo (empresa, e-mail)', async () => {
@@ -464,12 +476,12 @@ describe('PrismaTenantOnboardingRepository — entrada na empresa (Fase 5)', () 
     };
 
     // Emitido com prazo JÁ VENCIDO.
-    await repo.emitirConvite({ ...base, token: 't1', expiresAt: PASSADO });
+    await repo.emitirConvite({ ...base, tokenHash: hash('t1'), expiresAt: PASSADO });
 
     // O reconvite passa.
-    await repo.emitirConvite({ ...base, token: 't2', expiresAt: FUTURO });
+    await repo.emitirConvite({ ...base, tokenHash: hash('t2'), expiresAt: FUTURO });
 
-    const reemitido = await repo.buscarConvitePorToken('t2');
+    const reemitido = await repo.buscarConvitePorHash(hash('t2'));
     expect(reemitido).not.toBeNull();
     expect(reemitido!.acceptedAt).toBeNull();
     expect(reemitido!.expiresAt?.getTime()).toBe(FUTURO.getTime());
@@ -492,8 +504,8 @@ describe('PrismaTenantOnboardingRepository — entrada na empresa (Fase 5)', () 
       expiresAt: FUTURO,
     };
 
-    await repo.emitirConvite({ ...base, token: 't1' });
-    const antigo = await repo.buscarConvitePorToken('t1');
+    await repo.emitirConvite({ ...base, tokenHash: hash('t1') });
+    const antigo = await repo.buscarConvitePorHash(hash('t1'));
     const ana = await ctx.prisma.user.create({
       data: {
         id: UserId.create().value,
@@ -508,18 +520,18 @@ describe('PrismaTenantOnboardingRepository — entrada na empresa (Fase 5)', () 
     await repo.entrarPorConvite({
       userId: ana.id,
       invitationId: antigo!.id,
-      token: antigo!.token,
+      tokenHash: antigo!.tokenHash,
     });
 
     // A reemissão troca o token da MESMA linha.
-    await repo.emitirConvite({ ...base, token: 't2' });
+    await repo.emitirConvite({ ...base, tokenHash: hash('t2') });
 
     // O aceite com o token ANTIGO não pode consumir a linha nova.
     const erro = await repo
       .entrarPorConvite({
         userId: ana.id,
         invitationId: antigo!.id,
-        token: 't1',
+        tokenHash: hash('t1'),
       })
       .then(
         () => null,
@@ -529,7 +541,7 @@ describe('PrismaTenantOnboardingRepository — entrada na empresa (Fase 5)', () 
     expect((erro as ConviteInvalidoException).motivo).toBe('ja-aceito');
 
     // E o token NOVO continua pendente — consumível.
-    const reemitido = await repo.buscarConvitePorToken('t2');
+    const reemitido = await repo.buscarConvitePorHash(hash('t2'));
     expect(reemitido?.acceptedAt).toBeNull();
   });
 
@@ -543,13 +555,13 @@ describe('PrismaTenantOnboardingRepository — entrada na empresa (Fase 5)', () 
       expiresAt: FUTURO,
     };
 
-    await repo.emitirConvite({ ...base, token: 't1' });
-    await expect(repo.emitirConvite({ ...base, token: 't2' })).rejects.toBeInstanceOf(
+    await repo.emitirConvite({ ...base, tokenHash: hash('t1') });
+    await expect(repo.emitirConvite({ ...base, tokenHash: hash('t2') })).rejects.toBeInstanceOf(
       ConviteJaEmitidoException,
     );
     // E o token pendente continua valendo — o 409 não pode ter trocado o
     // convite válido por um inválido.
-    expect(await repo.buscarConvitePorToken('t1')).not.toBeNull();
+    expect(await repo.buscarConvitePorHash(hash('t1'))).not.toBeNull();
   });
 
   // ───────────────────────── aceite ─────────────────────────
@@ -561,10 +573,10 @@ describe('PrismaTenantOnboardingRepository — entrada na empresa (Fase 5)', () 
       tenantId: tenant.id,
       email: 'ana@acme.dev',
       role: 'member',
-      token: 'secreto',
+      tokenHash: hash('secreto'),
       expiresAt: FUTURO,
     });
-    const convite = await repo.buscarConvitePorToken('secreto');
+    const convite = await repo.buscarConvitePorHash(hash('secreto'));
     const ana = await ctx.prisma.user.create({
       data: {
         id: UserId.create().value,
@@ -577,7 +589,7 @@ describe('PrismaTenantOnboardingRepository — entrada na empresa (Fase 5)', () 
     await repo.entrarPorConvite({
       userId: ana.id,
       invitationId: convite!.id,
-      token: convite!.token,
+      tokenHash: convite!.tokenHash,
     });
 
     const membership = await ctx.prisma.tenantMembership.findUniqueOrThrow({
@@ -588,7 +600,7 @@ describe('PrismaTenantOnboardingRepository — entrada na empresa (Fase 5)', () 
     expect(membership.role).toBe('member');
     expect(membership.profileId).toBeNull();
 
-    const usado = await repo.buscarConvitePorToken('secreto');
+    const usado = await repo.buscarConvitePorHash(hash('secreto'));
     expect(usado?.acceptedAt).toBeInstanceOf(Date);
   });
 
@@ -599,11 +611,11 @@ describe('PrismaTenantOnboardingRepository — entrada na empresa (Fase 5)', () 
       tenantId: tenant.id,
       email: 'ana@acme.dev',
       role: 'member',
-      token: 'secreto',
+      tokenHash: hash('secreto'),
       // VENCIDO: a data está no passado.
       expiresAt: PASSADO,
     });
-    const convite = await repo.buscarConvitePorToken('secreto');
+    const convite = await repo.buscarConvitePorHash(hash('secreto'));
     const ana = await ctx.prisma.user.create({
       data: {
         id: UserId.create().value,
@@ -620,7 +632,11 @@ describe('PrismaTenantOnboardingRepository — entrada na empresa (Fase 5)', () 
     // VENCIDA, e o convite fica CONSUMIDO (irrecuperável para as outras
     // tentativas).
     const erro = await repo
-      .entrarPorConvite({ userId: ana.id, invitationId: convite!.id, token: convite!.token })
+      .entrarPorConvite({
+        userId: ana.id,
+        invitationId: convite!.id,
+        tokenHash: convite!.tokenHash,
+      })
       .then(
         () => null,
         (e: unknown) => e,
@@ -633,7 +649,7 @@ describe('PrismaTenantOnboardingRepository — entrada na empresa (Fase 5)', () 
     expect(
       await ctx.prisma.tenantMembership.count({ where: { userId: ana.id, tenantId: tenant.id } }),
     ).toBe(0);
-    expect((await repo.buscarConvitePorToken('secreto'))?.acceptedAt).toBeNull();
+    expect((await repo.buscarConvitePorHash(hash('secreto')))?.acceptedAt).toBeNull();
   });
 
   it('o aceite VESTE o papel do convite, e o convite NÃO promove a gerente', async () => {
@@ -643,10 +659,10 @@ describe('PrismaTenantOnboardingRepository — entrada na empresa (Fase 5)', () 
       tenantId: tenant.id,
       email: 'ana@acme.dev',
       role: 'gerente',
-      token: 'secreto',
+      tokenHash: hash('secreto'),
       expiresAt: FUTURO,
     });
-    const convite = await repo.buscarConvitePorToken('secreto');
+    const convite = await repo.buscarConvitePorHash(hash('secreto'));
     const ana = await ctx.prisma.user.create({
       data: {
         id: UserId.create().value,
@@ -659,7 +675,7 @@ describe('PrismaTenantOnboardingRepository — entrada na empresa (Fase 5)', () 
     await repo.entrarPorConvite({
       userId: ana.id,
       invitationId: convite!.id,
-      token: convite!.token,
+      tokenHash: convite!.tokenHash,
     });
 
     // O papel vem do convite, não do chamador. Um port que aceitasse `role`
@@ -679,10 +695,10 @@ describe('PrismaTenantOnboardingRepository — entrada na empresa (Fase 5)', () 
       tenantId: tenant.id,
       email: 'ana@acme.dev',
       role: 'member',
-      token: 'secreto',
+      tokenHash: hash('secreto'),
       expiresAt: FUTURO,
     });
-    const convite = await repo.buscarConvitePorToken('secreto');
+    const convite = await repo.buscarConvitePorHash(hash('secreto'));
     const ana = await ctx.prisma.user.create({
       data: {
         id: UserId.create().value,
@@ -695,14 +711,18 @@ describe('PrismaTenantOnboardingRepository — entrada na empresa (Fase 5)', () 
     await repo.entrarPorConvite({
       userId: ana.id,
       invitationId: convite!.id,
-      token: convite!.token,
+      tokenHash: convite!.tokenHash,
     });
 
     // O `updateMany` condicionado a `accepted_at IS NULL` é a trava de
     // corrida: dois convites com o mesmo token aceitos em paralelo — o
     // segundo encontra 0 linhas e não pode criar a membership.
     await expect(
-      repo.entrarPorConvite({ userId: ana.id, invitationId: convite!.id, token: convite!.token }),
+      repo.entrarPorConvite({
+        userId: ana.id,
+        invitationId: convite!.id,
+        tokenHash: convite!.tokenHash,
+      }),
     ).rejects.toBeInstanceOf(ConviteInvalidoException);
     expect(
       await ctx.prisma.tenantMembership.count({ where: { userId: ana.id, tenantId: tenant.id } }),
@@ -716,10 +736,10 @@ describe('PrismaTenantOnboardingRepository — entrada na empresa (Fase 5)', () 
       tenantId: tenant.id,
       email: 'ana@acme.dev',
       role: 'member',
-      token: 'secreto',
+      tokenHash: hash('secreto'),
       expiresAt: FUTURO,
     });
-    const convite = await repo.buscarConvitePorToken('secreto');
+    const convite = await repo.buscarConvitePorHash(hash('secreto'));
     const ana = await ctx.prisma.user.create({
       data: {
         id: UserId.create().value,
@@ -732,7 +752,7 @@ describe('PrismaTenantOnboardingRepository — entrada na empresa (Fase 5)', () 
     await repo.entrarPorConvite({
       userId: ana.id,
       invitationId: convite!.id,
-      token: convite!.token,
+      tokenHash: convite!.tokenHash,
     });
 
     expect(await memberships.findProfileId(ana.id, tenant.id)).toBeNull();
@@ -747,16 +767,16 @@ describe('PrismaTenantOnboardingRepository — entrada na empresa (Fase 5)', () 
       tenantId: tenant.id,
       email: 'ana@acme.dev',
       role: 'member',
-      token: 'secreto',
+      tokenHash: hash('secreto'),
       expiresAt: FUTURO,
     });
-    const convite = await repo.buscarConvitePorToken('secreto');
+    const convite = await repo.buscarConvitePorHash(hash('secreto'));
     const id = UserId.create().value;
     const criado = new Date('2026-10-19T12:00:00.000Z');
 
     // Nenhum `users` existe ainda — é a conta nova do `destino: 'convite'`.
     await repo.criarContaPorConvite(
-      { userId: id, invitationId: convite!.id, token: convite!.token },
+      { userId: id, invitationId: convite!.id, tokenHash: convite!.tokenHash },
       { id, nome: 'Ana', email: 'ana@acme.dev', senhaHash: HASH_REAL, createdAt: criado },
     );
 
@@ -771,7 +791,7 @@ describe('PrismaTenantOnboardingRepository — entrada na empresa (Fase 5)', () 
     });
     expect(membership.role).toBe('member');
     expect(membership.profileId).toBeNull();
-    expect((await repo.buscarConvitePorToken('secreto'))?.acceptedAt).toBeInstanceOf(Date);
+    expect((await repo.buscarConvitePorHash(hash('secreto')))?.acceptedAt).toBeInstanceOf(Date);
   });
 
   it('email já em uso NÃO deixa nem a conta, nem a membership, nem o convite consumido', async () => {
@@ -781,10 +801,10 @@ describe('PrismaTenantOnboardingRepository — entrada na empresa (Fase 5)', () 
       tenantId: tenant.id,
       email: 'dono@acme.dev',
       role: 'member',
-      token: 'secreto',
+      tokenHash: hash('secreto'),
       expiresAt: FUTURO,
     });
-    const convite = await repo.buscarConvitePorToken('secreto');
+    const convite = await repo.buscarConvitePorHash(hash('secreto'));
     const id = UserId.create().value;
 
     // O e-mail do convite é o de quem JÁ tem conta: o `tx.user.create` estoura
@@ -799,7 +819,7 @@ describe('PrismaTenantOnboardingRepository — entrada na empresa (Fase 5)', () 
     // `shortcut:` que existia aqui ("chegaria como 500") não existe mais.
     await expect(
       repo.criarContaPorConvite(
-        { userId: id, invitationId: convite!.id, token: convite!.token },
+        { userId: id, invitationId: convite!.id, tokenHash: convite!.tokenHash },
         {
           id,
           nome: 'Dona',
@@ -815,7 +835,7 @@ describe('PrismaTenantOnboardingRepository — entrada na empresa (Fase 5)', () 
       await ctx.prisma.tenantMembership.count({ where: { userId: id, tenantId: tenant.id } }),
     ).toBe(0);
     // O convite continua valendo — o rollback leva o `accepted_at` junto.
-    expect((await repo.buscarConvitePorToken('secreto'))?.acceptedAt).toBeNull();
+    expect((await repo.buscarConvitePorHash(hash('secreto')))?.acceptedAt).toBeNull();
   });
 
   // ───────────────────────── findRole ─────────────────────────
@@ -880,15 +900,15 @@ describe('PrismaTenantOnboardingRepository — entrada na empresa (Fase 5)', () 
         tenantId: tenant.id,
         email: 'nova@acme.dev',
         role: 'member',
-        token: 'token-runtime',
+        tokenHash: hash('token-runtime'),
         expiresAt: FUTURO,
       });
-      const convite = await repo.buscarConvitePorToken('token-runtime');
+      const convite = await repo.buscarConvitePorHash(hash('token-runtime'));
 
       const app = new PrismaTenantOnboardingRepository(runtime, assinatura);
       const nova = usuario('nova@acme.dev');
       await app.criarContaPorConvite(
-        { userId: nova.id, invitationId: convite!.id, token: convite!.token },
+        { userId: nova.id, invitationId: convite!.id, tokenHash: convite!.tokenHash },
         nova,
       );
 
@@ -901,7 +921,7 @@ describe('PrismaTenantOnboardingRepository — entrada na empresa (Fase 5)', () 
           where: { userId: nova.id, tenantId: tenant.id },
         }),
       ).toBe(1);
-      expect((await repo.buscarConvitePorToken('token-runtime'))?.acceptedAt).not.toBeNull();
+      expect((await repo.buscarConvitePorHash(hash('token-runtime')))?.acceptedAt).not.toBeNull();
     });
   });
 

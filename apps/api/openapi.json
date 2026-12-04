@@ -76,6 +76,80 @@
         "tags": ["auth"]
       }
     },
+    "/api/v1/auth/forgot-password": {
+      "post": {
+        "operationId": "AuthController_forgotPassword",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["email"],
+                "properties": {
+                  "email": {
+                    "type": "string",
+                    "format": "email",
+                    "example": "pessoa@example.com"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Pedido recebido (a resposta é a mesma sempre)"
+          },
+          "400": {
+            "description": "Payload inválido"
+          },
+          "429": {
+            "description": "Limite de envios excedido"
+          }
+        },
+        "summary": "Pedir a recuperação de senha (o link vai por email)",
+        "tags": ["auth"]
+      }
+    },
+    "/api/v1/auth/reset-password": {
+      "post": {
+        "operationId": "AuthController_resetPassword",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["token", "novaSenha"],
+                "properties": {
+                  "token": {
+                    "type": "string",
+                    "example": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+                  },
+                  "novaSenha": {
+                    "type": "string",
+                    "example": "uma senha nova com 8+ caracteres"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Senha trocada"
+          },
+          "400": {
+            "description": "Token inválido, expirado ou já usado"
+          }
+        },
+        "summary": "Trocar a senha com o token do email",
+        "tags": ["auth"]
+      }
+    },
     "/api/v1/auth/refresh": {
       "post": {
         "operationId": "AuthController_refresh",
@@ -512,6 +586,9 @@
           },
           "409": {
             "description": "Já existe um convite pendente para este e-mail"
+          },
+          "429": {
+            "description": "Limite de emails por destinatário atingido"
           }
         },
         "security": [

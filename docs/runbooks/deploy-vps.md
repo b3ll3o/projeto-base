@@ -250,7 +250,7 @@ O que o deploy espera encontrar na máquina:
 | Caminho | Papel |
 |---|---|
 | `/srv/projeto-base` | clone do repo — o script de deploy faz o `git fetch` |
-| `/srv/projeto-base/.env.production` | os 17 segredos e URLs — **fora do repo**, `root:root`, `600` |
+| `/srv/projeto-base/.env.production` | as 25 chaves (segredos e URLs) — **fora do repo**, `root:root`, `600` |
 | `/etc/projeto-base/docker-compose.vps.yml` | override de portas (loopback) |
 | `/etc/nginx/sites-available/base.andreazzi.tech` | vhost do subdomínio |
 | `/usr/local/bin/deploy-projeto-base` | o script que o `command=` chama — `root:root`, `755` |
@@ -258,13 +258,23 @@ O que o deploy espera encontrar na máquina:
 | `/etc/sudoers.d/deploy-projeto-base` | a **uma** linha que o `deployer` pode rodar |
 | `/home/deployer/.ssh/authorized_keys` | a chave de CI, com `command=` |
 
+⚠️ **A stack da VPS ganhou um serviço**: o `worker` de email (o processo que
+tira a linha da outbox e chama o SMTP — ver
+[`docs/api/mail.md`](../api/mail.md)). Ele sobe com a **mesma** imagem da api,
+com o `entrypoint` trocado (`cd /repo/apps/api && unset DIRECT_DATABASE_URL &&
+exec node dist/worker.js` — o `cd` porque o `WORKDIR` é `/repo`, e o `unset`
+porque o `env_file` traz a URI de dono que o guard de boot recusa), e depende
+do `postgres` e do `redis` saudáveis. A migration continua sendo do serviço
+`api` — e a corrida entre os dois (o worker subindo antes da migration) se
+autocorrige, porque o dispatcher volta em 5 s.
+
 O `.env.production` **nunca** é versionado: o `.gitignore` da raiz fecha a
 classe (`.env.*`, com exceção dos dois `*.example`). O `git reset --hard` do
 deploy não o apaga — o arquivo é ignorado, não rastreado.
 
 ### §5.1 Os segredos que o `.env.production` precisa
 
-As 17 chaves do template (`.env.production.example`) — as que **não** podem ficar
+As 25 chaves do template (`.env.production.example`) — as que **não** podem ficar
 com o valor do exemplo:
 
 | Chave | Como gerar |
@@ -273,6 +283,8 @@ com o valor do exemplo:
 | `DATABASE_URL` (papel `app_runtime`) e `SYSTEM_DATABASE_URL` (papel `app_system`) | `openssl rand -hex 32` cada |
 | `JWT_SECRET` | `openssl rand -base64 48` |
 | `GF_SECURITY_ADMIN_PASSWORD` | `openssl rand -base64 18` |
+| `SMTP_PASSWORD` | `openssl rand -base64 18` |
+| `SMTP_USER` | o usuário da conta SMTP do provedor (o `SMTP_HOST` e o `SMTP_FROM` também saem do provedor — nenhum dos três é um segredo, mas os três precisam sair do valor de exemplo) |
 
 A senha do papel `app_runtime` **não** é a do dono: `migrate deploy` e o
 `prepara-papeis.sh` (no entrypoint da imagem) aplicam a senha do arquivo no papel

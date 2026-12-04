@@ -12,6 +12,8 @@
 //   um `mock` não tem rollback para provar.
 
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { createHash } from 'node:crypto';
+import type { PendingEmail } from '../../../shared/domain/pending-email.js';
 import { ForbiddenException } from '@nestjs/common';
 import { TenancyUseCases } from './tenancy.use-cases.js';
 import type {
@@ -47,9 +49,17 @@ const VISITANTE = '01a1486a-5993-707b-99ed-293863285f19';
 const ACME = '01a1486a-5993-733a-99fe-f70ef5803c3b';
 const CONVITE = '01a1486a-5993-71e9-8051-348524f542d2';
 const TOKEN = 'a'.repeat(64);
+/**
+ * O HASH do token — o que a linha do convite carrega (T11).
+ *
+ * ⚠️ O código hasheia o token antes de procurar a linha, e é por isso que
+ * o dublê do port procura pelo HASH.
+ */
+const HASH_DO_TOKEN = createHash('sha256').update(TOKEN).digest('hex');
 
 const AGORA = new Date('2026-10-19T12:00:00.000Z');
-const SEMANA_MS = 7 * 24 * 60 * 60 * 1000;
+/** ⚠️ (T11) A validade do convite caiu de 7 dias para 24 h. */
+const DIA_MS = 24 * 60 * 60 * 1000;
 
 function usuario(id: string, email: string): UsuarioParaProvisionar {
   return { id, nome: 'Ana', email, senhaHash: 'hash', createdAt: AGORA };
@@ -63,9 +73,9 @@ function convite(over: Partial<ConvitePendente> = {}): ConvitePendente {
     role: 'member',
     acceptedAt: null,
     expiresAt: new Date('2026-10-26T12:00:00.000Z'),
-    // ⚠️ (#135) O token vigente vai junto: o aceite o leva de volta, para
-    // não consumir uma linha que uma reemissão trocou.
-    token: TOKEN,
+    // ⚠️ (#135) O HASH do token vigente vai junto: o aceite o leva de volta,
+    // para não consumir uma linha que uma reemissão trocou.
+    tokenHash: HASH_DO_TOKEN,
     ...over,
   };
 }
@@ -106,7 +116,7 @@ describe('TenancyUseCases — entrada na empresa (D5)', () => {
     entrarPorConvite: ReturnType<typeof vi.fn>;
     criarContaPorConvite: ReturnType<typeof vi.fn>;
     emitirConvite: ReturnType<typeof vi.fn>;
-    buscarConvitePorToken: ReturnType<typeof vi.fn>;
+    buscarConvitePorHash: ReturnType<typeof vi.fn>;
   };
   let memberships: {
     findRole: ReturnType<typeof vi.fn>;
@@ -118,6 +128,10 @@ describe('TenancyUseCases — entrada na empresa (D5)', () => {
   };
   let usuarioComEmpresas: {
     detalhar: ReturnType<typeof vi.fn>;
+  };
+  let limiteDeEnvio: {
+    registrarEnvio: ReturnType<typeof vi.fn>;
+    estornarEnvio: ReturnType<typeof vi.fn>;
   };
   let useCases: TenancyUseCases;
   let agora: Date;
@@ -137,7 +151,7 @@ describe('TenancyUseCases — entrada na empresa (D5)', () => {
       entrarPorConvite: vi.fn().mockResolvedValue(undefined),
       criarContaPorConvite: vi.fn().mockResolvedValue(undefined),
       emitirConvite: vi.fn().mockResolvedValue(undefined),
-      buscarConvitePorToken: vi.fn().mockResolvedValue(convite()),
+      buscarConvitePorHash: vi.fn().mockResolvedValue(convite()),
     };
     memberships = {
       findRole: vi.fn().mockResolvedValue('gerente'),
@@ -150,6 +164,10 @@ describe('TenancyUseCases — entrada na empresa (D5)', () => {
     usuarioComEmpresas = {
       detalhar: vi.fn().mockResolvedValue(null),
     };
+    limiteDeEnvio = {
+      registrarEnvio: vi.fn().mockResolvedValue(true),
+      estornarEnvio: vi.fn().mockResolvedValue(undefined),
+    };
 
     useCases = new TenancyUseCases(
       onboarding as unknown as TenantOnboardingPort,
@@ -157,6 +175,7 @@ describe('TenancyUseCases — entrada na empresa (D5)', () => {
       users as unknown as UserRepositoryPort,
       admin as unknown as AdminTenancyRepositoryPort,
       usuarioComEmpresas as unknown as UsuarioComEmpresasRepositoryPort,
+      limiteDeEnvio,
     );
   });
 
@@ -190,39 +209,79 @@ describe('TenancyUseCases — entrada na empresa (D5)', () => {
 
   // ───────────────────────── emitir convite ─────────────────────────
 
-  it('convite sai com token de 64 hex e 7 dias de validade', async () => {
+  it('convite sai com token de 64 hex e 24 horas de validade — e SEM o token na resposta', async () => {
     const emitido = await useCases.emitirConvite({
       tenantId: ACME,
       convidadorId: DONO,
       email: 'ana@acme.com',
     });
 
-    expect(emitido.token).toMatch(/^[0-9a-f]{64}$/);
-    expect(emitido.expiresAt.getTime() - agora.getTime()).toBe(SEMANA_MS);
+    // ⚠️ (T11 — email transacional) A resposta NÃO traz o token: ele sai
+    // pelo email. E a validade caiu de 7 dias para 24 h.
+    expect(Object.keys(emitido)).toEqual(['expiresAt']);
+    expect(emitido.expiresAt.getTime() - agora.getTime()).toBe(DIA_MS);
 
     const gravado = onboarding.emitirConvite.mock.calls[0]![0] as ConviteParaEmitir;
-    expect(gravado.token).toBe(emitido.token);
+    // O QUE É GRAVADO É O HASH — e o hash é o SHA-256 do token que foi para
+    // o email.
+    expect(gravado.tokenHash).toMatch(/^[0-9a-f]{64}$/);
     expect(gravado).toMatchObject({ tenantId: ACME, email: 'ana@acme.com', role: 'member' });
+
+    // ⚠️ E O EMAIL: o `PendingEmail` vai na MESMA transação da linha do
+    // convite — e é ele que carrega o link com o token.
+    const emails = onboarding.emitirConvite.mock.calls[0]![1] as PendingEmail[];
+    expect(emails).toHaveLength(1);
+    expect(emails[0]?.template).toBe('convite');
+    expect(emails[0]?.destinatario.email).toBe('ana@acme.com');
+    expect(String(emails[0]?.payload['link'])).toMatch(/^\/convite\/[0-9a-f]{64}$/);
   });
 
   it('dois convites para a MESMA pessoa saem com tokens diferentes', async () => {
-    const primeiro = await useCases.emitirConvite({
+    await useCases.emitirConvite({
       tenantId: ACME,
       convidadorId: DONO,
       email: 'ana@acme.com',
     });
-    const segundo = await useCases.emitirConvite({
+    await useCases.emitirConvite({
       tenantId: ACME,
       convidadorId: DONO,
       email: 'ana@acme.com',
     });
 
-    expect(primeiro.token).not.toBe(segundo.token);
+    const primeiro = onboarding.emitirConvite.mock.calls[0]![0] as ConviteParaEmitir;
+    const segundo = onboarding.emitirConvite.mock.calls[1]![0] as ConviteParaEmitir;
+    expect(primeiro.tokenHash).not.toBe(segundo.tokenHash);
+  });
+
+  // ⚠️ (revisão do PR #208) Sem o limite, um `gerente` comprometido mandava
+  // email do domínio da empresa para qualquer endereço, sem teto.
+  it('o LIMITE por destinatário estourado recusa o convite — e nada é gravado', async () => {
+    limiteDeEnvio.registrarEnvio.mockResolvedValue(false);
+
+    await expect(
+      useCases.emitirConvite({ tenantId: ACME, convidadorId: DONO, email: 'ana@acme.com' }),
+    ).rejects.toMatchObject({ status: 429 });
+
+    expect(onboarding.emitirConvite).not.toHaveBeenCalled();
+    expect(limiteDeEnvio.registrarEnvio).toHaveBeenCalledWith(
+      'convite:ana@acme.com',
+      3,
+      60 * 60 * 1000,
+    );
+  });
+
+  it('o convite que FALHA (o 409 de convite pendente) estorna o orçamento', async () => {
+    onboarding.emitirConvite.mockRejectedValue(new Error('já existe um convite pendente'));
+
+    await expect(
+      useCases.emitirConvite({ tenantId: ACME, convidadorId: DONO, email: 'ana@acme.com' }),
+    ).rejects.toThrow('já existe um convite pendente');
+
+    expect(limiteDeEnvio.estornarEnvio).toHaveBeenCalledWith('convite:ana@acme.com');
   });
 
   it('quem NÃO é gerente da empresa não emite convite — e nada é gravado', async () => {
     memberships.findRole.mockResolvedValue('member');
-
     await expect(
       useCases.emitirConvite({ tenantId: ACME, convidadorId: VISITANTE, email: 'ana@acme.com' }),
     ).rejects.toBeInstanceOf(NaoAdministraEmpresaException);
@@ -269,7 +328,7 @@ describe('TenancyUseCases — entrada na empresa (D5)', () => {
   });
 
   it('conta nova com token que não existe não escreve nada', async () => {
-    onboarding.buscarConvitePorToken.mockResolvedValue(null);
+    onboarding.buscarConvitePorHash.mockResolvedValue(null);
 
     await expect(
       useCases.criarContaPorConvite({ usuario: usuario(DONO, 'ana@acme.com'), token: TOKEN }),
@@ -282,7 +341,7 @@ describe('TenancyUseCases — entrada na empresa (D5)', () => {
     // O port de escrita é quem faz `users` + `tenant_memberships` na mesma
     // transação, então a validação do convite acontece ANTES de qualquer
     // escrita — se falhasse depois, a transação do port já desfazia tudo.
-    onboarding.buscarConvitePorToken.mockResolvedValue(convite({ acceptedAt: AGORA }));
+    onboarding.buscarConvitePorHash.mockResolvedValue(convite({ acceptedAt: AGORA }));
 
     await expect(
       useCases.criarContaPorConvite({ usuario: usuario(DONO, 'ana@acme.com'), token: TOKEN }),
@@ -311,7 +370,7 @@ describe('TenancyUseCases — entrada na empresa (D5)', () => {
   });
 
   it('o aceite de um token já consumido é rejeitado como `ja-aceito`', async () => {
-    onboarding.buscarConvitePorToken.mockResolvedValue(convite({ acceptedAt: AGORA }));
+    onboarding.buscarConvitePorHash.mockResolvedValue(convite({ acceptedAt: AGORA }));
 
     await expect(
       useCases.aceitarConvite({ userId: VISITANTE, token: TOKEN }),
@@ -323,7 +382,7 @@ describe('TenancyUseCases — entrada na empresa (D5)', () => {
   it('convite vencido é rejeitado, e "vencido" vem ANTES de "já aceito"', async () => {
     // Ordem importa: um convite usado há 40 dias está os dois ao mesmo
     // tempo. Responder `ja-aceito` seria dar informação que o caller não tem.
-    onboarding.buscarConvitePorToken.mockResolvedValue(
+    onboarding.buscarConvitePorHash.mockResolvedValue(
       convite({ acceptedAt: AGORA, expiresAt: new Date('2026-10-18T12:00:00.000Z') }),
     );
 
@@ -334,14 +393,14 @@ describe('TenancyUseCases — entrada na empresa (D5)', () => {
 
   it('convite expira exatamente no instante declarado, não um segundo depois', async () => {
     const limite = new Date(agora.getTime() + 1);
-    onboarding.buscarConvitePorToken.mockResolvedValue(convite({ expiresAt: limite }));
+    onboarding.buscarConvitePorHash.mockResolvedValue(convite({ expiresAt: limite }));
 
     await expect(useCases.aceitarConvite({ userId: VISITANTE, token: TOKEN })).resolves.toEqual({
       tenantId: ACME,
     });
 
     vi.setSystemTime(limite);
-    onboarding.buscarConvitePorToken.mockResolvedValue(convite({ expiresAt: limite }));
+    onboarding.buscarConvitePorHash.mockResolvedValue(convite({ expiresAt: limite }));
 
     await expect(
       useCases.aceitarConvite({ userId: VISITANTE, token: TOKEN }),
@@ -351,7 +410,7 @@ describe('TenancyUseCases — entrada na empresa (D5)', () => {
   });
 
   it('convite sem prazo não vence nunca (`expiresAt` null = sem validade)', async () => {
-    onboarding.buscarConvitePorToken.mockResolvedValue(convite({ expiresAt: null }));
+    onboarding.buscarConvitePorHash.mockResolvedValue(convite({ expiresAt: null }));
 
     await expect(useCases.aceitarConvite({ userId: VISITANTE, token: TOKEN })).resolves.toEqual({
       tenantId: ACME,
@@ -500,7 +559,7 @@ describe('TenancyUseCases — o detalhe de uma pessoa, no escopo do ator', () =>
     entrarPorConvite: ReturnType<typeof vi.fn>;
     criarContaPorConvite: ReturnType<typeof vi.fn>;
     emitirConvite: ReturnType<typeof vi.fn>;
-    buscarConvitePorToken: ReturnType<typeof vi.fn>;
+    buscarConvitePorHash: ReturnType<typeof vi.fn>;
   };
   let memberships: {
     findRole: ReturnType<typeof vi.fn>;
@@ -509,16 +568,24 @@ describe('TenancyUseCases — o detalhe de uma pessoa, no escopo do ator', () =>
   let users: { findById: ReturnType<typeof vi.fn> };
   let admin: { listarInventario: ReturnType<typeof vi.fn> };
   let usuarioComEmpresas: { detalhar: ReturnType<typeof vi.fn> };
+  let limiteDeEnvio: {
+    registrarEnvio: ReturnType<typeof vi.fn>;
+    estornarEnvio: ReturnType<typeof vi.fn>;
+  };
   let useCases: TenancyUseCases;
 
   beforeEach(() => {
+    limiteDeEnvio = {
+      registrarEnvio: vi.fn().mockResolvedValue(true),
+      estornarEnvio: vi.fn().mockResolvedValue(undefined),
+    };
     onboarding = {
       provisionarEmpresaPropria: vi.fn(),
       abrirEmpresaParaUsuario: vi.fn(),
       entrarPorConvite: vi.fn(),
       criarContaPorConvite: vi.fn(),
       emitirConvite: vi.fn(),
-      buscarConvitePorToken: vi.fn(),
+      buscarConvitePorHash: vi.fn(),
     };
     memberships = { findRole: vi.fn(), listarEmpresasDoUsuario: vi.fn() };
     users = { findById: vi.fn() };
@@ -531,6 +598,7 @@ describe('TenancyUseCases — o detalhe de uma pessoa, no escopo do ator', () =>
       users as unknown as UserRepositoryPort,
       admin as unknown as AdminTenancyRepositoryPort,
       usuarioComEmpresas as unknown as UsuarioComEmpresasRepositoryPort,
+      limiteDeEnvio,
     );
   });
 

@@ -36,6 +36,8 @@
 // `vitest.config.ts` — credencial DE TESTE, não de produção.
 
 import { Module } from '@nestjs/common';
+import { MailModule } from '../mail/mail.module.js';
+import { EventsModule } from '../../shared/infrastructure/events/events.module.js';
 import { ConfigModule } from '@nestjs/config';
 import { JwtModule } from '@nestjs/jwt';
 
@@ -45,6 +47,12 @@ import { JwtAuthGuard } from './infrastructure/http/jwt-auth.guard.js';
 import { JwtTokenService } from './infrastructure/security/jwt-token.service.js';
 import { Argon2PasswordHasher } from './infrastructure/security/argon2-password-hasher.js';
 import { PrismaRefreshTokenRepository } from './infrastructure/persistence/prisma-refresh-token.repository.js';
+import { PrismaDispositivoRepository } from './infrastructure/persistence/prisma-dispositivo.repository.js';
+import { DISPOSITIVO_PORT } from './domain/ports/dispositivo.port.js';
+import { PrismaPasswordResetTokenRepository } from './infrastructure/persistence/prisma-password-reset-token.repository.js';
+import { PASSWORD_RESET_TOKEN_PORT } from './domain/ports/password-reset-token.port.js';
+import { PrismaLimiteDeEnvioRepository } from './infrastructure/persistence/prisma-limite-de-envio.repository.js';
+import { LIMITE_DE_ENVIO_PORT } from './domain/ports/limite-de-envio.port.js';
 import { TOKEN_ISSUER_PORT } from './domain/ports/token-issuer.port.js';
 import { REFRESH_TOKEN_REPOSITORY_PORT } from './domain/ports/refresh-token-repository.port.js';
 import { LOGIN_LOCKOUT_PORT } from './domain/ports/login-lockout.port.js';
@@ -73,6 +81,12 @@ export const AUTH_GUARD_SLOT = JwtAuthGuard;
     // `auth → users`: só a DIREÇÃO certa (port + repositório implementados
     // pelos use cases de auth, registrados aqui).
     PrismaPersistenceModule,
+    // ⚠️ (T9 — email transacional) O `MailModule` entra pelo PORT das
+    // pendências de email (o login enfileira o aviso de dispositivo novo e
+    // o de conta bloqueada), e o `EventsModule` pelo PUBLICADOR (o mesmo
+    // registro que o `users` usa).
+    MailModule,
+    EventsModule,
     // pt-BR: `PrismaModule` é `@Global()`, mas "global" quer dizer "não
     // precisa ser importado por quem consome" — NÃO "existe sozinho".
     // Se o `AuthModule` for a raiz do grafo (como nos specs de DI, que não
@@ -93,6 +107,13 @@ export const AUTH_GUARD_SLOT = JwtAuthGuard;
     // `PrismaPersistenceModule`, que é do BC `users`) — é o mesmo padrão do
     // `feature-flags`: o adapter é do BC que o consome.
     { provide: REFRESH_TOKEN_REPOSITORY_PORT, useClass: PrismaRefreshTokenRepository },
+    // ⚠️ (T9) Os DISPOSITIVOS conhecidos — a base do "login em dispositivo
+    // novo". O binding mora AQUI (o adapter é do BC que o consome).
+    { provide: DISPOSITIVO_PORT, useClass: PrismaDispositivoRepository },
+    // ⚠️ (T10 — email transacional) Os TOKENS de recuperação de senha e o
+    // LIMITE de envio por destinatário.
+    { provide: PASSWORD_RESET_TOKEN_PORT, useClass: PrismaPasswordResetTokenRepository },
+    { provide: LIMITE_DE_ENVIO_PORT, useClass: PrismaLimiteDeEnvioRepository },
     // ⚠️ (#182) O CONTADOR de tentativas de login por conta. O binding mora
     // AQUI pelo mesmo motivo do registro de refresh tokens: o adapter é do
     // BC que o consome.
@@ -111,6 +132,9 @@ export const AUTH_GUARD_SLOT = JwtAuthGuard;
     TOKEN_ISSUER_PORT,
     AUTH_USE_CASES,
     PASSWORD_HASHER_PORT,
+    // ⚠️ (revisão do PR #208) O limite por destinatário é do `tenancy`
+    // também: o convite manda email para o mesmo destinatário.
+    LIMITE_DE_ENVIO_PORT,
     UserProfileCacheService,
   ],
 })

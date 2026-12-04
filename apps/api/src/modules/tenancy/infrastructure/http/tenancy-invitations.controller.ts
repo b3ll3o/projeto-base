@@ -109,6 +109,9 @@ export class TenancyInvitationsController {
   // convite pendente ou convide outro e-mail"). O irmão `tenancy-empresas`
   // declara os seus — a omissão aqui era uma contradição do contrato.
   @ApiResponse({ status: 409, description: 'Já existe um convite pendente para este e-mail' })
+  // ⚠️ (revisão do PR #208) O 429 é o limite de emails por destinatário — o
+  // mesmo teto do reset de senha, agora aplicado ao convite.
+  @ApiResponse({ status: 429, description: 'Limite de emails por destinatário atingido' })
   @ApiResponse({ status: 404, description: FLAG_DESLIGADA_404 })
   async convidar(
     // ⚠️ (PR #101) O `:id` É validado, e não só o body. Sem este pipe o valor
@@ -124,8 +127,11 @@ export class TenancyInvitationsController {
     @Param('id', new ZodValidationPipe(TenantIdSchema)) tenantId: string,
     @Body(new ZodValidationPipe(EmitirConviteSchema)) body: z.infer<typeof EmitirConviteSchema>,
     @Req() req: RequestComAtor,
-  ): Promise<{ token: string; expiresAt: string }> {
-    const { token, expiresAt } = await this.useCases.emitirConvite({
+  ): Promise<{ expiresAt: string }> {
+    // ⚠️ (T11 — email transacional) A resposta NÃO traz o token: ele sai
+    // pelo email. Um token na resposta é um segredo no log de acesso, no
+    // histórico do proxy e no browser de quem emitiu.
+    const { expiresAt } = await this.useCases.emitirConvite({
       tenantId,
       convidadorId: req.user.sub,
       email: body.email,
@@ -133,7 +139,7 @@ export class TenancyInvitationsController {
     // O segredo volta na resposta porque não há maileiro no repo: é a única
     // forma de a tela de admin mostrar o link. Quando houver envio de e-mail,
     // isto vira `void` e o token sai do outro lado.
-    return { token, expiresAt: expiresAt.toISOString() };
+    return { expiresAt: expiresAt.toISOString() };
   }
 
   @Post('invitations/accept')

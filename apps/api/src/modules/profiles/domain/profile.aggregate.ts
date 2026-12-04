@@ -192,7 +192,10 @@ export class Profile {
       version: 1,
       loadedVersion: 0,
     });
-    p.#events.push(new ProfileCreatedEvent(p.#id.value, 1, props.agora));
+    // ⚠️ pt-BR (T5 — email transacional, 2026-12-03): o `tenantId` entra no
+    // EVENTO porque o destinatário do email de perfil é o gerente DA
+    // EMPRESA — e o evento precisa dizer de qual empresa é o perfil.
+    p.#events.push(new ProfileCreatedEvent(p.#id.value, 1, props.agora, p.#tenantId));
     return p;
   }
 
@@ -286,7 +289,13 @@ export class Profile {
     this.#updatedAt = agora;
     this.#version = previousVersion + 1;
     this.#events.push(
-      new ProfileUpdatedEvent(this.#id.value, this.#version, previousVersion, agora),
+      new ProfileUpdatedEvent(
+        this.#id.value,
+        this.#version,
+        previousVersion,
+        agora,
+        this.#tenantId,
+      ),
     );
   }
 
@@ -296,7 +305,13 @@ export class Profile {
     this.#updatedAt = agora;
     this.#version = previousVersion + 1;
     this.#events.push(
-      new ProfileUpdatedEvent(this.#id.value, this.#version, previousVersion, agora),
+      new ProfileUpdatedEvent(
+        this.#id.value,
+        this.#version,
+        previousVersion,
+        agora,
+        this.#tenantId,
+      ),
     );
   }
 
@@ -318,7 +333,13 @@ export class Profile {
     this.#updatedAt = agora;
     this.#version = previousVersion + 1;
     this.#events.push(
-      new ProfileUpdatedEvent(this.#id.value, this.#version, previousVersion, agora),
+      new ProfileUpdatedEvent(
+        this.#id.value,
+        this.#version,
+        previousVersion,
+        agora,
+        this.#tenantId,
+      ),
     );
   }
 
@@ -339,7 +360,13 @@ export class Profile {
     this.#updatedAt = agora;
     this.#version = previousVersion + 1;
     this.#events.push(
-      new ProfileUpdatedEvent(this.#id.value, this.#version, previousVersion, agora),
+      new ProfileUpdatedEvent(
+        this.#id.value,
+        this.#version,
+        previousVersion,
+        agora,
+        this.#tenantId,
+      ),
     );
   }
 
@@ -359,6 +386,8 @@ export class Profile {
     const previousVersion = this.#version;
     this.#updatedAt = agora;
     this.#version = previousVersion + 1;
-    this.#events.push(new ProfileDeletedEvent(this.#id.value, this.#version, reason, agora));
+    this.#events.push(
+      new ProfileDeletedEvent(this.#id.value, this.#version, reason, agora, this.#tenantId),
+    );
   }
 }

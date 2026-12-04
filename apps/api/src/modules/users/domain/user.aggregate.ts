@@ -140,7 +140,11 @@ export class User {
       loadedVersion: 0,
       deletedAt: null,
     });
-    u.#events.push(new UserCreatedEvent(id.value, 1, props.agora));
+    // ⚠️ pt-BR (T5 — email transacional, 2026-12-03): o e-mail e o nome
+    // entram no EVENTO porque a mutação ainda não gravou a linha — e a
+    // leitura do destinatário de dentro da transação não enxerga a escrita
+    // que ela própria fez. O agregado os tem no momento em que emite.
+    u.#events.push(new UserCreatedEvent(id.value, 1, props.agora, email.value, nome.value));
     return u;
   }
 
@@ -241,7 +245,16 @@ export class User {
     this.#name = UserName.create(novoNome);
     this.#updatedAt = agora;
     this.#version = previousVersion + 1;
-    this.#events.push(new UserUpdatedEvent(this.#id.value, this.#version, previousVersion, agora));
+    this.#events.push(
+      new UserUpdatedEvent(
+        this.#id.value,
+        this.#version,
+        previousVersion,
+        agora,
+        this.#email.value,
+        this.#name.value,
+      ),
+    );
   }
 
   alterarEmail(novoEmail: string, agora: Date): void {
@@ -252,7 +265,16 @@ export class User {
     this.#email = Email.create(novoEmail);
     this.#updatedAt = agora;
     this.#version = previousVersion + 1;
-    this.#events.push(new UserUpdatedEvent(this.#id.value, this.#version, previousVersion, agora));
+    this.#events.push(
+      new UserUpdatedEvent(
+        this.#id.value,
+        this.#version,
+        previousVersion,
+        agora,
+        this.#email.value,
+        this.#name.value,
+      ),
+    );
   }
 
   /**
@@ -278,7 +300,16 @@ export class User {
     this.#senhaHash = exigirPasswordHash(novoHash);
     this.#updatedAt = agora;
     this.#version = previousVersion + 1;
-    this.#events.push(new UserUpdatedEvent(this.#id.value, this.#version, previousVersion, agora));
+    this.#events.push(
+      new UserUpdatedEvent(
+        this.#id.value,
+        this.#version,
+        previousVersion,
+        agora,
+        this.#email.value,
+        this.#name.value,
+      ),
+    );
   }
 
   /**
@@ -302,7 +333,16 @@ export class User {
     this.#profileId = novoProfileId;
     this.#updatedAt = agora;
     this.#version = previousVersion + 1;
-    this.#events.push(new UserUpdatedEvent(this.#id.value, this.#version, previousVersion, agora));
+    this.#events.push(
+      new UserUpdatedEvent(
+        this.#id.value,
+        this.#version,
+        previousVersion,
+        agora,
+        this.#email.value,
+        this.#name.value,
+      ),
+    );
   }
 
   marcarExcluido(reason: string | null, agora: Date): void {
@@ -313,7 +353,16 @@ export class User {
     this.#deletedAt = agora;
     this.#updatedAt = agora;
     this.#version = previousVersion + 1;
-    this.#events.push(new UserDeletedEvent(this.#id.value, this.#version, reason, agora));
+    this.#events.push(
+      new UserDeletedEvent(
+        this.#id.value,
+        this.#version,
+        reason,
+        agora,
+        this.#email.value,
+        this.#name.value,
+      ),
+    );
   }
 
   /**
@@ -345,6 +394,8 @@ export class User {
         restoredFromVersion,
         agora,
         motivo ?? null,
+        this.#email.value,
+        this.#name.value,
       ),
     );
   }

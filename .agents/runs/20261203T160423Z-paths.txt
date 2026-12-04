@@ -1,0 +1,6 @@
+apps/api/src/modules/**
+apps/api/src/shared/**
+docker-compose.yml
+docker-compose.dev.yml
+apps/web/app/globals.css
+apps/web/components/ui/**

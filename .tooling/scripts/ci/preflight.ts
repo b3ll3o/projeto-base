@@ -64,6 +64,11 @@ import { checkActionVersionComment } from './check-action-version-comment';
 import { checkCiPrismaClientReady } from './check-ci-prisma-client-ready';
 import { checkPastaUnica } from './check-pasta-unica';
 import { checkPrReviewWired } from './check-pr-review-wired';
+import {
+  checkEstilizacaoEmail,
+  CAMINHO_DO_CSS,
+  CAMINHO_DOS_TOKENS,
+} from './check-estilizacao-email';
 import { existsSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import type { CheckResult } from './check-types';
@@ -410,6 +415,8 @@ export const RUNNERS: Record<string, () => CheckResult | Promise<CheckResult>> =
   'check-ci-prisma-client-ready': () => checkCiPrismaClientReady({ repoRoot: '.' }),
   'check-pasta-unica': () => checkPastaUnica({ repoRoot: '.' }),
   'check-pr-review-wired': () => checkPrReviewWired({ repoRoot: '.' }),
+  'check-estilizacao-email': () =>
+    checkEstilizacaoEmail({ caminhoDoCss: CAMINHO_DO_CSS, caminhoDosTokens: CAMINHO_DOS_TOKENS }),
 };
 
 /**

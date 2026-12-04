@@ -1,0 +1,647 @@
+---
+generated_at: '2026-12-03T16:04:23Z'
+agent: specialist-router
+camada: 1
+demand_slug: email-transacional
+demand_file: /home/leo/Documentos/projetos/base/.agents/runs/20261203T160423Z-demand.txt
+paths_file: /home/leo/Documentos/projetos/base/.agents/runs/20261203T160423Z-paths.txt
+state_snapshot: /home/leo/Documentos/projetos/base/.agents/runs/state-snapshot-20261203T160423Z.md
+matrix: /home/leo/Documentos/projetos/base/.agents/specs/conventions/specialist-routing.md
+matrix_version: 1.8
+scope: feat
+blocking: false
+
+classification:
+  scope: feat
+  matrix_version: 1.8
+  domains_detected:
+    - backend-nestjs
+    - backend-prisma
+    - infra-compose
+    - seguranca
+    - design-system
+    - tenancy
+    - event-driven
+    - dependencias-monorepo
+  classifier_headless:
+    command: 'pnpm specialist:route --demand=.agents/runs/20261203T160423Z-demand.txt --paths=.agents/runs/20261203T160423Z-paths.txt --matrix=.agents/specs/conventions/specialist-routing.md --scope=feat'
+    output_path_globs:
+      [
+        apps/api/**,
+        apps/web/**,
+        apps/web/components/**,
+        apps/web/app/globals.css,
+        '**/docker-compose*.yml',
+        docker-compose*.yml,
+      ]
+    output_keywords:
+      - monorepo|workspace|turbo|pnpm-workspace
+      - nestjs|fastify|prisma|controller|module
+      - nextjs|react|tailwind|rsc|server-component
+      - seguranca|vulnerab|owasp|secrets|auth|jwt
+      - prisma|schema.prisma|migrations|indices
+      - test|tdd|cobertura|coverage|spec
+      - documentacao|readme|adr
+      - event-driven|evento de dominio|handler de evento
+      - tela|ux|design|layout|acessibilidade|a11y
+    output_scope: [feat]
+    output_always_on: [monorepo-specialist]
+    derived_tags: [compose_with_healthcheck]
+  gaps_do_snapshot_relacionados:
+    - { id: G-001, fechado_por: [nestjs-specialist, ux-design-specialist] }
+    - { id: G-002, fechado_por: [docker-specialist] }
+    - { id: G-003, fechado_por: [nestjs-specialist] }
+    - { id: G-004, fechado_por: [nestjs-specialist, prisma-db-specialist] }
+    - { id: G-005, fechado_por: [nestjs-specialist, security-auditor, prisma-db-specialist] }
+    - { id: G-006, informativo: true }
+
+specialists_dispatched:
+  - id: nestjs-specialist
+    parallel: true
+    paper: 'modulo NestJS mail (domain/ports, application, infrastructure), DI, publisher de eventos, handlers na camada application, wiring do BullMQ e do SMTP'
+    retornou: '8 steps, 4 portas (MAIL_SENDER_PORT, MAIL_QUEUE_PORT, DESTINATARIO_PORT, OUTBOX_DE_EMAIL_PORT), tipo PendingEmail em shared/domain'
+  - id: prisma-db-specialist
+    parallel: true
+    paper: 'modelo de dados: email_outbox, password_reset_tokens, hash do token de convite, migrations, registro em stack-code-reviewer'
+    retornou: '5 steps, 2 models novos + alteracao em Invitation, 4 migrations'
+  - id: docker-specialist
+    parallel: true
+    paper: 'servicos de compose: Redis (base/prod) e Mailpit (overlay/dev), env vars, healthchecks, hardening'
+    retornou: '3 steps, redis em docker-compose.yml, mailpit em docker-compose.dev.yml, 6 chaves em .env.production.example'
+  - id: security-auditor
+    parallel: true
+    paper: 'token de reset, token de convite, ED7 (segredo no evento), rate limit de envio, CRLF/header injection, FROM fixo, enumeracao de conta'
+    retornou: '6 steps, 14 ameacas mapeadas a controle'
+  - id: ux-design-specialist
+    parallel: true
+    paper: 'HTML do email com os tokens do design system em valor inline, templates por gatilho, contrato de fonte unica do token, contraste e a11y'
+    retornou: '7 steps, 15 tokens com valor literal, 11 templates, gate novo check-estilizacao-email'
+  - id: multi-tenant-specialist
+    parallel: true
+    paper: 'veredito se o envio cruza tenant + escopo do corpo, da outbox, da fila e do rate limit; gate de isolamento'
+    retornou: 'veredito cruza_tenant true (convite por empresa; reset/login/bloqueio globais; evento de perfil hoje sem tenantId), 5 steps'
+  - id: monorepo-specialist
+    parallel: true
+    paper: 'dependencias novas, lockfile, gates de dependencia, veredito sobre criar packages/*'
+    retornou: '5 steps, nodemailer ^10.6.3 + bullmq ^6.7.12 + ioredis ^6.1.1, sem pacote novo, turbo sem mudanca'
+
+specialists_nao_despachados:
+  - id: event-driven-auditor
+    motivo: 'existe em .agents/agents/event-driven-auditor.md mas NAO esta registrado como subagent_type (sem symlink em ~/.claude/agents/); o paper (ED5/ED6/ED7/ED8, excecoes-event-driven.json, spec de ED8) foi absorvido nos prompts de nestjs-specialist e security-auditor'
+    paper_coberto_por: [nestjs-specialist, security-auditor]
+  - id: nextjs-specialist
+    motivo: 'a demanda toca apps/web so como FONTE dos tokens; nenhum arquivo do web muda e nao ha rota nova de tela'
+  - id: docker-prod-specialist
+    motivo: 'auditoria prod-readiness da stack; o compose novo ja nasce endurecido (read_only, cap_drop, security_opt, digest, healthcheck)'
+  - id: documentation-specialist
+    motivo: 'a doc do BC novo entra como step (UP-26) de dentro dos planos'
+  - id: test-writer
+    motivo: 'TDD coberto dentro de cada step (spec nova junto do codigo)'
+
+gap_detected: false
+suggested_specialist: null
+gap_nota: >-
+  Nenhum dominio da demanda ficou sem owner. O unico candidato a lacuna seria um
+  "notification/email specialist", mas o papel se decompoe inteiro nos 7 despachados
+  (transporte+fila+handlers = nestjs; persistencia = prisma-db; infra = docker;
+  segredo/rate limit = security-auditor; conteudo = ux-design; escopo de empresa =
+  multi-tenant; dependencias = monorepo). Nenhum agent de notificacoes/email existe no
+  catalogo e nenhum seria necessario: criar um duplicaria os 7.
+
+plans_aggregated:
+  conflicts_resolved: 2
+  unified_plan:
+    ordem: 'eventos/handlers antes da fila; fila antes dos templates; outbox antes do envio enfileirado'
+    steps:
+      - id: UP-01
+        owner: monorepo-specialist
+        fase: dependencias
+        files:
+          - /home/leo/Documentos/projetos/base/apps/api/package.json
+          - /home/leo/Documentos/projetos/base/pnpm-lock.yaml
+          - /home/leo/Documentos/projetos/base/.tooling/scripts/ci/dependencias-major-disponiveis.json
+          - /home/leo/Documentos/projetos/base/.tooling/scripts/ci/excecoes-de-dependencias.json
+        what: >-
+          Declara em dependencies: nodemailer ^10.6.3 (traz tipos proprios, sem @types/nodemailer),
+          bullmq ^6.7.12, ioredis ^6.1.1 (import nomeado { Redis } - default import nao compila
+          em NodeNext). smtp-server ^3.21.9 em devDependencies so se algum teste exigir handshake
+          SMTP real; nock NAO serve (nodemailer fala SMTP em TCP cru). Lockfile commitado (o
+          Dockerfile usa --frozen-lockfile). Rodar deps:major-scan e re-medir pnpm audit.
+        gate: 'pnpm install --frozen-lockfile; pnpm ci:preflight (check-dependency-freshness, check-dependency-audit); pnpm turbo run build typecheck --filter=@projeto/api'
+        depende_de: []
+
+      - id: UP-02
+        owner: prisma-db-specialist
+        fase: dados
+        files:
+          - /home/leo/Documentos/projetos/base/apps/api/prisma/schema.prisma
+        what: >-
+          Novo model EmailOutbox (-> email_outbox): id, template, destinatario, referencia,
+          payload Json, criadoEm, despachadoEm, enviadoEm, falhouEm, erro; CHECK de
+          exclusividade (num_nonnulls <= 1); indices (despachadoEm, criadoEm) e
+          (destinatario, criadoEm). Novo model PasswordResetToken (-> password_reset_tokens):
+          userId FK ON DELETE CASCADE, tokenHash unique (sha256 hex), expiraEm, usadoEm,
+          criadoEm; sem tenant_id e sem RLS (o escopo e a conta). Em Invitation: tokenHash
+          String? @unique e token String? (nullable, para a transicao). Coluna tenantId
+          nullable na outbox (ver conflito resolvido C2). EmailOutbox e PasswordResetToken
+          entram em MODELS_SEM_CICLO_DE_VIDA do stack-code-reviewer.
+        gate: 'pnpm exec prisma validate; pnpm --filter @projeto/api db:generate; pnpm stack:review'
+        depende_de: []
+
+      - id: UP-03
+        owner: prisma-db-specialist
+        fase: dados
+        files:
+          - /home/leo/Documentos/projetos/base/apps/api/prisma/migrations/20261203000000_email_outbox/migration.sql
+          - /home/leo/Documentos/projetos/base/apps/api/prisma/migrations/20261203000001_password_reset_tokens/migration.sql
+          - /home/leo/Documentos/projetos/base/apps/api/prisma/migrations/20261203000002_invitation_token_hash/migration.sql
+          - /home/leo/Documentos/projetos/base/apps/api/prisma/migrations/20261203000003_invitation_token_hash_backfill/migration.sql
+        what: >-
+          4 migrations. outbox: CREATE TABLE + CHECK + 2 indices + REVOKE ALL FROM app_runtime,
+          GRANT INSERT TO app_runtime, GRANT ALL TO app_system (o payload tem PII e token cru).
+          password_reset_tokens: FK + unique(token_hash) + indices (userId, expiraEm) + REVOKE
+          do runtime. convite, 3 passos da convencao migracao-de-dados: (1) ADD COLUMN token_hash
+          + indice unico + token DROP NOT NULL; (2) backfill idempotente
+          UPDATE ... encode(digest(token,'sha256'),'hex') WHERE token_hash IS NULL AND token IS NOT NULL
+          (pgcrypto ja instalado); (3) SET NOT NULL em token_hash e codigo passa a ler por hash;
+          o DROP de invitations.token fica para PR posterior. Durante a transicao o aceite le
+          por hash com fallback ao token cru.
+        gate: 'pnpm exec prisma migrate status; prisma migrate diff (vazio = sem drift); pnpm --filter @projeto/api test:integration; idempotencia do backfill (rodar 2x e comparar contagem)'
+        depende_de: [UP-02]
+
+      - id: UP-04
+        owner: multi-tenant-specialist
+        fase: escopo
+        files:
+          - /home/leo/Documentos/projetos/base/apps/api/prisma/migrations/20261203000000_email_outbox/migration.sql
+        what: >-
+          Coluna tenant_id NULLABLE na email_outbox (NULL = email global de reset/login/bloqueio;
+          preenchido = email de empresa, o convite). RLS: SELECT/INSERT com
+          no_escopo_atual(tenant_id, false) - a linha global fica INVISIVEL para a sessao de
+          empresa (fail-closed) e o worker le com a credencial de sistema. Indice em tenant_id.
+        gate: 'spec de RLS (apps/api/src/shared/infrastructure/prisma/prisma-rls.integration.spec.ts) - negativo: sessao de empresa nao le linha global nem linha de outra empresa; migrate diff sem drift'
+        depende_de: [UP-03]
+
+      - id: UP-05
+        owner: nestjs-specialist
+        fase: eventos
+        files:
+          - /home/leo/Documentos/projetos/base/apps/api/src/shared/domain/pending-email.ts
+          - /home/leo/Documentos/projetos/base/apps/api/src/shared/domain/event-publisher.port.ts
+          - /home/leo/Documentos/projetos/base/apps/api/src/shared/application/event-registry.ts
+          - /home/leo/Documentos/projetos/base/apps/api/src/shared/infrastructure/events/in-memory-event-publisher.ts
+          - /home/leo/Documentos/projetos/base/apps/api/src/shared/infrastructure/events/events.module.ts
+          - /home/leo/Documentos/projetos/base/apps/api/src/app.module.ts
+        what: >-
+          Publisher SINCRONO que entrega o evento ao handler e devolve o que o handler produziu
+          (PendingEmail[]). Registro por eventName, preenchido em runtime - shared nao importa mail.
+          PendingEmail { id, template, destinatario: { email, nome }, payload, criadoEm } e o tipo
+          que viaja no save(); e ele que mantem users/application longe de mail. E o que fecha ED5:
+          sem publisher, os 7 eventos nao tem quem os drene.
+        gate: 'pnpm --filter @projeto/api test:unit; pnpm --filter @projeto/api lint'
+        depende_de: []
+
+      - id: UP-06
+        owner: nestjs-specialist
+        fase: modulo
+        files:
+          - /home/leo/Documentos/projetos/base/apps/api/src/modules/mail/domain/ports/mail-sender.port.ts
+          - /home/leo/Documentos/projetos/base/apps/api/src/modules/mail/domain/ports/mail-queue.port.ts
+          - /home/leo/Documentos/projetos/base/apps/api/src/modules/mail/domain/ports/destinatario.port.ts
+          - /home/leo/Documentos/projetos/base/apps/api/src/modules/mail/domain/ports/outbox-de-email.port.ts
+          - /home/leo/Documentos/projetos/base/apps/api/src/modules/mail/mail.module.ts
+        what: >-
+          BC mail: 4 portas de dominio + tokens de DI + modulo Nest. MAIL_SENDER_PORT
+          { enviar(mensagem) }; MAIL_QUEUE_PORT { enfileirar(job) } com MailJob = { outboxId }
+          (o job do Redis nao leva segredo); DESTINATARIO_PORT { porUserId(userId) } que resolve
+          email+nome via USER_REPOSITORY_PORT (mesmo padrao do auth implementando port de users);
+          OUTBOX_DE_EMAIL_PORT { gravar, reclamar, marcarEnviado, marcarFalho, apagar }. Nada de
+          framework dentro de domain/.
+        gate: 'typecheck + lint; skill ddd-hexagonal-validation Passo 2 (domain sem @nestjs/@prisma)'
+        depende_de: [UP-05]
+
+      - id: UP-07
+        owner: nestjs-specialist
+        fase: eventos
+        files:
+          - /home/leo/Documentos/projetos/base/apps/api/src/modules/mail/application/handlers/mail-event-handler.ts
+          - /home/leo/Documentos/projetos/base/apps/api/src/modules/mail/application/handlers/usuario-criado.handler.ts
+          - /home/leo/Documentos/projetos/base/apps/api/src/modules/mail/application/handlers/usuario-atualizado.handler.ts
+          - /home/leo/Documentos/projetos/base/apps/api/src/modules/mail/application/handlers/usuario-excluido.handler.ts
+          - /home/leo/Documentos/projetos/base/apps/api/src/modules/mail/application/handlers/usuario-restaurado.handler.ts
+          - /home/leo/Documentos/projetos/base/apps/api/src/modules/mail/application/handlers/perfil-criado.handler.ts
+          - /home/leo/Documentos/projetos/base/apps/api/src/modules/mail/application/handlers/perfil-atualizado.handler.ts
+          - /home/leo/Documentos/projetos/base/apps/api/src/modules/mail/application/handlers/perfil-excluido.handler.ts
+          - /home/leo/Documentos/projetos/base/.tooling/scripts/ci/excecoes-event-driven.json
+        what: >-
+          UM handler por evento, em mail/application/handlers/, cada um importando a CLASSE do
+          evento (e o que o gate mede: import RESOLVIDO + uso, dentro de /application/) e
+          devolvendo PendingEmail[]. Registrar no EventRegistry no onModuleInit do MailModule.
+          Os 4 eventos de users ja carregam nome+email no payload (o usuario-criado ainda nao
+          existe na tabela, entao lookup por id devolveria null); os 3 de profiles nao tem
+          destinatario - ver UP-12. Remover as 7 entradas ED5 de excecoes-event-driven.json:
+          excecao que parou de valer e ERRO, nao aviso.
+        gate: '.tooling/scripts/ci/check-event-driven.ts (ED5 fecha, ED7 verde); pnpm --filter @projeto/api test:unit'
+        depende_de: [UP-05, UP-06]
+
+      - id: UP-08
+        owner: multi-tenant-specialist
+        fase: eventos
+        files:
+          - /home/leo/Documentos/projetos/base/apps/api/src/modules/profiles/domain/events/profile-created.event.ts
+          - /home/leo/Documentos/projetos/base/apps/api/src/modules/profiles/domain/events/profile-updated.event.ts
+          - /home/leo/Documentos/projetos/base/apps/api/src/modules/profiles/domain/events/profile-deleted.event.ts
+          - /home/leo/Documentos/projetos/base/apps/api/src/modules/profiles/domain/profile.aggregate.ts
+        what: >-
+          Evento v2 dos 3 de profiles carrega tenantId: string | null (null = perfil global).
+          v1 -> v2 porque o contrato muda (ED1 versionado). Sem isso o handler de email nao sabe
+          o escopo do perfil pelo evento. users.user.* NAO ganha tenantId (users e global).
+        gate: 'check-event-driven (ED1/ED7); a entrada v1 de profiles sai de excecoes-event-driven.json'
+        depende_de: []
+
+      - id: UP-09
+        owner: nestjs-specialist
+        fase: eventos
+        files:
+          - /home/leo/Documentos/projetos/base/apps/api/src/modules/auth/domain/events/login-em-dispositivo-novo.event.ts
+          - /home/leo/Documentos/projetos/base/apps/api/src/modules/auth/domain/events/conta-bloqueada.event.ts
+          - /home/leo/Documentos/projetos/base/apps/api/src/modules/auth/application/auth-use-cases.ts
+          - /home/leo/Documentos/projetos/base/apps/api/src/modules/auth/infrastructure/http/auth.controller.ts
+        what: >-
+          auth hoje nao emite evento (ED3 exige emissao no dominio): cria os 2 eventos de auth
+          e emite-os nos pontos certos. LACUNA MEDIDA: "dispositivo novo" nao tem base - nao
+          existe user-agent/fingerprint persistido; ou entra device tracking (dado sensivel novo),
+          ou o gatilho nao dispara - decisao de produto, a registrar.
+        gate: 'check-event-driven; pnpm --filter @projeto/api test:unit'
+        depende_de: [UP-05, UP-07]
+
+      - id: UP-10
+        owner: nestjs-specialist
+        fase: eventos
+        files:
+          - /home/leo/Documentos/projetos/base/apps/api/src/modules/tenancy/domain/ports/tenant-onboarding.port.ts
+          - /home/leo/Documentos/projetos/base/apps/api/src/modules/tenancy/application/tenancy.use-cases.ts
+          - /home/leo/Documentos/projetos/base/apps/api/src/modules/tenancy/infrastructure/persistence/prisma-tenant-onboarding.repository.ts
+        what: >-
+          Convite de cadastro passa a ser gatilho de email: o port TenantOnboardingPort carrega
+          o PendingEmail e o adapter grava a linha de outbox NA MESMA transacao que grava
+          invitation + membership (a fronteira transacional do port e o que impede repetir o
+          defeito #184). O token cru vai no payload da outbox, nunca no evento nem no job.
+        gate: 'spec de aceitacao do convite por hash; invariantes-da-conta-no-banco.integration.spec.ts'
+        depende_de: [UP-02, UP-06, UP-09]
+
+      - id: UP-11
+        owner: nestjs-specialist
+        fase: outbox
+        files:
+          - /home/leo/Documentos/projetos/base/apps/api/src/modules/users/domain/ports/user-repository.port.ts
+          - /home/leo/Documentos/projetos/base/apps/api/src/modules/users/infrastructure/persistence/prisma-user.repository.ts
+          - /home/leo/Documentos/projetos/base/apps/api/src/modules/users/application/user-use-cases.ts
+          - /home/leo/Documentos/projetos/base/apps/api/src/modules/mail/infrastructure/persistence/prisma-outbox-de-email.repository.ts
+        what: >-
+          FECHA ED8: save() passa a aceitar emails: PendingEmail[] e o repo grava as linhas de
+          email_outbox NA MESMA transacao da mutacao (padrao ja resolvido no repo: a aplicacao
+          entrega historico, o repo grava dentro do tx). O use case publica os eventos em vez de
+          interpretar eventName por endsWith. O handler NAO abre a propria transacao - o que
+          quebraria a atomicidade (email enfileirado para mutacao que ainda vai falhar).
+        gate: 'apps/api/src/modules/users/infrastructure/persistence/invariantes-da-conta-no-banco.integration.spec.ts (ED8); pnpm --filter @projeto/api test:integration; check-event-driven'
+        depende_de: [UP-02, UP-05, UP-07]
+
+      - id: UP-12
+        owner: nestjs-specialist
+        fase: decisao-produto
+        files:
+          - /home/leo/Documentos/projetos/base/docs/adr/0014-email-transacional.md
+        what: >-
+          DECISAO EM ABERTO: o destinatario dos 3 eventos de profiles (perfil nao tem usuario e
+          hoje o evento nao tem tenantId). Notificar quem? Sem isso os 3 handlers de profile nao
+          tem destinatario e os templates T5/T6/T7 ficam bloqueados. Registrar como ADR.
+        gate: 'ADR existe e e referenciado (check-doc-refs)'
+        depende_de: [UP-08]
+
+      - id: UP-13
+        owner: nestjs-specialist
+        fase: fila
+        files:
+          - /home/leo/Documentos/projetos/base/apps/api/src/modules/mail/infrastructure/queue/bullmq-mail-queue.ts
+          - /home/leo/Documentos/projetos/base/apps/api/src/modules/mail/infrastructure/worker/mail-dispatcher.worker.ts
+          - /home/leo/Documentos/projetos/base/apps/api/src/modules/mail/infrastructure/worker/mail-send.worker.ts
+          - /home/leo/Documentos/projetos/base/apps/api/src/worker.ts
+        what: >-
+          Fila BullMQ com retry. Dispatcher (job repetivel de 5s) reclama linhas da outbox com
+          FOR UPDATE SKIP LOCKED e enfileira { outboxId } - jobId = outboxId, idempotente.
+          Worker de envio carrega o payload no Postgres, chama o SMTP e marca enviado/falho.
+          Entrypoint standalone (NestFactory.createApplicationContext) + script worker. UMA fila
+          global (ver conflito C1). Recuperacao de claim orfao: linhas despachadas ha mais de X
+          sem enviados/falhos -> reenfileirar.
+        gate: 'pnpm --filter @projeto/api test:unit; typecheck; teste de integracao com Redis (compose) provando idempotencia do jobId'
+        depende_de: [UP-01, UP-06, UP-11]
+
+      - id: UP-14
+        owner: nestjs-specialist
+        fase: transporte
+        files:
+          - /home/leo/Documentos/projetos/base/apps/api/src/modules/mail/infrastructure/smtp/nodemailer-mail-sender.ts
+        what: >-
+          Adapter SMTP (nodemailer): le SMTP_HOST/PORT/SECURE/USER/PASSWORD do ambiente e
+          entrega ao MAIL_SENDER_PORT. from FIXO (valor do ambiente, nunca do payload); replyTo
+          so com valor fixo. Assunto SEMPRE linha unica (CR/LF removidos). Corpo com escape de
+          entidade em todo dado do usuario.
+        gate: 'spec de seguranca do transporte (assunto com CRLF, from fixo, escape); pnpm --filter @projeto/api test:unit'
+        depende_de: [UP-01, UP-06]
+
+      - id: UP-15
+        owner: ux-design-specialist
+        fase: conteudo
+        files:
+          - /home/leo/Documentos/projetos/base/apps/api/src/modules/mail/infrastructure/design/tokens.ts
+          - /home/leo/Documentos/projetos/base/apps/api/src/modules/mail/infrastructure/design/layout.ts
+        what: >-
+          tokens.ts: literais derivados de apps/web/app/globals.css (@theme), cada linha com o
+          token de origem ao lado - --color-background hsl(210 40% 98%), --color-surface
+          hsl(0 0% 100%), --color-foreground hsl(222 47% 11%), --color-muted-foreground
+          hsl(215 19% 37%), --color-border hsl(214 32% 91%), --color-control hsl(215 16% 46%),
+          --color-primary hsl(221 83% 53%), --color-primary-foreground hsl(0 0% 100%),
+          --color-destructive hsl(0 72% 41%), --color-success hsl(160 84% 22%), raio 6px,
+          font-sans. layout.ts: casca unica (lang pt-BR, charset, viewport, preheader, wordmark em
+          TEXTO - apps/web/public esta vazio, entao nao ha logo, card 600px, slot titulo/corpo/
+          CTA/fallback, rodape legal com link de descadastro, layout em <table> para Word/Outlook,
+          botao como <a> real). Estilos INLINE: email nao roda Tailwind.
+        gate: 'spec de templates (lang, h1 unico, fallback em texto puro, valor inline do token); pnpm estilo:contraste (nenhum par novo - os 17 medidos cobrem)'
+        depende_de: []
+
+      - id: UP-16
+        owner: ux-design-specialist
+        fase: conteudo
+        files:
+          - /home/leo/Documentos/projetos/base/apps/api/src/modules/mail/infrastructure/design/templates.ts
+          - /home/leo/Documentos/projetos/base/apps/api/src/modules/mail/infrastructure/design/templates.spec.ts
+        what: >-
+          11 templates por gatilho (assunto, preheader, h1, corpo, CTA rotulo+destino, microcopy
+          pt-BR, parte text/plain): usuario criado/atualizado/excluido/restaurado, perfil
+          criado/atualizado/excluido, login em dispositivo novo, conta bloqueada, recuperacao
+          de senha, convite. Regras: CTA <a> com fundo primary + fallback em texto puro no mesmo
+          destino (obrigatorio para cliente que nao renderiza botao); erro/bloqueio carrega
+          destructive (6,70 sobre surface); sucesso carrega success (5,65); estado comunicado
+          por TEXTO, nunca so por cor; h1 unico; sem foco/hover (email nao tem). DESVIOS
+          DECLARADOS: sem tint de 10% (alfa degrada no Outlook), sem --color-muted e sem
+          --color-primary-hover (nao ha hover em email).
+        gate: 'pnpm --filter @projeto/api test:unit - spec fixa o HTML de cada template e o valor inline do token'
+        depende_de: [UP-15]
+
+      - id: UP-17
+        owner: ux-design-specialist
+        fase: conteudo
+        files:
+          - /home/leo/Documentos/projetos/base/.tooling/scripts/ci/check-estilizacao-email.ts
+          - /home/leo/Documentos/projetos/base/.tooling/scripts/ci/check-estilizacao-email.spec.ts
+          - /home/leo/Documentos/projetos/base/.tooling/scripts/ci/preflight-gates.ts
+          - /home/leo/Documentos/projetos/base/.agents/specs/conventions/ci-defense-in-depth-dentes.md
+        what: >-
+          Gate que compara tokens.ts com o @theme de globals.css, REUSANDO lerTokens de
+          tooling/scripts/contraste-token.ts (dono da leitura - nao reimplementar regex).
+          Divergencia = vermelho nomeando o token. Registra no preflight e no registro de
+          dentes (dente = mutacao do valor no globals.css -> gate vermelho). A regra ESLint
+          estilizacao/no-estilizacao-informal so vive em apps/web/eslint.config.mjs e nao
+          alcanca apps/api - este gate e a unica trava de cor literal no email.
+        gate: "pnpm ci:preflight; pnpm tooling:test - par 'repo real verde / token divergente vermelho'"
+        depende_de: [UP-15]
+
+      - id: UP-18
+        owner: security-auditor
+        fase: seguranca
+        files:
+          - /home/leo/Documentos/projetos/base/apps/api/src/modules/auth/domain/ports/password-reset-token.port.ts
+          - /home/leo/Documentos/projetos/base/apps/api/src/modules/auth/application/auth-use-cases.ts
+          - /home/leo/Documentos/projetos/base/apps/api/src/modules/auth/infrastructure/http/auth.controller.ts
+        what: >-
+          Fluxo de recuperacao de senha (nao existe hoje - G-005). Token cru de 256 bits
+          (crypto.randomBytes), armazenado como sha256 hex (sha256 de token de alta entropia
+          dispensa argon2 e dispensa pepper, que quebraria o backfill), validade 15 min,
+          usado_em, consumo unico ATOMICO (updateMany where usado_em IS NULL -> count === 1,
+          mesmo padrao do refresh-token-repository). Reset invalida todos os refresh tokens da
+          conta. Resposta do forgot-password SEMPRE 202 e com corpo identico - nao distingue
+          "e-mail existe" de "nao existe" (enfileira so se a conta existe). Resposta do reset
+          com mensagem unica para token invalido/expirado/usado.
+        gate: 'spec de seguranca do fluxo de reset; pnpm --filter @projeto/api test:unit'
+        depende_de: [UP-02, UP-03]
+
+      - id: UP-19
+        owner: security-auditor
+        fase: seguranca
+        files:
+          - /home/leo/Documentos/projetos/base/apps/api/src/modules/tenancy/domain/ports/tenant-onboarding.port.ts
+          - /home/leo/Documentos/projetos/base/apps/api/src/modules/tenancy/application/tenancy.use-cases.ts
+          - /home/leo/Documentos/projetos/base/apps/api/src/modules/tenancy/infrastructure/persistence/prisma-tenant-onboarding.repository.ts
+          - /home/leo/Documentos/projetos/base/apps/api/src/modules/tenancy/infrastructure/http/tenancy-invitations.controller.ts
+        what: >-
+          Convite: o produtor DEIXA de devolver o token na resposta HTTP (hoje 64 hex em claro
+          no 201 de POST /tenants/:id/invitations) - o corpo passa a ser { expiresAt } ou 201 sem
+          token; o segredo sai so pelo e-mail. O aceite passa a comparar por hash
+          (buscarConvitePorHash(sha256(token))) e o updateMany do consumo filtra
+          { id, tokenHash, acceptedAt: null } - a reemissao continua trocando a linha e
+          invalida o token velho (precedente #135). TTL hoje 7 dias -> 24h (decisao de produto).
+        gate: 'spec de aceitacao do convite por hash; check-openapi-contract (openapi.json regenerado); docs/api/tenancy.md atualizado'
+        depende_de: [UP-03, UP-10]
+
+      - id: UP-20
+        owner: security-auditor
+        fase: seguranca
+        files:
+          - /home/leo/Documentos/projetos/base/apps/api/src/modules/mail/infrastructure/smtp/transporte-smtp.ts
+          - /home/leo/Documentos/projetos/base/apps/api/src/modules/mail/domain/texto-de-email.ts
+          - /home/leo/Documentos/projetos/base/apps/api/src/modules/mail/application/enviar-email.handler.ts
+        what: >-
+          ED7 fechado: o evento carrega SO eventName/occurredAt/aggregateId (+version) - nenhum
+          campo cujo nome case /senha|password|token|secret|credential|jwt/i, porque o gate
+          mede pelo NOME do campo. O segredo NAO pode aparecer em: payload do job BullMQ (leva so
+          { outboxId }), log pino, users_history.snapshot (JSONB), analytics, corpo de resposta
+          HTTP. Helper unico textoDeEmail remove CR/LF/controles de todo valor interpolado;
+          assunto SEMPRE linha unica (CRLF = header injection). from FIXO do ambiente, nunca do
+          payload. Log com tokenHash truncado (8 hex), nunca o link.
+        gate: '.tooling/scripts/ci/check-event-driven.ts (ED7); spec de seguranca do transporte'
+        depende_de: [UP-07, UP-14]
+
+      - id: UP-21
+        owner: security-auditor
+        fase: seguranca
+        files:
+          - /home/leo/Documentos/projetos/base/apps/api/src/modules/auth/infrastructure/http/throttle-do-envio.ts
+          - /home/leo/Documentos/projetos/base/apps/api/src/modules/mail/application/limite-de-envio.port.ts
+          - /home/leo/Documentos/projetos/base/apps/api/src/app.module.ts
+        what: >-
+          Rate limit de envio em DUAS dimensoes: (a) por (IP, destinatario) na borda HTTP -
+          3o throttler nomeado 'envio' no ThrottlerModule, reusando o padrao de
+          auth/infrastructure/http/throttle-do-login.ts; (b) por destinatario, 3/h, conferido
+          TAMBEM NO WORKER (o gatilho 'usuario criado' nao passa por endpoint publico de pessoa
+          unica). Ao estourar: nao envia, registra recusa, e a resposta do forgot-password
+          CONTINUA 202 identico (o 429 e sobre a requisicao, nao sobre a existencia da conta).
+        gate: 'spec de seguranca do throttler de envio; pnpm --filter @projeto/api test:unit'
+        depende_de: [UP-13, UP-18]
+
+      - id: UP-22
+        owner: multi-tenant-specialist
+        fase: seguranca
+        files:
+          - /home/leo/Documentos/projetos/base/apps/api/test/e2e/scenarios/12-isolamento-email.e2e.spec.ts
+          - /home/leo/Documentos/projetos/base/docs/adr/0004-tenancy-multi-empresa.md
+          - /home/leo/Documentos/projetos/base/docs/system-design/seguranca.md
+          - /home/leo/Documentos/projetos/base/docs/system-design/dados.md
+        what: >-
+          Regra escrita do que o corpo pode conter por escopo + spec de isolamento NEGATIVO nos
+          dois sentidos (2 empresas, 2 usuarios): o email do convite da ACME nao contem nome/slug
+          da GLOBEX; o email global de reset nao contem nome de empresa nenhuma; o job da GLOBEX
+          nao monta corpo com dado da ACME. DECISOES: (a) o corpo do convite nomeia a empresa
+          que CONVIDA (e nenhuma outra) - o oraculo real nao e o corpo, e a resposta da API:
+          nao pode distinguir "esse e-mail ja e membro de outra empresa"; a unicidade
+          (tenantId, email) e o 'ja-membro' do MESMO tenant sao invariante a preservar.
+          (b) outbox com tenant_id nullable + RLS fail-closed. (c) UMA fila global com tenantId
+          no payload - quem decide o tenant do job e o PRODUTOR (a linha da outbox), nunca o
+          worker; N filas = N infra por cliente. (d) rate limit global por destinatario
+          (o e-mail e identidade global) + por (empresa, destinatario) no convite.
+          (e) email de mutacao de usuario = escopo global e corpo NEUTRO (nunca a lista de
+          empresas do destinatario); email de membership nomeia so a empresa da membership.
+          O spec e de API: NAO entra no Inventario de Fluxos (que e de telas de apps/web) e
+          nao leva cabecalho // FLUXO:.
+        gate: 'pnpm --filter @projeto/api test:e2e; check-tenant-scope-source; check-doc-coverage; check-doc-claims'
+        depende_de: [UP-04, UP-13]
+
+      - id: UP-23
+        owner: docker-specialist
+        fase: infra
+        files:
+          - /home/leo/Documentos/projetos/base/docker-compose.yml
+        what: >-
+          Servico 'redis' no compose BASE (e o arquivo que a VPS sobe - deixa-lo so no overlay
+          tiraria a fila de prod): redis:7.4-alpine pinado por digest, command
+          ['redis-server','--appendonly','yes','--appendfsync','everysec','--maxmemory-policy','noeviction']
+          (BullMQ exige noeviction e AOF, senao o job confirmado some no restart),
+          user 999:1000, read_only, tmpfs /tmp, security_opt no-new-privileges, cap_drop ALL,
+          volume redis_data:/data, expose 6379 (sem superficie no host, como o postgres),
+          networks [backend], healthcheck redis-cli ping, deploy.resources.limits
+          (cpus 0.5, memory 512M, pids 200) e reservations 256M, restart unless-stopped.
+          No servico 'api' do base, depends_on ganha redis: { condition: service_healthy }.
+        gate: 'docker compose config -q; docker compose up -d redis && docker compose ps redis (healthy); docker compose exec -T redis redis-cli config get appendonly (yes); pnpm ci:preflight (check-dockerfile-hardening, check-docker-healthcheck-binary, check-docker-drift)'
+        depende_de: []
+
+      - id: UP-24
+        owner: docker-specialist
+        fase: infra
+        files:
+          - /home/leo/Documentos/projetos/base/docker-compose.dev.yml
+        what: >-
+          Servico 'mailpit' (DEV ONLY - no base, logo nao entra na VPS): axllent/mailpit pinado
+          por digest, command ['--smtp','0.0.0.0:1025','--listen','0.0.0.0:8025','--database','/data/mailpit.db'],
+          user 65534:65534, read_only, tmpfs /tmp + /data com uid/gid 65534 (volume nomeado nao
+          serve: nasce root:root e da permission denied), security_opt, cap_drop ALL,
+          ports 127.0.0.1:1025 e 127.0.0.1:8025 (toda porta fora de api/web e loopback - regra
+          do spec compose-observability-profile), networks [backend], healthcheck
+          ['CMD','/mailpit','readyz'], deploy.resources.limits. O redis ganha
+          ports 127.0.0.1:6379 para o Ambiente 1. No 'api' do overlay, environment:
+          REDIS_URL=redis://redis:6379, SMTP_HOST=mailpit, SMTP_PORT=1025, SMTP_SECURE='false',
+          SMTP_USER='', SMTP_PASSWORD='' (o '' e intencional: Mailpit nao suporta AUTH - medido
+          SMTPNotSupportedError - e sem isso a credencial de prod entraria no container de dev).
+        gate: "docker compose -f docker-compose.yml -f docker-compose.dev.yml config -q; up -d redis mailpit; ps --format '{{.Service}} {{.Status}}' (ambos healthy); exec -T mailpit /mailpit readyz (rc 0); npx vitest run --root tooling/scripts compose-observability-profile (16/16)"
+        depende_de: [UP-23]
+
+      - id: UP-25
+        owner: docker-specialist
+        fase: infra
+        files:
+          - /home/leo/Documentos/projetos/base/.env.production.example
+          - /home/leo/Documentos/projetos/base/apps/api/.env.example
+        what: >-
+          6 chaves novas no template de prod (chegam ao container pelo env_file do base - o
+          environment: do compose SOBRESCREVE o env_file mesmo quando vazio, licao do issue
+          #105, entao nao vao no environment: do base): SMTP_HOST, SMTP_PORT (587 prod),
+          SMTP_SECURE, SMTP_USER, SMTP_PASSWORD (o repo escreve senha como _PASSWORD e reserva
+          _SECRET para token), REDIS_URL (redis://redis:6379). No .env.example do Ambiente 1:
+          REDIS_URL=redis://localhost:6379, SMTP_HOST=localhost, SMTP_PORT=1025.
+        gate: 'pnpm check-runbook-drift; a contagem de chaves do .env.production.example (17 -> 23) precisa ser atualizada nos docs que a citam'
+        depende_de: [UP-23, UP-24]
+
+      - id: UP-26
+        owner: documentation-specialist
+        fase: doc
+        files:
+          - /home/leo/Documentos/projetos/base/docs/api/mail.md
+          - /home/leo/Documentos/projetos/base/docs/adr/0014-email-transacional.md
+          - /home/leo/Documentos/projetos/base/docs/api/auth.md
+          - /home/leo/Documentos/projetos/base/docs/api/tenancy.md
+          - /home/leo/Documentos/projetos/base/docs/system-design/seguranca.md
+          - /home/leo/Documentos/projetos/base/docs/system-design/dados.md
+          - /home/leo/Documentos/projetos/base/docs/system-design/extensao.md
+          - /home/leo/Documentos/projetos/base/docs/STACK.md
+          - /home/leo/Documentos/projetos/base/docs/como-rodar.md
+          - /home/leo/Documentos/projetos/base/docs/runbooks/docker.md
+          - /home/leo/Documentos/projetos/base/docs/runbooks/deploy-vps.md
+        what: >-
+          Doc canonico do BC mail (todo diretorio em apps/api/src/modules/ exige docs/api/<bc>.md
+          - sem doc reprova check-doc-coverage). ADR do consumo assincrono (outbox + broker),
+          exigido por docs/system-design/extensao.md. docs/api/auth.md ganha os endpoints de
+          reset; docs/api/tenancy.md muda (o token sai da resposta); docs/STACK.md hoje diz
+          'Sem Redis' e 'Filas / Cache: nao existem' - corrigir; runbooks ganham a tabela de env
+          (uma chave por celula), a nova contagem de chaves e a receita do redis no Ambiente 1.
+          docs/system-design/dados.md: a contagem de models (12 -> 14) e a mudanca no fluxo
+          eventos->auditoria.
+        gate: 'pnpm ci:preflight (check-doc-coverage, check-doc-refs, check-doc-claims, check-doc-size, check-runbook-drift)'
+        depende_de: [UP-11, UP-13, UP-19, UP-23]
+
+    conflicts_resolved: 2
+    conflitos:
+      - id: C1
+        tema: 'rate limit de envio: onde mora o contador'
+        posicoes:
+          - 'security-auditor: Postgres (tabela de contagem) - o limite precisa sobreviver a restart da fila'
+          - 'prisma-db-specialist: Redis do BullMQ (chave email:rl:<destinatario>, INCR + TTL) - janela curta, e o banco nao deve ganhar uma segunda tabela de contador'
+          - 'multi-tenant-specialist: DUAS chaves (destinatario global + (empresa, destinatario)) - e o @Throttle do Nest nao serve porque o envio sai do worker'
+        resolucao: >-
+          Redis para a janela curta (chave email:rl:<destinatario> normalizado) E checagem por
+          destinatario tambem no worker. A dimensao (empresa, destinatario) do convite entra como
+          chave Redis derivada. A contagem no Postgres fica como indice de fallback ja previsto em
+          email_outbox (destinatario, criadoEm) - sem tabela de contador nova.
+        owner_decisao: orchestrator
+
+      - id: C2
+        tema: 'a outbox tem tenant_id e RLS?'
+        posicoes:
+          - 'prisma-db-specialist: sem tenant_id e sem RLS - a linha nao e por empresa, o escopo e o destinatario e o leitor e o dispatcher com credencial de sistema'
+          - 'multi-tenant-specialist: tenant_id NULLABLE + RLS no_escopo_atual(tenant_id,false) - a linha global fica invisivel para a sessao de empresa (fail-closed)'
+        resolucao: >-
+          FICA o multi-tenant-specialist: tenant_id nullable + RLS. A razao e o gate de
+          isolamento: um leitor com sessao de empresa nao pode ler a linha global (que tem o
+          payload de reset de senha). O dispatcher usa a credencial de sistema, que o predicado
+          aceita. O indice (destinatario, criadoEm) da prisma-db continua como fallback de
+          contagem. A coluna entra na migration UP-03/UP-04 antes do primeiro uso.
+        owner_decisao: orchestrator
+
+    dependencias_cruzadas:
+      - 'UP-07 (handlers) exige UP-05 (publisher) - sem publisher nao ha quem drene o evento'
+      - 'UP-13 (fila) exige UP-11 (outbox na mesma tx) - enfileirar antes da transacao fecha perde email no crash'
+      - 'UP-16 (templates) e UP-13 (fila): o worker renderiza no envio, o template nao roda na fila'
+      - 'UP-19 (convite por hash) muda o contrato HTTP do produtor - exige regenerar openapi.json'
+      - 'UP-26 (doc) fecha o PR: sem doc canonico o check-doc-coverage reprova'
+
+next_steps:
+  - 'controller despacha orchestrator para escrever o plano de execucao a partir de plans_aggregated.unified_plan (26 steps, 3 fases: dados/eventos -> conteudo/seguranca -> infra/doc)'
+  - "resolver as 2 decisoes em aberto antes do primeiro step: destinatario dos 3 eventos de profiles (UP-12) e a base de 'dispositivo novo' (UP-09)"
+  - 'ordem de execucao: UP-01 -> UP-02..UP-04 (dados) -> UP-05..UP-11 (eventos e outbox) -> UP-13 (fila) -> UP-15..UP-17 (templates) -> UP-14, UP-18..UP-22 (transporte e seguranca) -> UP-23..UP-25 (infra) -> UP-26 (doc)'
+  - 'TDD: cada step que cria codigo nasce com a spec (Red -> Green); a cobertura agregada nao pode cair abaixo de 80%'
+  - 'revisar o plano com code-reviewer (ou stack-code-reviewer) antes do primeiro commit'
+
+riscos_e_lacunas:
+  - 'O snapshot diz API fora do ar (G-006) - a verificacao manual do email precisa do ambiente de pe'
+  - 'event-driven-auditor existe em .agents/agents/ mas nao esta registrado como subagent_type (sem symlink em ~/.claude/agents/); o paper dele foi absorvido por nestjs-specialist e security-auditor'
+  - 'Conflito de porta medido nesta maquina: 127.0.0.1:1025 e 127.0.0.1:8025 ja estao ocupados por um container de outro projeto (pedi_ai_mailpit) - o compose falha ao subir'
+  - 'O redis de prod nao tem senha nem requirepass e fica so na rede backend - decisao de security-auditor/docker-prod-specialist'
+  - 'O payload da outbox guarda o token cru em claro ate a poda - se a retencao nao for implementada, o vazamento que o hash evitou volta por outra porta'
+  - 'ED6 (TODO #184) continua ABERTA: remover a excecao ED5 antes de o handler de auditoria existir deixa a auditoria sem consumidor nomeado'
+  - 'POST /users ja responde 409 EMAIL_IN_USE - oraculo de enumeracao pre-existente que o fluxo de email nao corrige'
+  - 'bullmq ^6.7.12 + ioredis ^6.1.1 validados por typecheck e import de runtime, nao contra Redis vivo (v6 reescreveu a camada de conexao); alternativa conservative ioredis ^5.11.1'
+
+relatorio:
+  yaml: /home/leo/Documentos/projetos/base/.agents/runs/20261203T160423Z-specialist-1.yaml
+  gap_detected: false
+  specialists_count: 7
+  steps_count: 26
+  conflicts_resolved: 2

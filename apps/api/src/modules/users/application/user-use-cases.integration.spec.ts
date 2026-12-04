@@ -15,6 +15,7 @@ import {
   type TestContext,
 } from '../../../../test/testcontainers-helper.js';
 import { UserUseCases } from './user-use-cases.js';
+import type { EventPublisherPort } from '../../../shared/domain/event-publisher.port.js';
 import { UserId } from '../domain/value-objects/user-id.vo.js';
 import { PrismaUserRepository } from '../infrastructure/persistence/prisma-user.repository.js';
 import { PrismaAuditService } from '../../../shared/audit/infrastructure/prisma-audit.service.js';
@@ -31,6 +32,18 @@ import {
 } from '../domain/exceptions/user.exceptions.js';
 import { FakePasswordHasher, SENHA_VALIDA } from '../../../../test/fakes/fake-password-hasher.js';
 import { tenancyQueNaoDeveSerChamado } from '../../../../test/fakes/fake-tenancy-use-cases.js';
+
+/**
+ * O PUBLICADOR de eventos — sem handler registrado, ele devolve `[]`.
+ *
+ * ⚠️ É o dublê do `EventRegistry` vazio: nenhum handler registrado, e por
+ * isso nenhum email. A spec do que o email faz mora no BC de mail (nos
+ * handlers e na integração da outbox) — e aqui o que importa é que a
+ * publicação não quebra a mutação.
+ */
+function publicadorQueNaoTemHandler(): EventPublisherPort {
+  return { publicar: async () => [] };
+}
 
 describe('UserUseCases (integration with Prisma)', () => {
   let ctx: TestContext;
@@ -50,7 +63,13 @@ describe('UserUseCases (integration with Prisma)', () => {
     await cleanDatabase(prisma);
     const repo = new PrismaUserRepository(prisma);
     const audit = new PrismaAuditService(prisma);
-    sut = new UserUseCases(repo, audit, new FakePasswordHasher(), tenancyQueNaoDeveSerChamado());
+    sut = new UserUseCases(
+      repo,
+      audit,
+      new FakePasswordHasher(),
+      tenancyQueNaoDeveSerChamado(),
+      publicadorQueNaoTemHandler(),
+    );
   });
 
   // Actor IDs precisam ser UUID v7 válidos: as colunas `changedBy` (users_history)

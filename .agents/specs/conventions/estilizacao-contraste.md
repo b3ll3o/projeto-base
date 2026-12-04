@@ -3,7 +3,7 @@ name: estilizacao-contraste
 version: 1.0.0
 updated: 2026-11-16
 maintainer: ux-design-specialist
-description: "A MEDIDA de contraste do padrão de estilização — a §2.2 da convenção `estilizacao.md`: o método, o comando que reproduz a tabela, os 17 pares medidos e o que cada um obriga. Extraída para arquivo próprio porque a convenção-mãe está no teto de 300 linhas. O instrumento é o script tooling/scripts/contraste-token.ts."
+description: "A MEDIDA de contraste do padrão de estilização — a §2.2 da convenção `estilizacao.md`: o método, o comando que reproduz a tabela, os 19 pares medidos e o que cada um obriga. Extraída para arquivo próprio porque a convenção-mãe está no teto de 300 linhas. O instrumento é o script tooling/scripts/contraste-token.ts."
 ---
 
 # O contraste do padrão de estilização (§2.2 da convenção `estilizacao`)
@@ -49,6 +49,8 @@ o que faz o número do alerta bater com o pixel. MEDIDO 2026-11-16 no Chromium
 | `primary-foreground/primary` | 5,17 | texto do botão primário |
 | `destructive` sobre o fundo do alerta | 5,37 | texto de erro do `Alerta` |
 | `success` sobre o fundo do alerta | 5,65 | texto do aviso de sucesso |
+| `destructive/surface no email` | 6,70 | texto de erro no email (sem tint) |
+| `success/surface no email` | 6,90 | texto de sucesso no email (sem tint) |
 | `control/surface` | 4,89 | contorno de campo sobre card |
 | `control/background` | 4,68 | contorno de campo e de select sobre a página |
 | `control/muted` | 4,13 | contorno do botão secundário no hover |

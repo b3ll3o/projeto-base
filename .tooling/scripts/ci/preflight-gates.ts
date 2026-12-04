@@ -716,6 +716,20 @@ export const PREFLIGHT_CHECKS: CheckSpec[] = [
     id: 'check-pr-review-wired',
   },
   {
+    // A IDENTIDADE VISUAL do email é a do app — e o email não roda
+    // Tailwind (o cliente de email não lê `@theme` nem folha de estilo
+    // externa), então o valor inline é uma transcrição manual. Transcrição
+    // manual diverge em silêncio: alguém muda o azul do app, o email sai
+    // com a cor velha, e o defeito só aparece em produção.
+    //
+    // Este gate compara a CÓPIA (`apps/api/src/modules/mail/infrastructure/
+    // design/tokens.ts`) com o `@theme` de `apps/web/app/globals.css` e
+    // acusa a divergência pelo nome do token, com os DOIS valores.
+    name: 'os tokens do email batem com o @theme do app',
+    file: '.tooling/scripts/ci/check-estilizacao-email.ts',
+    id: 'check-estilizacao-email',
+  },
+  {
     // A regra event-driven (convenção `event-driven.md`): nome canônico do
     // evento, quem emite, quem consome, efeito colateral escrito direto e
     // segredo no payload.

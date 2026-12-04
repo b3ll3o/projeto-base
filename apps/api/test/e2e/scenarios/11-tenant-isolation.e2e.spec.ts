@@ -20,6 +20,7 @@ import {
   cleanE2EDatabase,
   criarUsuarioAutenticado,
   tokenDe,
+  tokenDoConvite,
   SENHA_DE_TESTE,
   type E2EContext,
 } from '../test-app.helper.js';
@@ -96,7 +97,7 @@ describe('E2E 11 — isolamento entre empresas', () => {
       payload: { email },
     });
     expect(convite.statusCode).toBe(201);
-    const { token } = JSON.parse(convite.body) as { token: string };
+    const token = await tokenDoConvite(e2e, email);
     const aceite = await e2e.injetar({
       method: 'POST',
       url: '/api/v1/invitations/accept',
@@ -148,7 +149,7 @@ describe('E2E 11 — isolamento entre empresas', () => {
         payload: { email: 'ana+duas@acme.dev' },
       });
       expect(convite.statusCode).toBe(201);
-      const { token } = JSON.parse(convite.body) as { token: string };
+      const token = await tokenDoConvite(e2e, 'ana+duas@acme.dev');
       const aceite = await e2e.injetar({
         method: 'POST',
         url: '/api/v1/invitations/accept',
@@ -535,7 +536,7 @@ describe('E2E 11 — isolamento entre empresas', () => {
       payload: { email: dora.email },
     });
     expect(convite.statusCode).toBe(201);
-    const { token } = JSON.parse(convite.body) as { token: string };
+    const token = await tokenDoConvite(e2e, dora.email);
     const aceite = await e2e.injetar({
       method: 'POST',
       url: '/api/v1/invitations/accept',
@@ -628,7 +629,7 @@ describe('E2E 11 — isolamento entre empresas', () => {
       payload: { email: 'ana+trilha@acme.dev' },
     });
     expect(convite.statusCode).toBe(201);
-    const { token } = JSON.parse(convite.body) as { token: string };
+    const token = await tokenDoConvite(e2e, 'ana+trilha@acme.dev');
     const aceite = await e2e.injetar({
       method: 'POST',
       url: '/api/v1/invitations/accept',

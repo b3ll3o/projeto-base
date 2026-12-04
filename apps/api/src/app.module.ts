@@ -17,9 +17,16 @@ import {
   foraDaRotaDeLogin,
   trackerDoLogin,
 } from './modules/auth/infrastructure/http/throttle-do-login.js';
+import {
+  JANELA_ENVIO_MS,
+  LIMITE_ENVIO_POR_HORA,
+  foraDaRotaDeEnvio,
+  trackerDoEnvio,
+} from './modules/auth/infrastructure/http/throttle-do-envio.js';
 import { ProfilesModule } from './modules/profiles/profiles.module.js';
 import { TenancyModule } from './modules/tenancy/tenancy.module.js';
 import { FeatureFlagsModule } from './modules/feature-flags/feature-flags.module.js';
+import { MailModule } from './modules/mail/mail.module.js';
 
 // pt-BR (2026-11-10): o `idempotency-key` entra na redação. A chave é do
 // cliente e é PARTE da capacidade de replay (junto com o corpo e o ator) —
@@ -121,6 +128,18 @@ export const JANELA_GLOBAL_MS = Number(process.env.THROTTLE_TTL_MS ?? 60_000);
         getTracker: trackerDoLogin,
         skipIf: foraDaRotaDeLogin,
       },
+      // ⚠️ (T10 — email transacional) O TERCEIRO throttler — o do ENVIO de
+      // email. O global (100/min por IP) protege o servidor, e o do login
+      // (5/min por `ip:email`) protege a SENHA — nenhum dos dois protege o
+      // ENVIO, que é barato e por isso seria uma enxurrada de email na caixa
+      // de uma pessoa. A chave é o par `(IP, destinatário)`.
+      {
+        name: 'envio',
+        ttl: JANELA_ENVIO_MS,
+        limit: LIMITE_ENVIO_POR_HORA,
+        getTracker: trackerDoEnvio,
+        skipIf: foraDaRotaDeEnvio,
+      },
     ]),
     LoggerModule.forRoot(
       process.env.NODE_ENV === 'production'
@@ -178,6 +197,10 @@ export const JANELA_GLOBAL_MS = Number(process.env.THROTTLE_TTL_MS ?? 60_000);
     // `TenancyModule` deixar de importar o módulo, `convidar` perde o guard e
     // a tela de admin perde a rota — e nenhuma spec desse par acusaria.
     FeatureFlagsModule,
+    // pt-BR (2026-12-03): o BC de mail. Ele registra os handlers de email no
+    // `EventRegistry` (preenchido em RUNTIME, no `onModuleInit`) — é o que
+    // permite ao `shared` publicar eventos sem importar o `mail`.
+    MailModule,
   ],
   // #72: registra ThrottlerGuard globalmente via APP_GUARD (injetado pelo
   // container do Nest, sem precisar instanciar manualmente no main.ts).

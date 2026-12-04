@@ -4,6 +4,26 @@ services:
     environment:
       NODE_ENV: development
       DATABASE_URL: postgresql://projeto:projeto@postgres:5432/projeto_base?schema=public
+      # pt-BR (T2): a fila do BullMQ e o SMTP do Mailpit, ambos do Compose.
+      # O `redis` e o `mailpit` vivem na rede `backend` e sao alcancados pelo
+      # DNS interno do Compose — o mesmo caminho do `postgres` acima.
+      REDIS_URL: redis://redis:6379
+      SMTP_HOST: mailpit
+      SMTP_PORT: 1025
+      # `SMTP_SECURE: 'false'` — o Mailpit nao fala TLS. O valor vai entre
+      # aspas de proposito: sem elas o YAML le `false` como booleano e o
+      # Compose renderiza `false` (string) ou omite — o nodemailer espera a
+      # STRING.
+      SMTP_SECURE: 'false'
+      # ⚠️ `SMTP_USER` e `SMTP_PASSWORD` vao VAZIOS, e isso e deliberado:
+      # o Mailpit NAO suporta AUTH. Se a credencial de PRODUCAO entrasse aqui
+      # (via o `env_file` do compose base), a API tentaria autenticar contra
+      # um servidor que nao pede autenticacao — e o `env_file` do compose base
+      # ainda entrega `.env.production` para o container de dev. Declarar a
+      # chave aqui anula o valor do `env_file` (o `environment:` tem
+      # precedencia), e e a unica forma de garantir o vazio.
+      SMTP_USER: ''
+      SMTP_PASSWORD: ''
       # ⚠️ #118: o bucket de SISTEMA é concedido pela CREDENCIAL
       # (`current_user = 'app_system'`), e o LOGIN é o caminho que o abre
       # (`findByEmail(email, null)`). Sem esta linha, `clienteDeSistema()`
@@ -36,9 +56,105 @@ services:
       - web_apps_modules:/repo/apps/web/node_modules
       - web_next:/repo/apps/web/.next
     command: ['pnpm', '--filter', '@projeto/web', 'dev']
+  redis:
+    # pt-BR (T2): o compose BASE nao publica 6379 (o Redis e interno, como o
+    # postgres). No overlay de DEV ele e publicado em LOOPBACK — assim o
+    # `redis-cli` da maquina alcuca a fila sem abrir a porta para a rede.
+    #
+    # ⚠️ A `image` precisa estar AQUI, e nao so no compose base (MEDIDO
+    # 2026-12-03): `docker compose -f docker-compose.dev.yml config` sozinho
+    # falhava com `service "redis" has neither an image nor a build context`.
+    # O overlay herda a imagem do base so quando os DOIS arquivos sao passados
+    # juntos — e o comando de um arquivo so e erro comum.
+    image: redis:7.4-alpine@sha256:7f7d30b7fdd09467bac58198a1f166dd69789d348d4fe859cccb20e0cf287fbe
+    ports:
+      # pt-BR: a porta de HOST e PARAMETRIZADA, com o default canonico.
+      # MEDIDO 2026-12-03 nesta maquina: `127.0.0.1:6379` ja estava ocupada por
+      # um `redis-server` NATIVO da maquina — com a porta fixa o `up` do dev
+      # falhava por conflito. Quem tem o conflito exporta `REDIS_PORT=6380`.
+      - '127.0.0.1:${REDIS_PORT:-6379}:6379'
+  mailpit:
+    # pt-BR (T2): caixa de entrada do dev. `axllent/mailpit` pinada por DIGEST
+    # (mesmo padrao do compose base) — `:latest` traria um binario que ninguem
+    # revisou.
+    image: axllent/mailpit:v1.34.1@sha256:1c0beb8db617aa61841cfcbb166529a6c246f606059038e3b0bf08d609fbfb3d
+    container_name: projeto-base-mailpit
+    # ⚠️ O `--database /data/mailpit.db` com o `/data` em TMPFS e o que faz o
+    # `read_only: true` ser viavel: o binario grava o banco SQLite la, e o
+    # tmpfs e gravavel.
+    command:
+      # pt-BR: o `--allowed-hosts` fecha o DNS-rebinding no UI. Sem ele o
+      # Mailpit avisa em log (`listening on 0.0.0.0:8025 without --ui-auth-file
+      # or --allowed-hosts`): um hostname apontado para 127.0.0.1 faz o
+      # navegador do dev abrir a caixa de email sem passar pelo loopback.
+      [
+        '--smtp',
+        '0.0.0.0:1025',
+        '--listen',
+        '0.0.0.0:8025',
+        '--database',
+        '/data/mailpit.db',
+        '--allowed-hosts',
+        'localhost,127.0.0.1',
+      ]
+    # pt-BR: a imagem nao tem usuario proprio — o `/etc/passwd` dela traz
+    # `nobody:x:65534:65534`. O binario `/mailpit` e `root:root 755`, entao o
+    # `nobody` consegue EXECUTAR, e o que ele precisa e GRAVAR (o SQLite) —
+    # e o `/data` e tmpfs com o dono 65534.
+    user: '65534:65534'
+    read_only: true
+    tmpfs:
+      - /tmp:size=16m
+      # ⚠️ O `/data` PRECISA do `uid=65534,gid=65534`: um volume nomeado nasce
+      # `root:root` e o `nobody` nao consegue escrever nele (permission
+      # denied). O tmpfs aceita o dono explicitamente.
+      - /data:size=64m,uid=65534,gid=65534
+    security_opt:
+      - 'no-new-privileges:true'
+    cap_drop:
+      - ALL
+    networks:
+      - backend
+    # pt-BR: as portas de HOST sao PARAMETRIZADAS, com o default canonico.
+    # MEDIDO 2026-12-03 nesta maquina: `127.0.0.1:1025` e `127.0.0.1:8025`
+    # ja estavam ocupadas pelo container `pedi_ai_mailpit`, de outro projeto.
+    # Com a porta fixa, o `docker compose up` do dev falhava por conflito —
+    # e o conflito e DA MAQUINA, nao do compose. Parametrizando, quem tem o
+    # conflito exporta `MAILPIT_SMTP_PORT=2525` e o stack sobe.
+    #
+    # O bind continua em LOOPBACK: o Mailpit mostra os emails recebidos, e
+    # nenhum conteudo de email escuta em `0.0.0.0`.
+    ports:
+      - '127.0.0.1:${MAILPIT_SMTP_PORT:-1025}:1025'
+      - '127.0.0.1:${MAILPIT_UI_PORT:-8025}:8025'
+    healthcheck:
+      # O proprio binario tem o subcomando `readyz` — e ele pergunta ao
+      # servidor HTTP da propria instancia, entao mede o caminho real.
+      test: ['CMD', '/mailpit', 'readyz']
+      interval: 10s
+      timeout: 3s
+      start_period: 5s
+      retries: 3
+    deploy:
+      resources:
+        limits:
+          cpus: '0.5'
+          memory: 256M
+          pids: 100
+        reservations:
+          memory: 128M
+    restart: unless-stopped
 volumes:
   api_node_modules:
   api_apps_modules:
   web_node_modules:
   web_apps_modules:
   web_next:
+networks:
+  # pt-BR (T2, 2026-12-03): a rede `backend` e do compose BASE, mas o overlay
+  # a usa (`redis` e `mailpit` vivem nela). Sem esta declaracao, o overlay
+  # SOZINHO era invalido — `service "mailpit" refers to undefined network
+  # backend` — e o comando de um arquivo so (erro comum) falhava. Com os DOIS
+  # arquivos, a definicao daqui e a mesma do base e o Compose nao reclama.
+  backend:
+    driver: bridge

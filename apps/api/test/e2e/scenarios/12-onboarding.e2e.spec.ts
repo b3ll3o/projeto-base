@@ -21,6 +21,7 @@ import {
   cleanE2EDatabase,
   criarUsuarioAutenticado,
   tokenDe,
+  tokenDoConvite,
   SENHA_DE_TESTE,
   type E2EContext,
 } from '../test-app.helper.js';
@@ -139,7 +140,7 @@ describe('E2E 12 — entrada na empresa (D5)', () => {
       payload: { email: 'ana@acme.dev' },
     });
     expect(convite.statusCode).toBe(201);
-    const { token } = JSON.parse(convite.body) as { token: string };
+    const token = await tokenDoConvite(e2e, 'ana@acme.dev');
 
     const aceite = await e2e.injetar({
       method: 'POST',
@@ -224,13 +225,11 @@ describe('E2E 12 — entrada na empresa (D5)', () => {
     expect(await e2e.ctx.prisma.invitation.count()).toBe(1);
   });
 
-  // pt-BR (Fase 5, revisão — achado 4): o título anterior dizia "e NÃO no
-  // log", e o corpo não tinha NENHUMA assertion sobre log — o harness e2e não
-  // captura `Logger`, então a propriedade era vacuamente verdadeira e um
-  // `Logger.log(token)` futuro manteria o teste verde. Renomeei para o que o
-  // corpo afirma. Medir "o token não aparece no log" é uma tarefa de e2e com
-  // captura de log, não uma linha de assertion.
-  it('o segredo volta na resposta porque não há mailer', async () => {
+  // ⚠️ (T11 — email transacional) O segredo NÃO volta mais na resposta: ele
+  // sai pelo EMAIL. A resposta é logada (access log, proxy, histórico do
+  // browser), e um token ali é um segredo em três lugares que ninguém
+  // audita. O que a resposta leva é o prazo; o token está na linha da outbox.
+  it('o segredo NÃO volta na resposta — ele sai pelo email', async () => {
     const { headers, empresa } = await abrirEmpresa('acme');
 
     const convite = await e2e.injetar({
@@ -239,21 +238,24 @@ describe('E2E 12 — entrada na empresa (D5)', () => {
       headers,
       payload: { email: 'ana@acme.dev' },
     });
-    const { token, expiresAt } = JSON.parse(convite.body) as { token: string; expiresAt: string };
+    const corpo = JSON.parse(convite.body) as { token?: string; expiresAt: string };
 
-    expect(token).toMatch(/^[0-9a-f]{64}$/);
-    expect(new Date(expiresAt).getTime()).toBeGreaterThan(Date.now());
+    expect(corpo.token).toBeUndefined();
+    expect(Object.keys(corpo)).toEqual(['expiresAt']);
+    expect(new Date(corpo.expiresAt).getTime()).toBeGreaterThan(Date.now());
+    // E o token do email é o que a rota de aceite aceita.
+    expect(await tokenDoConvite(e2e, 'ana@acme.dev')).toMatch(/^[0-9a-f]{64}$/);
   });
 
   it('conta nova entra pelo convite, e a empresa é a do convite — não a do payload', async () => {
     const { headers, empresa } = await abrirEmpresa('acme');
-    const convite = await e2e.injetar({
+    await e2e.injetar({
       method: 'POST',
       url: `/api/v1/tenants/${empresa.id}/invitations`,
       headers,
       payload: { email: 'nova@acme.dev' },
     });
-    const { token } = JSON.parse(convite.body) as { token: string };
+    const token = await tokenDoConvite(e2e, 'nova@acme.dev');
 
     const cadastro = await e2e.injetar({
       method: 'POST',
@@ -291,13 +293,13 @@ describe('E2E 12 — entrada na empresa (D5)', () => {
   it('o token de outra pessoa é recusado — e o motivo NÃO diz qual dos dois falhou', async () => {
     const { headers, empresa } = await abrirEmpresa('acme');
     const outra = await criarUsuarioAutenticado(e2e, { nome: 'Outra', email: 'outra@dev.io' });
-    const convite = await e2e.injetar({
+    await e2e.injetar({
       method: 'POST',
       url: `/api/v1/tenants/${empresa.id}/invitations`,
       headers,
       payload: { email: 'ana@acme.dev' },
     });
-    const { token } = JSON.parse(convite.body) as { token: string };
+    const token = await tokenDoConvite(e2e, 'ana@acme.dev');
 
     const aceite = await e2e.injetar({
       method: 'POST',
@@ -313,13 +315,13 @@ describe('E2E 12 — entrada na empresa (D5)', () => {
   it('o mesmo token não serve duas vezes', async () => {
     const { headers, empresa } = await abrirEmpresa('acme');
     const primeiro = await criarUsuarioAutenticado(e2e, { nome: 'Ana', email: 'ana@acme.dev' });
-    const convite = await e2e.injetar({
+    await e2e.injetar({
       method: 'POST',
       url: `/api/v1/tenants/${empresa.id}/invitations`,
       headers,
       payload: { email: 'ana@acme.dev' },
     });
-    const { token } = JSON.parse(convite.body) as { token: string };
+    const token = await tokenDoConvite(e2e, 'ana@acme.dev');
 
     const um = await e2e.injetar({
       method: 'POST',
@@ -373,7 +375,7 @@ describe('E2E 12 — entrada na empresa (D5)', () => {
       payload: { email },
     });
     expect(convite.statusCode).toBe(201);
-    const { token } = JSON.parse(convite.body) as { token: string };
+    const token = await tokenDoConvite(e2e, email);
     const aceite = await e2e.injetar({
       method: 'POST',
       url: '/api/v1/invitations/accept',
@@ -570,7 +572,7 @@ describe('E2E 12 — entrada na empresa (D5)', () => {
       payload: { email: 'ana@acme.dev' },
     });
     expect(convite.statusCode).toBe(201);
-    const { token } = JSON.parse(convite.body) as { token: string };
+    const token = await tokenDoConvite(e2e, 'ana@acme.dev');
 
     await desligarChave('tenancy.invites', false);
 
@@ -604,13 +606,13 @@ describe('E2E 12 — entrada na empresa (D5)', () => {
       email: 'ana@acme.dev',
     });
 
-    const convite = await e2e.injetar({
+    await e2e.injetar({
       method: 'POST',
       url: `/api/v1/tenants/${empresa.id}/invitations`,
       headers,
       payload: { email: 'ana@acme.dev' },
     });
-    const { token } = JSON.parse(convite.body) as { token: string };
+    const token = await tokenDoConvite(e2e, 'ana@acme.dev');
 
     await desligarChave('tenancy.invites', false);
     const bloqueado = await e2e.injetar({
@@ -651,7 +653,7 @@ describe('E2E 12 — entrada na empresa (D5)', () => {
       payload: { email: 'carla@acme.dev' },
     });
     expect(convite.statusCode).toBe(201);
-    const { token } = JSON.parse(convite.body) as { token: string };
+    const token = await tokenDoConvite(e2e, 'carla@acme.dev');
 
     await desligarChave('tenancy.invites', false);
 
@@ -681,13 +683,13 @@ describe('E2E 12 — entrada na empresa (D5)', () => {
   it('a MESMA requisição com a flag ligada => 201 — o 404 acima veio da flag', async () => {
     const { headers, empresa } = await abrirEmpresa('acme');
 
-    const convite = await e2e.injetar({
+    await e2e.injetar({
       method: 'POST',
       url: `/api/v1/tenants/${empresa.id}/invitations`,
       headers,
       payload: { email: 'dani@acme.dev' },
     });
-    const { token } = JSON.parse(convite.body) as { token: string };
+    const token = await tokenDoConvite(e2e, 'dani@acme.dev');
 
     await desligarChave('tenancy.invites', false);
     const bloqueado = await e2e.injetar({

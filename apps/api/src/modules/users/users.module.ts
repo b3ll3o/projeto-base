@@ -37,6 +37,13 @@ import { ProfilesModule } from '../profiles/profiles.module.js';
 // `POST /users` lê `tenancy.invites` no corpo (`create()`). `TenancyModule`
 // importa este módulo, mas não re-exporta a porta — só a aresta direta resolve.
 import { FeatureFlagsModule } from '../feature-flags/feature-flags.module.js';
+// ⚠️ O `EventsModule` entra porque o use case PUBLICA os eventos do
+// agregado — e é a publicação que produz o `PendingEmail[]` (o email que
+// vira linha da outbox). O módulo é `@Global()`, mas o import explícito
+// deixa este módulo com o grafo de DI próprio: sem ele, o
+// `EVENT_PUBLISHER_PORT` só existe se outro módulo tiver importado o
+// `EventsModule` primeiro — e a ordem dos imports não é contrato.
+import { EventsModule } from '../../shared/infrastructure/events/events.module.js';
 
 @Module({
   // pt-BR: `AuthModule` entra na lista de imports (e não só o guard) porque
@@ -62,6 +69,7 @@ import { FeatureFlagsModule } from '../feature-flags/feature-flags.module.js';
     TenancyModule,
     ProfilesModule,
     FeatureFlagsModule,
+    EventsModule,
   ],
   controllers: [UsersController, AdminUserHistoryController],
   providers: [

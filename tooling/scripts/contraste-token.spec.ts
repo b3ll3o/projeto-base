@@ -80,8 +80,8 @@ describe('a composição como o BROWSER compõe', () => {
 });
 
 describe('a tabela medida', () => {
-  it('tem 17 pares, e é a mesma lista que a convenção publica', () => {
-    expect(PARES).toHaveLength(17);
+  it('tem 19 pares, e é a mesma lista que a convenção publica', () => {
+    expect(PARES).toHaveLength(19);
   });
 
   it('os números que a §2.2 afirma', () => {

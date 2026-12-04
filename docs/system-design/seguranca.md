@@ -11,9 +11,9 @@
 
 ---
 
-## §1. As 6 superfícies de ameaça
+## §1. As 7 superfícies de ameaça
 
-O sistema tem **6 superfícies** por onde alguém tenta atravessar. Cada uma
+O sistema tem **7 superfícies** por onde alguém tenta atravessar. Cada uma
 tem **um** mecanismo que a fecha — e o mecanismo é o mesmo em toda a tabela:
 **a credencial, a policy, ou a recusa explícita**.
 
@@ -25,6 +25,7 @@ tem **um** mecanismo que a fecha — e o mecanismo é o mesmo em toda a tabela:
 | **T4** | **Privilégio** | virar admin, ou atravessar a flag | RBAC por perfil + `isAdmin` como bypass + catálogo de permissões **em código** | [ADR-0005](../adr/0005-rbac-por-perfil.md) |
 | **T5** | **Membership fabricada** | inserir-se numa empresa | `REVOKE INSERT` do runtime + função `SECURITY DEFINER` com **assinatura HMAC** | [ADR-0004](../adr/0004-tenancy-multi-empresa.md) §5 |
 | **T6** | **Segredo exposto** | subir com senha de exemplo, ou com segredo no repo | guard de boot que **recusa o boot**; senha do papel **fora** do versionamento | `shared/infrastructure/prisma/credenciais-do-banco.ts` |
+| **T7** | **O email** | ler o token de reset de outra pessoa; falsificar o remetente; injetar header pelo assunto | **RLS fail-closed** na outbox (a linha global é invisível para a sessão de uma empresa); o `from` é **fixo** (do ambiente); o assunto passa por um saneador que remove CR/LF; o job da fila carrega **só** o `outboxId` | [ADR-0014](../adr/0014-email-transacional.md) · [`docs/api/mail.md`](../api/mail.md) |
 
 ### §1.1 O que **não** é ameaça aqui — e por quê
 
@@ -33,7 +34,9 @@ tem **um** mecanismo que a fecha — e o mecanismo é o mesmo em toda a tabela:
 | **Sessão no servidor** | o access token é **stateless** — não há tabela de sessão para vazar |
 | **Escalada via bucket de sistema** | o bucket exige a **credencial** `app_system`; `app_runtime` com `'*'` lê **zero linhas** |
 | **Enumeração de empresas** | `tenants.id` é UUID; o `slug` é global, e a listagem exige admin do sistema |
-| **Enumeração de convites** | o convite tem **token** (`token UNIQUE`) — não é o id da empresa que prova nada |
+| **Enumeração de convites** | o convite tem **token** — e o que é gravado é o `token_hash` (o `token` em claro é coluna legada, pendente de `DROP`) — não é o id da empresa que prova nada |
+| **Enumeração de contas pelo reset** | a resposta do `forgot-password` é **sempre 202, com o corpo idêntico** — não distingue "e-mail existe" de "não existe" |
+| **Remetente falsificável** | o `from` vem do ambiente (`SMTP_FROM`), e o tipo da mensagem **não tem campo para ele** |
 
 ---
 
@@ -45,7 +48,7 @@ valor de configuração.
 | Credencial | Papel | Alcança | Quando é usada |
 |---|---|---|---|
 | `DATABASE_URL` | `app_runtime` | **só** a empresa do escopo | o caminho normal de request |
-| `SYSTEM_DATABASE_URL` | `app_system` | o bucket de sistema (todas as empresas) | login, refresh, logout, e o que é **global** |
+| `SYSTEM_DATABASE_URL` | `app_system` | o bucket de sistema (todas as empresas) | login, refresh, logout, e o que é **global** — e o **worker de email**, que é o único que lê a linha global da outbox (o payload do reset de senha) |
 | `DIRECT_DATABASE_URL` | o **dono** | tudo (inclusive sem RLS) | migrations e seed |
 
 ```mermaid
@@ -242,48 +245,9 @@ conferida contra a credencial da sessão.
 
 ## §7. Auditoria
 
-| O que é gravado | Onde | Quando |
-|---|---|---|
-| Snapshot JSONB da entidade + versão | `users_history` | a cada mutação |
-| Snapshot da entidade arquivada | `users_archive` | no soft-delete |
-| Ator, origem, timestamp, `correlationId` | as duas tabelas | junto da mutação |
-
-- A auditoria **acompanha** a mutação: é o mesmo use case que grava, e o
-  `AuditContext` viaja num `AsyncLocalStorage`.
-- O `correlationId` vem da **mesma derivação do `traceId` da resposta**
-  (`traceIdDe()`) — ver [`dados.md`](./dados.md) §5.
-- A **LEITURA** da trilha tem DOIS donos: o **dono** da pessoa
-  (`GET /users/{id}/history` — o `UserOwnershipGuard` exige que o `:id` seja o
-  `sub` do token) e o **administrador do SISTEMA**
-  (`GET /admin/users/{id}/history` — portão D2: bucket global + `isAdmin`).
-  Nenhum outro ator lê: a policy `history_leitura` libera a linha quando
-  `usuario_no_escopo(entity_id)`, e só o bucket de SISTEMA atravessa empresas.
-- A **recusa** é **registrada com o ator, o ESCOPO e o alvo**, nos DOIS
-  portões (o D2 e o `PermissionsGuard`, que bate primeiro): uma escalada é
-  403, e 403 não loga no `GlobalExceptionFilter` — sem o registro, ela ficava
-  só no access log, sem ator. O **escopo** (`tenantId`) entra porque
-  distingue D2 (`tenantId === null && isAdmin`) — e o mesmo ator, membro de
-  DUAS empresas, produzia DUAS linhas idênticas. E o valor que o cliente
-  controla (o `:id`) ou que vem de fora do registro (o `sub`) vai
-  **sanitizado** (`paraRegistro`), e nunca cru.
-- ⚠️ **A QUERY STRING NÃO VAI PARA NENHUM LOG.** O `pino-std-serializers`
-  gravava `req.url` (o request target completo) e `req.query` em **cada**
-  request, e a redação de header não os alcançava: uma rota com filtro
-  (`GET /users?email=alguem@empresa.com`) punha o e-mail de outra pessoa no
-  access log. Agora o access log grava o caminho sem a query (o serializador
-  `SERIALIZADOR_DO_REQUEST`), e o log do 5xx também. O `instance` do
-  Problem Details **mantém** a query: ele volta para quem a mandou.
-- ⚠️ **O ESCOPO DA TRILHA É O VÍNCULO DE HORA DA LEITURA** — e
-  `users_history` **não tem coluna de empresa**: a policy libera a linha
-  quando `usuario_no_escopo(entity_id)`, que pergunta pelo VÍNCULO do
-  `entity_id` na empresa do header. Duas consequências, medidas:
-  - uma pessoa membro de **DUAS** empresas tem a trilha inteira lida pelas
-    duas — inclusive as versões gravadas na outra;
-  - a empresa que a pessoa **deixou** perde a trilha, e só o bucket de
-    SISTEMA a lê (o "fail-closed" da migration `20261020000002`).
-- O **cursor** da paginação é o id da **linha** (`users_history.id`), resolvido
-  **dentro da entidade**: um cursor de outra trilha é **inválido** (400), e a
-  resposta é a mesma de "o cursor não existe" — o erro não diz se ele existe.
+→ [`seguranca-auditoria.md`](./seguranca-auditoria.md) — o arquivo irmão que
+guarda essa seção (o principal passou do teto de 300 linhas, e a regra é
+**dividir**, nunca encurtar).
 
 ---
 

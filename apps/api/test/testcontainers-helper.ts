@@ -252,6 +252,21 @@ export async function cleanDatabase(prisma: PrismaClient): Promise<void> {
   // estado precisa ser limpa, e a ausência do `deleteMany` é o que faz o
   // estado vazar de um spec para o outro.
   await prisma.tentativaDeLogin.deleteMany({});
+  // ⚠️ (T3 — email transacional, 2026-12-03) As três tabelas novas do
+  // email. A ausência delas seria SILENCIOSA: a `email_outbox` guarda o
+  // CONTEÚDO do email (e o token cru do reset de senha), e o spec de RLS
+  // conta as linhas — uma linha que sobrou do spec anterior faria o
+  // "a sessão da ACME lê só a linha da ACME" passar por cima do que ele
+  // mede. `password_reset_tokens` e `user_devices` têm FK para `users` com
+  // `onDelete: Cascade` (somem com a conta), mas a limpeza é explícita pelo
+  // mesmo motivo das outras: a ausência não pode depender do cascade.
+  await prisma.emailOutbox.deleteMany({});
+  // ⚠️ (revisão do PR #208) O REGISTRO dos envios autorizados pelo limite
+  // por destinatário. Sem esta linha, o limite de um spec vaza para o
+  // seguinte — e o spec seguinte começa barrado por um envio que não foi dele.
+  await prisma.envioPorDestinatario.deleteMany({});
+  await prisma.passwordResetToken.deleteMany({});
+  await prisma.userDevice.deleteMany({});
   await prisma.userArchive.deleteMany({});
   await prisma.userHistory.deleteMany({});
   await prisma.user.deleteMany({});

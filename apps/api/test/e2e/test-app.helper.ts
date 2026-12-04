@@ -282,6 +282,27 @@ export async function emitirTokenDeSessao(
  * justamente esse `POST` que o spec precisa medir. Um helper que criasse a
  * conta esconderia o cadastro da asserção.
  */
+/**
+ * O token do convite — ele sai pelo EMAIL (a linha da outbox), e não pela
+ * resposta (T11).
+ *
+ * ⚠️ (revisão do PR #208) Os cenários 11 e 12 liam o token do corpo do
+ * `POST /tenants/:id/invitations`, que não o carrega mais: o aceite recebia
+ * `undefined` e respondia 400 — 18 testes vermelhos no CI, que a máquina
+ * local não pegou porque a suíte e2e não entrou na verificação.
+ */
+export async function tokenDoConvite(e2e: E2EContext, email: string): Promise<string> {
+  const linha = await e2e.ctx.prisma.emailOutbox.findFirstOrThrow({
+    where: { template: 'convite', recipientEmail: email },
+    orderBy: { createdAt: 'desc' },
+  });
+  const link = (linha.payload as { link?: unknown }).link;
+  if (typeof link !== 'string' || !link.includes('/convite/')) {
+    throw new Error(`o email do convite não tem link: ${JSON.stringify(linha.payload)}`);
+  }
+  return link.split('/convite/')[1] ?? '';
+}
+
 export async function tokenDe(
   app: NestFastifyApplication,
   conta: { email: string; senha: string },

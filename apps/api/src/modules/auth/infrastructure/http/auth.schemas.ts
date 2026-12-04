@@ -46,3 +46,31 @@ export const RefreshSchema = z.object({
 });
 
 export type RefreshDto = z.infer<typeof RefreshSchema>;
+
+/**
+ * Body de `POST /auth/forgot-password`.
+ *
+ * ⚠️ (T10 — email transacional) O corpo tem SÓ o e-mail — e a resposta é
+ * sempre a mesma (202), porque um "não encontramos essa conta" seria um
+ * oráculo de cadastro.
+ */
+export const ForgotPasswordSchema = z.object({
+  email: z.string().email().max(EMAIL_MAX),
+});
+
+export type ForgotPasswordDto = z.infer<typeof ForgotPasswordSchema>;
+
+/**
+ * Body de `POST /auth/reset-password`.
+ *
+ * ⚠️ O TOKEN tem 64 hex (o segredo que saiu pelo email) e a senha nova
+ * segue a POLÍTICA (8..72) — e não o `min(1)` do login: aqui a senha nova
+ * vira a senha da conta, e a política responde "este valor serve como
+ * senha".
+ */
+export const ResetPasswordSchema = z.object({
+  token: z.string().length(64),
+  novaSenha: z.string().min(8).max(SENHA_MAX),
+});
+
+export type ResetPasswordDto = z.infer<typeof ResetPasswordSchema>;

@@ -16,6 +16,7 @@
 // `mod.get(X)` prova que o PROVIDER existe, não que a USE CASE o recebeu.
 
 import { describe, it, expect } from 'vitest';
+import { EventsModule } from '../../shared/infrastructure/events/events.module.js';
 import { Test, type TestingModule } from '@nestjs/testing';
 import { ConfigModule } from '@nestjs/config';
 import { ProfilesModule } from './profiles.module.js';
@@ -43,7 +44,11 @@ type Deps = Record<string, unknown>;
 
 async function compilarModulo(): Promise<TestingModule> {
   return Test.createTestingModule({
-    imports: [ConfigModule.forRoot({ isGlobal: true, ignoreEnvFile: true }), ProfilesModule],
+    imports: [
+      EventsModule,
+      ConfigModule.forRoot({ isGlobal: true, ignoreEnvFile: true }),
+      ProfilesModule,
+    ],
   }).compile();
 }
 

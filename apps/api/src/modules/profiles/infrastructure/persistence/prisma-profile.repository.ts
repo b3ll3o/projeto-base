@@ -7,6 +7,8 @@
 import { Inject, Injectable } from '@nestjs/common';
 import type { PrismaClient } from '@prisma/client';
 import { PrismaService } from '../../../../shared/infrastructure/prisma/prisma.service.js';
+import { gravaEmailsNaOutbox } from '../../../../shared/infrastructure/prisma/grava-emails-na-outbox.js';
+import type { PendingEmail } from '../../../../shared/domain/pending-email.js';
 import { Profile } from '../../domain/profile.aggregate.js';
 import type { ProfileRepositoryPort } from '../../domain/ports/profile-repository.port.js';
 import { profileId as makeProfileId } from '../../domain/value-objects/profile-id.vo.js';
@@ -116,7 +118,7 @@ export class PrismaProfileRepository implements ProfileRepositoryPort {
     );
   }
 
-  async save(profile: Profile): Promise<Profile> {
+  async save(profile: Profile, emails: readonly PendingEmail[] = []): Promise<Profile> {
     const id = profile.id().value;
     // pt-BR (#97): âncora do optimistic lock é a versão em que o agregado
     // foi CARREGADO, não `version() - 1` — um save pode ter vários mutators
@@ -138,8 +140,8 @@ export class PrismaProfileRepository implements ProfileRepositoryPort {
       // para um perfil de empresa faria o `profiles_insercao`
       // (`aceita_global = false`) aceitar, e abrir a empresa para um perfil
       // global o faria recusar: os dois lados estão trocados.
-      const created = await comEscopoDeEmpresa(this.prisma, profile.tenantId(), (tx) =>
-        tx.profile.create({
+      const created = await comEscopoDeEmpresa(this.prisma, profile.tenantId(), async (tx) => {
+        const gravado = await tx.profile.create({
           // pt-BR (#97): o nested-write de CREATE aceita só `create` /
           // `createMany` / `connectOrCreate` / `connect` — `deleteMany`
           // pertence ao tipo do UPDATE. Mandá-lo aqui dá
@@ -154,8 +156,11 @@ export class PrismaProfileRepository implements ProfileRepositoryPort {
             authorizations: { create: keys.map((k) => ({ permissionKey: k })) },
           },
           include: { authorizations: { select: { permissionKey: true } } },
-        }),
-      );
+        });
+        // ⚠️ O EMAIL É GRAVADO NA MESMA TRANSAÇÃO DO PERFIL (ED8).
+        await gravaEmailsNaOutbox(tx, emails);
+        return gravado;
+      });
       return this.toDomain(
         created,
         created.authorizations.map((a) => a.permissionKey),
@@ -212,6 +217,8 @@ export class PrismaProfileRepository implements ProfileRepositoryPort {
           data: keys.map((k) => ({ profileId: id, permissionKey: k })),
         });
       }
+      // ⚠️ O EMAIL É GRAVADO NA MESMA TRANSAÇÃO DO PERFIL (ED8).
+      await gravaEmailsNaOutbox(tx, emails);
     });
     return profile;
   }

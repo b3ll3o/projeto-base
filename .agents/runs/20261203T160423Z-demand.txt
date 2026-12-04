@@ -1,0 +1,9 @@
+A aplicação deve enviar email ao usuário em determinadas situações, para se comunicar com ele.
+
+Escopo decidido com o usuário:
+1) GATILHOS (todos): eventos de conta já existentes (users user created/updated/deleted/restored, profiles created/updated/deleted) + auth (login em dispositivo novo, conta bloqueada por tentativas) + recuperação de senha e convite de cadastro.
+2) TRANSPORTE: SMTP via nodemailer, com Mailpit local no ambiente de dev.
+3) ENTREGA: fila com retry (BullMQ + Redis).
+4) CONTEÚDO: HTML que reaproveita os tokens/componentes do design system do apps/web (valores inline, email não roda Tailwind).
+
+Restrições do repo (NestJS 12 + Fastify + Prisma 6 + Next.js 15, monorepo pnpm/turbo, event-driven com ED1-ED8, TDD obrigatório, cobertura >= 80%, gate check-event-driven, doc como parte do código).

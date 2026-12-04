@@ -5,14 +5,18 @@
 > versionado** (desde o #125); o gate `check-openapi-contract` compara a spec
 > versionada com a gerada. Para regenerar: `pnpm --filter @projeto/api openapi:export`.
 > ADR-0007 (o refresh token revogável): [`../adr/0007-refresh-token-revogavel.md`](../adr/0007-refresh-token-revogavel.md).
-> Medido em 2026-11-08: os 4 endpoints deste BC conferem com
+> Medido em 2026-12-03: os 6 endpoints deste BC conferem com
 > `apps/api/openapi.json`. Contagem por
 > `grep -hoE "@(Get|Post|Patch|Put|Delete)\(" apps/api/src/modules/auth/infrastructure/http/auth.controller.ts | wc -l`
-> → `4`. O contrato inteiro tem 25 paths e 31 operações
-> (`node -e "const d=require('./apps/api/openapi.json');console.log(Object.keys(d.paths).length)"` → `25`;
-> `node -e "const d=require('./apps/api/openapi.json');console.log(Object.values(d.paths).flatMap(p=>Object.keys(p).filter(k=>['get','post','put','patch','delete'].includes(k))).length)"` → `31`),
-> das quais 4 são de `auth` — as outras 27 são `users` (8), `tenancy` (6),
+> → `6`. O contrato inteiro tem 27 paths e 33 operações
+> (`node -e "const d=require('./apps/api/openapi.json');console.log(Object.keys(d.paths).length)"` → `27`;
+> `node -e "const d=require('./apps/api/openapi.json');console.log(Object.values(d.paths).flatMap(p=>Object.keys(p).filter(k=>['get','post','put','patch','delete'].includes(k))).length)"` → `33`),
+> das quais 6 são de `auth` — as outras 27 são `users` (8), `tenancy` (6),
 > `profiles` (10), `feature-flags` (2) e `health` (1).
+>
+> ⚠️ (T10 — email transacional, 2026-12-03) Os DOIS endpoints novos são da
+> **recuperação de senha**, e o segredo (o token) sai pelo **email** — nunca
+> pela resposta.
 
 ## §1. Visão geral
 
@@ -39,6 +43,8 @@
 | 2 | `POST` | `/api/v1/auth/refresh`  | ❌   | `201`, `400`, `401`           |
 | 3 | `POST` | `/api/v1/auth/logout`  | ❌   | `201`, `400`, `401`           |
 | 4 | `GET`  | `/api/v1/auth/me`       | ✅   | `200`, `401`                  |
+| 5 | `POST` | `/api/v1/auth/forgot-password` | ❌ | `202`, `400`, `429`    |
+| 6 | `POST` | `/api/v1/auth/reset-password`  | ❌ | `200`, `400`           |
 
 ## §3. Payloads
 
@@ -65,6 +71,36 @@ dariam o **mesmo status mas corpo diferente** — o corpo reabriria o oráculo d
 enumeração que o 401 genérico existe para fechar.
 
 ⚠️ **A resposta NUNCA inclui `senhaHash`.** O `user` acima é `UserOutputDto`.
+
+### `POST /auth/forgot-password` ⚠️ a resposta é SEMPRE a mesma
+
+```json
+{ "email": "pessoa@example.com" }
+```
+
+Resposta `202` — **sempre**, e ela **não diz** se a conta existe: um "não
+encontramos essa conta" seria um oráculo de cadastro (e o login, que já tem
+a mesma regra, seria desmentido por aqui). O link com o token sai pelo
+**email**.
+
+O `429` é do limite de envio (5/h por `(IP, destinatário)`) — e ele é sobre a
+REQUISIÇÃO, não sobre a existência da conta.
+
+⚠️ (revisão do PR #208) O **limite por destinatário** (3 envios por hora na
+chave `reset:<e-mail>`, registrado em `envios_por_destinatario`) é
+**silencioso**: a resposta continua `202`, porque um `429` aqui diria que a
+conta existe. E consumir um token **invalida os outros tokens pendentes da
+conta** — dois pedidos não deixam dois links válidos.
+
+### `POST /auth/reset-password`
+
+```json
+{ "token": "a1b2…(64 hex)", "novaSenha": "uma senha nova com 8+ caracteres" }
+```
+
+Resposta `200` — ou `400` com a **mesma** mensagem para token inexistente,
+usado ou expirado (três recusas com três textos diriam qual dos três
+aconteceu). A troca **revoga todas as sessões** da conta.
 
 ### `POST /auth/refresh`
 
