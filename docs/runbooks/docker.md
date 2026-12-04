@@ -37,7 +37,7 @@ Mudanças em `apps/api/src/` → `tsx watch` recarrega; `apps/web/app/` → Fast
 O `.env` e o `.env.production` da raiz são **gitignored** — o conteúdo deles é local
 de cada máquina, então este runbook **não** publica a contagem de chaves que cada
 um tem. O que é verdade para todo mundo está no template versionado
-(`.env.production.example`, **23** chaves — `grep -cE '^[A-Z][A-Z0-9_]*='
+(`.env.production.example`, **25** chaves — `grep -cE '^[A-Z][A-Z0-9_]*='
 .env.production.example`), e é o que o compose e a API esperam.
 
 ⚠️ **DUAS conexões desde a Fase 9 (RLS).** A da APLICAÇÃO tem de ser o papel

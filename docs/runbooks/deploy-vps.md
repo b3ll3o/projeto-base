@@ -258,6 +258,14 @@ O que o deploy espera encontrar na máquina:
 | `/etc/sudoers.d/deploy-projeto-base` | a **uma** linha que o `deployer` pode rodar |
 | `/home/deployer/.ssh/authorized_keys` | a chave de CI, com `command=` |
 
+⚠️ **A stack da VPS ganhou um serviço**: o `worker` de email (o processo que
+tira a linha da outbox e chama o SMTP — ver
+[`docs/api/mail.md`](../api/mail.md)). Ele sobe com a **mesma** imagem da api,
+com o `entrypoint` trocado (`node dist/worker.js`), e depende do `postgres` e
+do `redis` saudáveis. A migration continua sendo do serviço `api` — e a
+corrida entre os dois (o worker subindo antes da migration) se autocorrige,
+porque o dispatcher volta em 5 s.
+
 O `.env.production` **nunca** é versionado: o `.gitignore` da raiz fecha a
 classe (`.env.*`, com exceção dos dois `*.example`). O `git reset --hard` do
 deploy não o apaga — o arquivo é ignorado, não rastreado.
