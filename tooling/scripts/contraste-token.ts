@@ -231,6 +231,23 @@ export const PARES: readonly Par[] = [
     onde: 'texto do aviso de sucesso',
   },
   {
+    // pt-BR (T6 — email transacional, 2026-12-03): os pares do EMAIL.
+    //
+    // O email não usa TINT (alfa degrada no Outlook e no Gmail), e por isso
+    // o texto de estado é medido sobre a SUPERFÍCIE, e não sobre o fundo do
+    // alerta (que é `bg-destructive/10`).
+    nome: 'destructive/surface no email',
+    tinta: '--color-destructive',
+    fundo: '--color-surface',
+    onde: 'texto de erro no email (sem tint)',
+  },
+  {
+    nome: 'success/surface no email',
+    tinta: '--color-success',
+    fundo: '--color-surface',
+    onde: 'texto de sucesso no email (sem tint)',
+  },
+  {
     nome: 'a borda do alerta de erro',
     tinta: '--color-destructive',
     fundo: '--color-background',

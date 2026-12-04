@@ -59,7 +59,7 @@ desenho, apêndices.
 | Event-Driven | [`event-driven.md`](./event-driven.md) | A aplicação é **event-driven**: a mudança de estado publica um evento de domínio versionado e o efeito colateral é do **handler** que o consome. Medido pelo gate `check-event-driven`; papel no `event-driven-auditor`, processo na skill `event-driven-audit` |
 | Estilização | [`estilizacao.md`](./estilizacao.md) | Padrão de estilo do frontend: tokens semânticos no `@theme` do Tailwind 4 (os VALORES vivem em `apps/web/app/globals.css`), primitivas em `apps/web/components/ui/`, o que é proibido numa tela, como um app derivado adota; cobrado pela regra ESLint `estilizacao/no-estilizacao-informal` |
 | Estilização — acessibilidade | [`estilizacao-acessibilidade.md`](./estilizacao-acessibilidade.md) | O mínimo de acessibilidade do padrão (foco visível, erro por cor E texto, nome acessível, reflow) — a §5 da convenção `estilizacao.md`, extraída para caber no teto de 300 linhas |
-| Estilização — contraste | [`estilizacao-contraste.md`](./estilizacao-contraste.md) | A medida de contraste do padrão (17 pares medidos, o comando que os reproduz) — a §2.2 da convenção `estilizacao.md`, extraída para caber no teto de 300 linhas |
+| Estilização — contraste | [`estilizacao-contraste.md`](./estilizacao-contraste.md) | A medida de contraste do padrão (19 pares medidos, o comando que os reproduz) — a §2.2 da convenção `estilizacao.md`, extraída para caber no teto de 300 linhas |
 
 ## Regra Geral
 
