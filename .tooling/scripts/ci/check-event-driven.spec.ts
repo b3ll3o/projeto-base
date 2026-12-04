@@ -1093,9 +1093,12 @@ describe('check-event-driven — o repo real', () => {
     expect(ARQUIVO_DE_EXCECOES).toBe('.tooling/scripts/ci/excecoes-event-driven.json');
   });
 
-  it('✅ o repo real tem eventos em 2 módulos', () => {
+  // MEDIDO 2026-12-04 (PR #208): 3 módulos — `auth` entrou com 2 eventos
+  // (dispositivo novo e conta bloqueada). O número é o que separa "o corpus
+  // do repo" de "o gate mediu outra árvore".
+  it('✅ o repo real tem eventos em 3 módulos', () => {
     const r = checkEventDriven();
     const medido = r.advisories?.find((a) => a.startsWith('medido:')) ?? '';
-    expect(medido).toMatch(/em 2 módulo\(s\)/);
+    expect(medido).toMatch(/em 3 módulo\(s\)/);
   });
 });

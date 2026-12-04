@@ -173,7 +173,11 @@ describe('checkTenantScopeSource', () => {
     // do ATOR (o `tenantId` do bucket de SISTEMA ou o da empresa da sessão) —
     // o mesmo `comEscopoDeEmpresa` do `prisma-tenant-membership.repository.ts`,
     // que já contava.
-    expect(r.advisories?.[0]).toContain('44 call site(s)');
+    // MEDIDO 2026-12-04 (PR #208): **45**. A alta de 1 é do adapter do
+    // destinatário do email (`prisma-destinatario.repository.ts`): ele resolve
+    // o nome do destinatário da empresa com `comEscopo(this.prisma, tenantId, fn)`,
+    // e ler a linha da empresa exige o escopo dela.
+    expect(r.advisories?.[0]).toContain('45 call site(s)');
   });
 
   it('🔴 corpus VAZIO é vermelho — o gate não pode reportar verde sem medir', () => {
