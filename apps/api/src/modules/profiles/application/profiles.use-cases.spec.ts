@@ -1286,7 +1286,13 @@ describe('Fase 4 — perfil por empresa (D4)', () => {
     users.prime(userComProfile(ATOR_ID, noGlobal.id().value));
     memberships.prime(ATOR_ID, ACME, naAcme.id().value);
 
-    const atribuir = new UserProfileUseCases(users, repo, cache, memberships);
+    const atribuir = new UserProfileUseCases(
+      users,
+      repo,
+      cache,
+      memberships,
+      publicadorQueNaoTemHandler(),
+    );
     // `users.write` está no perfil global dele e NÃO no da Acme. Entregar o
     // perfil completo a um terceiro exigiria a posse da chave na empresa em
     // que ele está agindo; ler o global faria a entrega passar.
@@ -1331,7 +1337,13 @@ describe('Fase 4 — deletar um perfil que uma empresa ainda usa', () => {
     const repo = new InMemoryProfileRepo();
     const users = new InMemoryUserRepo();
     const memberships = new InMemoryMembershipRepo(users);
-    const uc = new ProfileUseCases(repo, users, new UserProfileCacheService(), memberships);
+    const uc = new ProfileUseCases(
+      repo,
+      users,
+      new UserProfileCacheService(),
+      memberships,
+      publicadorQueNaoTemHandler(),
+    );
 
     const p = Profile.criar({ slug: 'coordenador-acme', name: 'Coordenador', agora: new Date() });
     repo.prime(p);
@@ -1349,7 +1361,13 @@ describe('Fase 4 — deletar um perfil que uma empresa ainda usa', () => {
     const repo = new InMemoryProfileRepo();
     const users = new InMemoryUserRepo();
     const memberships = new InMemoryMembershipRepo(users);
-    const uc = new ProfileUseCases(repo, users, new UserProfileCacheService(), memberships);
+    const uc = new ProfileUseCases(
+      repo,
+      users,
+      new UserProfileCacheService(),
+      memberships,
+      publicadorQueNaoTemHandler(),
+    );
 
     const p = Profile.criar({ slug: 'coordenador-acme', name: 'Coordenador', agora: new Date() });
     repo.prime(p);
@@ -1731,7 +1749,13 @@ describe('Fase 9 — o bucket de SISTEMA administra só o bucket de SISTEMA', ()
     memberships = new InMemoryMembershipRepo(users);
     cache = new UserProfileCacheService();
     perfis = new ProfileUseCases(repo, users, cache, memberships, publicadorQueNaoTemHandler());
-    auths = new AuthorizationUseCases(repo, users, cache, memberships);
+    auths = new AuthorizationUseCases(
+      repo,
+      users,
+      cache,
+      memberships,
+      publicadorQueNaoTemHandler(),
+    );
     uc = new UserProfileUseCases(users, repo, cache, memberships, publicadorQueNaoTemHandler());
     // O ator PRECISA estar ligado ao perfil que o dá as permissões: sem isto
     // `permissoesDoAtor` resolve `null` e é a trava de subconjunto que recusa,
@@ -1883,7 +1907,13 @@ describe('Fase 9 — o use case repassa o escopo da sessão ao repositório', ()
     repo = new InMemoryProfileRepo();
     users = new InMemoryUserRepo();
     const memberships = new InMemoryMembershipRepo(users);
-    perfis = new ProfileUseCases(repo, users, new UserProfileCacheService(), memberships);
+    perfis = new ProfileUseCases(
+      repo,
+      users,
+      new UserProfileCacheService(),
+      memberships,
+      publicadorQueNaoTemHandler(),
+    );
   });
 
   it('obterPorId pede a EMPRESA do ator, não a empresa do perfil nem a global', async () => {
@@ -1927,7 +1957,13 @@ describe('Fase 9 — o use case repassa o escopo da sessão ao repositório', ()
 
     const memberships = new InMemoryMembershipRepo(users);
     memberships.prime(ATOR_ID, ACME, daAcme.id().value);
-    const uc = new UserProfileUseCases(users, repo, new UserProfileCacheService(), memberships);
+    const uc = new UserProfileUseCases(
+      users,
+      repo,
+      new UserProfileCacheService(),
+      memberships,
+      publicadorQueNaoTemHandler(),
+    );
 
     await uc.obterMeuPerfil(ATOR_ID, ACME);
 

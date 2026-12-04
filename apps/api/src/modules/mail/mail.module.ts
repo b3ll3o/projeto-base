@@ -24,6 +24,11 @@ import { DESTINATARIO_PORT } from './domain/ports/destinatario.port.js';
 import { OUTBOX_DE_EMAIL_PORT } from './domain/ports/outbox-de-email.port.js';
 import { PrismaDestinatarioRepository } from './infrastructure/persistence/prisma-destinatario.repository.js';
 import { PrismaOutboxDeEmailRepository } from './infrastructure/persistence/prisma-outbox-de-email.repository.js';
+import { MAIL_SENDER_PORT } from './domain/ports/mail-sender.port.js';
+import {
+  NodemailerMailSender,
+  criaTransporteSmtp,
+} from './infrastructure/smtp/nodemailer-mail-sender.js';
 
 @Module({
   imports: [EventsModule],
@@ -42,7 +47,31 @@ import { PrismaOutboxDeEmailRepository } from './infrastructure/persistence/pris
       provide: OUTBOX_DE_EMAIL_PORT,
       useExisting: PrismaOutboxDeEmailRepository,
     },
+    // O TRANSPORTE SMTP é montado aqui, e não no adapter: quem lê o
+    // ambiente é o módulo (a infraestrutura), e o adapter só envia.
+    //
+    // ⚠️ O `SMTP_FROM` tem um default de DESENVOLVIMENTO — e em produção ele
+    // tem que vir do ambiente de verdade (o runbook de deploy lista a chave
+    // como uma das que não podem ficar com o valor de exemplo). Um default
+    // em produção mandaria email de um remetente que não é do projeto.
+    {
+      provide: MAIL_SENDER_PORT,
+      useFactory: (): NodemailerMailSender => {
+        const de = process.env['SMTP_FROM'] ?? 'nao-responda@localhost';
+        return new NodemailerMailSender(
+          criaTransporteSmtp({
+            SMTP_HOST: process.env['SMTP_HOST'] ?? 'localhost',
+            SMTP_PORT: process.env['SMTP_PORT'] ?? '1025',
+            SMTP_SECURE: process.env['SMTP_SECURE'] ?? 'false',
+            SMTP_USER: process.env['SMTP_USER'] ?? '',
+            SMTP_PASSWORD: process.env['SMTP_PASSWORD'] ?? '',
+          }),
+          de,
+          de,
+        );
+      },
+    },
   ],
-  exports: [DESTINATARIO_PORT, OUTBOX_DE_EMAIL_PORT],
+  exports: [DESTINATARIO_PORT, OUTBOX_DE_EMAIL_PORT, MAIL_SENDER_PORT],
 })
 export class MailModule {}
