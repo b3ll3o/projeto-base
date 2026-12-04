@@ -90,17 +90,24 @@ export interface MeuRepositoryPort {
 
 ### 3.4 Consumidor de evento
 
-O repo **não tem** barramento de eventos. Então "consumir um evento" aqui
-significa, hoje:
+O repo tem **dois** caminhos, e a escolha entre eles é sobre **atomicidade**:
 
-- **dentro da mesma operação** — o use case drena os eventos do aggregate e
-  chama o `AuditServicePort` (é o padrão de `users`);
-- **dentro da mesma transação** — se o efeito é dado, e a atomicidade
-  importa.
+- **dentro da mesma transação** — o use case drena os eventos do aggregate e
+  o registro do efeito viaja DENTRO da escrita (é o padrão de `users`: a
+  auditoria e a linha da outbox commitam com a mutação, ou nenhum dos dois);
+- **fora da transação, com worker** — é o que a fila faz: a **outbox** no
+  Postgres é a fonte da verdade, e o **worker** (processo separado, credencial
+  de sistema) é quem tira a linha da fila e executa o efeito.
 
-> **Se o derivado precisa de evento *assíncrono*, isso é uma decisão nova**
-> (fila, worker, broker) e **não** um detalhe de implementação: ela muda o
-> modelo de consistência e o modelo de ameaça. Ela exige ADR.
+> ⚠️ O caminho assíncrono é uma **decisão**, e não um detalhe: ele muda o
+> modelo de consistência (o efeito é eventual) e o modelo de ameaça (o
+> worker tem credencial de sistema). Ele exige ADR — e o do repo é o
+> [ADR-0014](../adr/0014-email-transacional.md).
+>
+> **A receita que o derivado copia**: a linha da outbox na **mesma** transação
+> da mutação; o job carrega **só** o identificador (o segredo não passa pelo
+> broker); o `jobId` é o id da linha (é o que torna o efeito idempotente); e
+> o efeito que falha **volta** (retry com backoff).
 
 ### 3.5 Exporter de telemetria
 
@@ -136,7 +143,11 @@ O padrão é o mesmo do resto:
 - **entrada no modelo de ameaça** — a nova integração **é** uma fronteira
   nova (ver [`seguranca.md`](./seguranca.md) §1);
 - **o segredo** vai para o ambiente, e a variável nova é declarada em
-  [`docs/como-rodar.md` §2](../como-rodar.md).
+  [`docs/como-rodar.md` §2](../como-rodar.md);
+- **o remetente é fixo** — o `from` vem do ambiente (`SMTP_FROM`), nunca do
+  payload: um `from` que o dado pudesse escolher seria um remetente
+  falsificável (ver [`docs/api/mail.md`](../api/mail.md) e o
+  [ADR-0014](../adr/0014-email-transacional.md)).
 
 ---
 
