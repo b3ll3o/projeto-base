@@ -25,13 +25,23 @@ import type { MailJob } from '../../domain/ports/mail-queue.port.js';
 import { renderizaEmail } from '../design/templates.js';
 import type { NomeTemplate } from '../design/templates.js';
 
+/**
+ * O token da URL base do app.
+ *
+ * ⚠️ É um TOKEN, e não uma `string` solta no construtor: o `tsx`/`esbuild`
+ * (o que roda os testes e o `pnpm worker`) NÃO emitem a metadata de DI, e
+ * sem o token o Nest resolve o parâmetro como `undefined` — o mesmo modo de
+ * falha que o `JwtAuthGuard` do repo já documenta.
+ */
+export const APP_URL = Symbol('AppUrl');
+
 @Injectable()
 export class MailSendWorker {
   constructor(
     @Inject(OUTBOX_DE_EMAIL_PORT) private readonly outbox: OutboxDeEmailPort,
     @Inject(MAIL_SENDER_PORT) private readonly sender: MailSenderPort,
     /** A URL base do app — de onde sai o CTA dos emails. */
-    private readonly urlBase: string,
+    @Inject(APP_URL) private readonly urlBase: string,
   ) {}
 
   /**

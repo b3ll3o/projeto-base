@@ -34,7 +34,7 @@ function outboxDuble(existente: PendingEmail | null): {
 } {
   const chamadas: string[] = [];
   const port: OutboxDeEmailPort = {
-    carregar: async (id) => {
+    carregar: async (id: string) => {
       chamadas.push(`carregar:${id}`);
       return existente;
     },
@@ -46,13 +46,13 @@ function outboxDuble(existente: PendingEmail | null): {
       chamadas.push('reclamar');
       return [];
     },
-    marcarEnviado: async (id) => {
+    marcarEnviado: async (id: string) => {
       chamadas.push(`marcarEnviado:${id}`);
     },
-    marcarFalho: async (id) => {
+    marcarFalho: async (id: string) => {
       chamadas.push(`marcarFalho:${id}`);
     },
-    apagar: async (id) => {
+    apagar: async (id: string) => {
       chamadas.push(`apagar:${id}`);
     },
   } as unknown as OutboxDeEmailPort;

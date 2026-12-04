@@ -81,6 +81,7 @@ describe('RLS — a outbox de email (email_outbox)', () => {
     // - a DA GLOBEX: a mesma coisa, na outra empresa.
     await ctx.prisma.emailOutbox.create({
       data: {
+        id: '0190a8b6-1111-7bbb-8ccc-000000000001',
         template: 'recuperacao-de-senha',
         recipientEmail: 'alguem@example.com',
         payload: { token: 'TOKEN-CRU-DE-RESET' },
@@ -89,6 +90,7 @@ describe('RLS — a outbox de email (email_outbox)', () => {
     });
     await ctx.prisma.emailOutbox.create({
       data: {
+        id: '0190a8b6-2222-7bbb-8ccc-000000000002',
         template: 'convite',
         recipientEmail: 'convidado@acme.com',
         payload: { token: 'TOKEN-DO-CONVITE-ACME' },
@@ -97,6 +99,7 @@ describe('RLS — a outbox de email (email_outbox)', () => {
     });
     await ctx.prisma.emailOutbox.create({
       data: {
+        id: '0190a8b6-3333-7bbb-8ccc-000000000003',
         template: 'convite',
         recipientEmail: 'convidado@globex.com',
         payload: { token: 'TOKEN-DO-CONVITE-GLOBEX' },
@@ -192,5 +195,55 @@ describe('RLS — a outbox de email (email_outbox)', () => {
     // A prova é o BANCO, não a exceção: a linha não pode ter sido gravada.
     const linhas = await ctx.prisma.emailOutbox.findMany({ where: { tenantId: null } });
     expect(linhas).toHaveLength(1);
+  });
+
+  // ⚠️ (MEDIDO 2026-12-03, no teste de ponta a ponta contra o Redis e o
+  // Mailpit de verdade) O WORKER precisa ESCREVER na outbox — e a RLS
+  // aplica a policy de cada verbo.
+  //
+  // O `SELECT ... FOR UPDATE SKIP LOCKED` do dispatcher devolvia ZERO linhas
+  // (a mesma query sem o FOR UPDATE devolvia 1): com RLS, o travamento
+  // aplica a policy de UPDATE, e uma tabela sem policy de UPDATE não trava
+  // NENHUMA linha. E o `updateMany`/`deleteMany` do worker afetaria ZERO
+  // linhas — SEM DAR ERRO. O worker marcaria o email como enviado sem ter
+  // enviado, e a linha nunca seria podada.
+  //
+  // Estes testes são o que fecha essa classe: sem policy, eles caem.
+  it('o WORKER (credencial de sistema) RECLAMA a linha pendente', async () => {
+    const linhas = await comEscopoDeSistema(async (tx) =>
+      tx.$queryRawUnsafe<{ id: string }[]>(
+        `SELECT "id" FROM "email_outbox"
+         WHERE "dispatched_at" IS NULL AND "sent_at" IS NULL AND "failed_at" IS NULL
+         ORDER BY "created_at" ASC LIMIT 20 FOR UPDATE SKIP LOCKED`,
+      ),
+    );
+
+    expect(linhas).toHaveLength(3);
+  });
+
+  it('o WORKER marca a linha como enviada — e a MARCAÇÃO AFETA a linha', async () => {
+    await comEscopoDeSistema(async (tx) => {
+      const afetadas = await tx.emailOutbox.updateMany({
+        where: { id: '0190a8b6-2222-7bbb-8ccc-000000000002' },
+        data: { dispatchedAt: new Date() },
+      });
+      expect(afetadas.count).toBe(1);
+    });
+
+    const linha = await ctx.prisma.emailOutbox.findUniqueOrThrow({
+      where: { id: '0190a8b6-2222-7bbb-8ccc-000000000002' },
+    });
+    expect(linha.dispatchedAt).not.toBeNull();
+  });
+
+  it('o WORKER APAGA a linha (a poda) — e a remoção AFETA a linha', async () => {
+    await comEscopoDeSistema(async (tx) => {
+      const afetadas = await tx.emailOutbox.deleteMany({
+        where: { id: '0190a8b6-2222-7bbb-8ccc-000000000002' },
+      });
+      expect(afetadas.count).toBe(1);
+    });
+
+    expect(await ctx.prisma.emailOutbox.count()).toBe(2);
   });
 });

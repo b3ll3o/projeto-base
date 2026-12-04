@@ -17,15 +17,9 @@ import { Queue } from 'bullmq';
 import { PrismaModule } from '../../../../shared/infrastructure/prisma/prisma.module.js';
 import { MailModule } from '../../mail.module.js';
 import { MAIL_QUEUE_PORT } from '../../domain/ports/mail-queue.port.js';
-import { NOME_DA_FILA } from '../queue/bullmq-mail-queue.js';
+import { BullMqMailQueue, MAIL_QUEUE, NOME_DA_FILA } from '../queue/bullmq-mail-queue.js';
 import { MailDispatcherWorker } from './mail-dispatcher.worker.js';
-import { MailSendWorker } from './mail-send.worker.js';
-
-/** O token da FILA (a instância do BullMQ). */
-export const MAIL_QUEUE = Symbol('MailQueue');
-
-/** O token da URL base do app — de onde sai o CTA dos emails. */
-export const APP_URL = Symbol('AppUrl');
+import { APP_URL, MailSendWorker } from './mail-send.worker.js';
 
 /**
  * A conexão do Redis, lida da `REDIS_URL`.
@@ -54,9 +48,18 @@ export function conexaoDoRedis(url: string): { host: string; port: number; passw
         return new Queue(NOME_DA_FILA, { connection: conexaoDoRedis(url) });
       },
     },
+    // ⚠️ A PORTA é o ADAPTER (`BullMqMailQueue`), e não a `Queue` crua do
+    // BullMQ: o `useExisting` abaixo liga a porta ao adapter, e o adapter
+    // recebe a fila pelo token `MAIL_QUEUE`.
+    //
+    // MEDIDO 2026-12-03: com a porta ligada direto na `Queue` crua, o
+    // dispatcher quebrava em `this.fila.enfileirar is not a function` — e
+    // o erro só apareceu no teste de ponta a ponta, porque nenhum unit
+    // test cobria o caminho (a fila de verdade).
+    BullMqMailQueue,
     {
       provide: MAIL_QUEUE_PORT,
-      useExisting: MAIL_QUEUE,
+      useExisting: BullMqMailQueue,
     },
     {
       provide: APP_URL,

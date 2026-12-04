@@ -20,10 +20,10 @@
 import { NestFactory } from '@nestjs/core';
 import { Worker } from 'bullmq';
 import {
-  APP_URL,
   MailWorkerModule,
   conexaoDoRedis,
 } from './modules/mail/infrastructure/worker/mail-worker.module.js';
+import { APP_URL } from './modules/mail/infrastructure/worker/mail-send.worker.js';
 import { MailDispatcherWorker } from './modules/mail/infrastructure/worker/mail-dispatcher.worker.js';
 import { MailSendWorker } from './modules/mail/infrastructure/worker/mail-send.worker.js';
 import { NOME_DA_FILA } from './modules/mail/infrastructure/queue/bullmq-mail-queue.js';

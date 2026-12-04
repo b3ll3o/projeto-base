@@ -19,13 +19,25 @@
 // TRANSITÓRIA na maioria das vezes (o servidor caiu, a rede falhou), e
 // reenviar na hora não resolveria — só gastaria a cota do provedor.
 
-import { Injectable } from '@nestjs/common';
+import { Inject, Injectable } from '@nestjs/common';
 import { Queue } from 'bullmq';
+
 import { MAIL_QUEUE_PORT } from '../../domain/ports/mail-queue.port.js';
 import type { MailJob, MailQueuePort } from '../../domain/ports/mail-queue.port.js';
 
 /** O NOME da fila — um só, para todas as empresas (o escopo é do job). */
 export const NOME_DA_FILA = 'mail';
+
+/**
+ * O token da FILA (a instância do `Queue` do BullMQ).
+ *
+ * ⚠️ O token mora AQUI, e não no módulo do worker: o adapter precisa dele
+ * (é o `Queue` que ele enfileira) e o módulo precisa montá-lo — e um token
+ * que o módulo exporta e o adapter importa é um IMPORT CIRCULAR, que o
+ * ESM resolve por ordem de avaliação (e o resultado muda conforme a
+ * ordem).
+ */
+export const MAIL_QUEUE = Symbol('MailQueue');
 
 /** Quantas vezes o BullMQ tenta o envio antes de desistir. */
 export const TENTATIVAS_DE_ENVIO = 5;
@@ -35,7 +47,11 @@ export const ATRASO_INICIAL_DO_RETRY_MS = 5_000;
 
 @Injectable()
 export class BullMqMailQueue implements MailQueuePort {
-  constructor(private readonly fila: Queue<MailJob>) {}
+  // ⚠️ O `@Inject` EXPLÍCITO não é redundante: o `tsx`/`esbuild` não emitem
+  // a metadata de DI, e sem o token o container resolveria o parâmetro como
+  // `undefined` — o mesmo modo de falha que o `JwtAuthGuard` do repo
+  // documenta.
+  constructor(@Inject(MAIL_QUEUE) private readonly fila: Queue<MailJob>) {}
 
   /**
    * Enfileira o envio de um email.
