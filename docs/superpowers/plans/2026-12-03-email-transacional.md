@@ -334,11 +334,11 @@ follow-up** e fica registrada como pendência com dono no
 | T2 compose | ✅ | `b56fb6de` | `redis-cli ping` sai 0 durante o `loading` (probe cego); `--maxmemory` faltava (OOM-kill em vez de recusa); o overlay sozinho era inválido; as imagens novas não tinham digest coberto por spec |
 | T3 dados | ✅ | `8a212751` | o runtime só podia INSERIR na outbox → a policy de leitura era uma guarda que nunca dispara; `prisma-audit` mede os campos de auditoria nas 30 linhas após o `model` → os comentários longos têm que ficar acima do model |
 | T4 núcleo | ✅ | `9c4d5d38` | `PendingEmail` sem `tenantId`/`reference` (o convite cairia em NULL); transação opcional nos ports (permitia a quebra que o port existe pra fechar); variância do handler; `MensagemDeEmail` redeclarava a forma do destinatário; `SMTP_FROM` não existia |
-| T5a eventos + handlers | 🔄 | — | fecha ED5 (7 exceções) |
-| T5b outbox na mesma tx | ⏳ | — | fecha ED8 |
-| T6 templates | ⏳ | — | tokens do `@theme` como valor inline + gate novo |
-| T7 SMTP | ⏳ | — | ED7, `from` fixo, assunto sem CRLF |
-| T8 fila | ⏳ | — | `jobId = outboxId` idempotente |
+| T5a eventos + handlers | ✅ | `2eb2f7d8` | fecha ED5 (7 exceções saíram do registro) |
+| T5b outbox na mesma tx | ✅ | `2eb2f7d8` | a spec de ED8 tem dente: gravando o email DEPOIS do commit, ela cai (`expected 1 to be 0`) |
+| T6 templates | ✅ | `a98f4be8` | tokens do `@theme` como valor inline + gate novo (5 mutações caem) |
+| T7 SMTP | ✅ | `17c78c2e` | ED7, `from` fixo, assunto sem CRLF |
+| T8 fila | ✅ | `e23334f8` + `85b019f8` | o E2E pegou 2 defeitos que nenhum unit test pegaria (ver §7) |
 | T9 device tracking | ⏳ | — | base do "dispositivo novo" |
 | T10 reset + limite | ⏳ | — | resposta 202 idêntica, consumo único |
 | T11 convite por hash | ⏳ | — | o token sai da resposta HTTP + o `SET NOT NULL` do hash |
@@ -350,3 +350,24 @@ do subagente) e foram retomados por `SendMessage`. O 429 é do **plano da
 conta**: se ele repetir, a revisão por subagente não fecha e a alternativa é
 revisar na thread principal — o que **não** é o mesmo que revisar por
 subagente, e fica registrado como assim.
+
+## 7. O QUE O TESTE DE PONTA A PONTA PEGOU
+
+O núcleo foi verificado de verdade — app → outbox → fila → worker → Mailpit
+(Redis e Mailpit de verdade, container local). E ele pegou **dois defeitos que
+nenhum unit test pegaria**, porque nenhum unit test atravessa a fila de
+verdade:
+
+| defeito | sintoma | por que só o E2E pegaria |
+|----------|---------|--------------------------|
+| a RLS aplicava a policy de cada verbo, e a tabela tinha só a de leitura | o `SELECT ... FOR UPDATE SKIP LOCKED` do dispatcher devolvia **zero** linhas (a mesma query sem o `FOR UPDATE` devolvia 1) | o `FOR UPDATE` com RLS aplica a policy de UPDATE — e sem policy, o travamento não trava nada. Pior: o `updateMany`/`deleteMany` do worker afetaria zero linhas **sem dar erro** |
+| a porta da fila estava ligada na `Queue` crua do BullMQ, e não no adapter | `this.fila.enfileirar is not a function` | o unit test do adapter usa um dublê; o caminho que falha é o do grafo de DI |
+
+As duas correções vieram com a **spec que fecha a classe** (3 testes de
+integração que medem a claim, a marcação e a poda do worker — e que caem sem
+as policies) e com o wiring do token.
+
+⚠️ **A lição que fica**: a fila é infraestrutura que só existe montada. Um
+teste que a atravessa com dublês mede o dublê. O caminho de verdade — o
+Redis, o worker, o SMTP — é o que fecha a classe, e ele é barato de rodar
+(ao lado, em container local).
