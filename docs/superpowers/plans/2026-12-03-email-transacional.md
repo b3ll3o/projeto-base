@@ -342,7 +342,7 @@ follow-up** e fica registrada como pendência com dono no
 | T9 device tracking | ✅ | `62be007e` | o user-agent é falsificável — o registro mede "o cliente mudou de user-agent", e isso está escrito no código |
 | T10 reset + limite | ✅ | `62be007e` | resposta 202 idêntica, consumo único, e a recusa do limite é SILENCIOSA (um 429 seria oráculo de existência) |
 | T11 convite por hash | ✅ | `77dd6bbb` | o token sai da resposta HTTP + o `SET NOT NULL` do hash; o e2e lê o token do email (a outbox), e não da resposta |
-| T12 isolamento | ⏳ | — | o corpo não cruza empresa |
+| T12 isolamento | ✅ | (este commit) | a spec pegou um BUG REAL: o email do convite não estava sendo gravado na outbox (o patch da T11 não encaixou) |
 | T13 doc + ADR | ✅ | `a3c7f7ad` · `c486e7af` · `57754e74` | `docs/api/mail.md`, ADR 0014, o modelo de ameaça, o contrato de extensão, e 4 docs divididos por causa do teto de 300 linhas |
 
 ⚠️ **Os dois reviewers da T2 caíram por 429** (limite do plano de tokens, não

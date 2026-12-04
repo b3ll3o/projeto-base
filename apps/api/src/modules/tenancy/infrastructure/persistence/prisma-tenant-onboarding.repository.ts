@@ -577,17 +577,22 @@ export class PrismaTenantOnboardingRepository implements TenantOnboardingPort {
     }
 
     try {
-      await comEscopo(this.prisma, escopoDoTenant(convite.tenantId), (tx) =>
-        tx.invitation.create({
+      await comEscopo(this.prisma, escopoDoTenant(convite.tenantId), async (tx) => {
+        await tx.invitation.create({
           data: {
             tenantId: convite.tenantId,
             email: convite.email,
             role: convite.role,
+            // ⚠️ (T11) O HASH: o token em claro não é gravado.
             tokenHash: convite.tokenHash,
             expiresAt: convite.expiresAt,
           },
-        }),
-      );
+        });
+        // ⚠️ (T11) O EMAIL DO CONVITE é gravado NA MESMA TRANSAÇÃO da linha
+        // do convite: sem isto, o convite existia e o email não — e a pessoa
+        // nunca saberia que tinha sido convidada.
+        await gravaEmailsNaOutbox(tx, emails);
+      });
     } catch (erro) {
       // Dois uniques existem em `invitations`: `token` e `(tenantId, email)`, e
       // a resposta HTTP correta é DIFERENTE para cada um. Traduzir os dois
