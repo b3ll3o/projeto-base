@@ -19,6 +19,7 @@
 /** Token de injeção — sem token o Nest LANÇA (a interface é apagada em runtime). */
 export const TENANT_ONBOARDING_PORT = Symbol('TenantOnboardingPort');
 
+import type { PendingEmail } from '../../../../shared/domain/pending-email.js';
 /**
  * Colunas de `users` que a entrada precisa escrever.
  *
@@ -57,7 +58,7 @@ export interface ConviteParaAceitar {
   userId: string;
   invitationId: string;
   /**
-   * O token que o convidado apresentou (#135).
+   * O HASH do token que o convidado apresentou (#135).
    *
    * ⚠️ POR QUE O ACEITE PRECISA DO TOKEN, E NÃO SÓ DO ID:
    *
@@ -73,11 +74,11 @@ export interface ConviteParaAceitar {
    * e o token NOVO, que o dono acabou de mandar por e-mail, nasce
    * **consumido**.
    *
-   * Com o token, o `updateMany` do aceite é condicionado por
-   * `{id, token, acceptedAt: null}`: um aceite de um token velho não
+   * Com o hash, o `updateMany` do aceite é condicionado por
+   * `{id, tokenHash, acceptedAt: null}`: um aceite de um token velho não
    * alcança a linha que a reemissão trocou.
    */
-  token: string;
+  tokenHash: string;
 }
 
 /** Convite lido do banco — o que o caso de uso precisa para decidir o aceite. */
@@ -89,18 +90,24 @@ export interface ConvitePendente {
   acceptedAt: Date | null;
   expiresAt: Date | null;
   /**
-   * O token vigente da linha (#135) — o que o aceite precisa levar de volta
-   * para não consumir uma linha que a reemissão trocou.
+   * O HASH do token vigente da linha (#135) — o que o aceite precisa levar de
+   * volta para não consumir uma linha que a reemissão trocou.
    */
-  token: string;
+  tokenHash: string;
 }
 
 export interface ConviteParaEmitir {
   tenantId: string;
   email: string;
   role: string;
-  /** Secreto do convite: 32 bytes em hex (`randomBytes`), não o id da linha. */
-  token: string;
+  /**
+   * O SHA-256 do segredo do convite.
+   *
+   * ⚠️ (T11 — email transacional) É o HASH, e não o token: o segredo em
+   * claro não é gravado, e ele sai pelo EMAIL. O token cru existe só entre a
+   * geração e o link do email — e nunca entra num evento (ED7).
+   */
+  tokenHash: string;
   expiresAt: Date;
 }
 
@@ -173,18 +180,23 @@ export interface TenantOnboardingPort {
   /**
    * Emite o convite (produtor: `POST /tenants/:id/invitations`).
    *
-   * Não é transacional com nada: um convite é uma linha só. Mora aqui
-   * porque é a única outra escrita de `invitations` que existe, e um segundo
-   * adaptador para a mesma tabela seria um binding a mais para carregar.
+   * ⚠️ (T11 — email transacional) AGORA É TRANSACIONAL COM O EMAIL: os
+   * `emails` (o `PendingEmail[]` do convite) são gravados na MESMA
+   * transação da linha do convite. Sem isso, o convite existia e o email
+   * não — e a pessoa nunca saberia que tinha sido convidada.
    */
-  emitirConvite(convite: ConviteParaEmitir): Promise<void>;
+  emitirConvite(convite: ConviteParaEmitir, emails?: readonly PendingEmail[]): Promise<void>;
 
   /**
-   * Lê o convite pelo seu segredo, ou `null` se o token não existe.
+   * Lê o convite pelo HASH do seu segredo, ou `null` se não existe.
    *
-   * Por token e nunca por `(tenantId, email)`: o aceite precisa funcionar sem
+   * ⚠️ (T11) É pelo HASH, e não pelo token: o token em claro não está mais
+   * na coluna `token` (que ninguém escreve), e o que a pessoa apresenta é
+   * o token — que o código hasheia antes de procurar.
+   *
+   * Por hash e nunca por `(tenantId, email)`: o aceite precisa funcionar sem
    * que o convidado saiba o id da empresa, e com o par os dois campos seriam
    * adivinháveis/triviais para quem já foi da empresa.
    */
-  buscarConvitePorToken(token: string): Promise<ConvitePendente | null>;
+  buscarConvitePorHash(tokenHash: string): Promise<ConvitePendente | null>;
 }

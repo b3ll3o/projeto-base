@@ -738,8 +738,15 @@ export async function criarEmpresa(
 /**
  * O dono convida alguém — e o TOKEN volta na resposta.
  *
- * pt-BR: não há maileiro no repo, então o segredo volta para quem convida
- * mostrar o link. É o mesmo caminho que a tela usaria.
+ * pt-BR (T11 — email transacional, 2026-12-03): o segredo do convite NÃO
+ * volta na resposta HTTP — ele sai pelo EMAIL. E é por isso que o e2e lê o
+ * EMAIL: a linha da `email_outbox` é onde o token está (no `payload.link`),
+ * e é de lá que a pessoa o recebe.
+ *
+ * ⚠️ Por que ler a outbox e não o "email enviado": a caixa de entrada real
+ * (Mailpit) é do ambiente de DEV — e o e2e roda no CI, sem ela. A outbox é
+ * o que o app escreveu, e é o suficiente para o e2e verificar o fluxo (o
+ * e2e da caixa de entrada em si não é o que este arquivo mede).
  */
 export async function emitirConvite(
   accessToken: string,
@@ -756,11 +763,22 @@ export async function emitirConvite(
         `${JSON.stringify(corpo)}.`,
     );
   }
-  const token = (corpo as { token?: unknown }).token;
-  if (typeof token !== 'string' || token === '') {
+  // ⚠️ A RESPOSTA NÃO TEM TOKEN — e o e2e não pode exigir um. O que ele
+  // exige é o EMAIL: a linha da outbox com o template do convite.
+  const linhas = await prismaE2E().emailOutbox.findMany({
+    where: { template: 'convite', recipientEmail: email },
+    orderBy: { createdAt: 'desc' },
+  });
+  const link = linhas[0]?.payload as { link?: unknown } | undefined;
+  if (typeof link?.link !== 'string' || !link.link.includes('/convite/')) {
     throw new Error(
-      `POST /tenants/${tenantId}/invitations respondeu 201 sem token: ${JSON.stringify(corpo)}.`,
+      `POST /tenants/${tenantId}/invitations respondeu 201 sem email de convite na outbox: ` +
+        `${JSON.stringify(corpo)}.`,
     );
+  }
+  const token = link.link.split('/convite/')[1] ?? '';
+  if (token === '') {
+    throw new Error(`O email do convite não tem token: ${link.link}.`);
   }
   return token;
 }

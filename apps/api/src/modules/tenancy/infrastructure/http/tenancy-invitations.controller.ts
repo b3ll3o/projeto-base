@@ -124,8 +124,11 @@ export class TenancyInvitationsController {
     @Param('id', new ZodValidationPipe(TenantIdSchema)) tenantId: string,
     @Body(new ZodValidationPipe(EmitirConviteSchema)) body: z.infer<typeof EmitirConviteSchema>,
     @Req() req: RequestComAtor,
-  ): Promise<{ token: string; expiresAt: string }> {
-    const { token, expiresAt } = await this.useCases.emitirConvite({
+  ): Promise<{ expiresAt: string }> {
+    // ⚠️ (T11 — email transacional) A resposta NÃO traz o token: ele sai
+    // pelo email. Um token na resposta é um segredo no log de acesso, no
+    // histórico do proxy e no browser de quem emitiu.
+    const { expiresAt } = await this.useCases.emitirConvite({
       tenantId,
       convidadorId: req.user.sub,
       email: body.email,
@@ -133,7 +136,7 @@ export class TenancyInvitationsController {
     // O segredo volta na resposta porque não há maileiro no repo: é a única
     // forma de a tela de admin mostrar o link. Quando houver envio de e-mail,
     // isto vira `void` e o token sai do outro lado.
-    return { token, expiresAt: expiresAt.toISOString() };
+    return { expiresAt: expiresAt.toISOString() };
   }
 
   @Post('invitations/accept')

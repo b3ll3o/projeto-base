@@ -316,9 +316,14 @@ model Invitation {
   // saiu continua no histórico dela — e aí o furo é real. O token é o que
   // prova que o convite foi emitido. Sem mailer no repo, o token volta na
   // resposta do produtor (`POST /tenants/:id/invitations`).
-  token      String    @unique @map("token")
+  // ⚠️ (T11) O token em claro vira NULLABLE, e NINGUÉM o escreve mais —
+  // a explicação longa está acima do model.
+  token      String?   @unique @map("token")
   // O HASH do token (SHA-256) — a explicação longa está acima do model.
-  tokenHash  String?   @unique @map("token_hash")
+  // ⚠️ (T11) OBRIGATÓRIO: o código escreve o hash em TODO convite novo, e
+  // o backfill preencheu os antigos. O `SET NOT NULL` é a migration
+  // `20261203000008`.
+  tokenHash  String    @unique @map("token_hash")
   // NULL = pendente. Preenchido = já consumida (aceite). Não há `revokedAt`
   // nesta fase: revogar é um DELETE, e o histórico de convite não é dado
   // regulado aqui.

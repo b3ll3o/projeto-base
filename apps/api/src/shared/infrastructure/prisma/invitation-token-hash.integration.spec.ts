@@ -28,6 +28,9 @@
 
 import { describe, it, expect, beforeAll, afterAll, beforeEach } from 'vitest';
 import { createHash } from 'node:crypto';
+
+/** O HASH do token — é o que a linha do convite carrega (T11). */
+const hash = (token: string): string => createHash('sha256').update(token).digest('hex');
 import {
   setupTestDatabase,
   cleanDatabase,
@@ -75,6 +78,9 @@ describe('o backfill do token_hash do convite (idempotência)', () => {
         email,
         role: 'member',
         token,
+        // ⚠️ (T11) O hash é OBRIGATÓRIO: é ele que a linha carrega, e o
+        // token em claro não é mais escrito pelo código.
+        tokenHash: hash(token),
         expiresAt: new Date(Date.now() + 86_400_000),
       },
     });
