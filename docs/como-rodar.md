@@ -250,20 +250,19 @@ existem para o container ou para o SDK de terceiros.
 | `OTEL_TRACES_SAMPLER_ARG` | `.env.example` (raiz) · `.env.production` | idem `OTEL_TRACES_SAMPLER` |
 | `API_BASE_URL` | `apps/web/.env.example` — **há fallback** `http://localhost:3000/api/v1` | sim (web) — RSC de `/users`, `/login`, Server Action de `/users/novo` |
 | `GF_SECURITY_ADMIN_PASSWORD` | `.env.production` | não — lida pelo container do Grafana; **sem ela o Grafana sobe saudável e não avisa** |
+| `REDIS_URL` | `apps/api/.env.example` · `.env.production` · `environment:` do compose | sim — `mail-worker.module.ts` (a fila do BullMQ); default `redis://redis:6379` |
+| `SMTP_HOST` | `apps/api/.env.example` · `.env.production` · `environment:` do compose | sim — `nodemailer-mail-sender.ts`; default `localhost` |
+| `SMTP_PORT` | `apps/api/.env.example` · `.env.production` · `environment:` do compose | sim — idem; default `1025` |
+| `SMTP_SECURE` | `apps/api/.env.example` · `.env.production` · `environment:` do compose | sim — idem; `true` = TLS direto (465), `false` = STARTTLS (587) |
+| `SMTP_USER` / `SMTP_PASSWORD` | `apps/api/.env.example` · `.env.production` | sim — idem; **vazios no dev** (o Mailpit não suporta AUTH) |
+| `SMTP_FROM` | `apps/api/.env.example` · `.env.production` | sim — idem; **o remetente é fixo** e vem daqui, nunca do payload |
+| `APP_URL` | `apps/api/.env.example` · `.env.production` | sim — `mail-worker.module.ts`; de onde sai o CTA dos emails |
 
 ### §2.1 Chaves lidas pelo código que não estão em nenhum `.env.example`
 
-Três chaves são lidas pelo código e **não** aparecem em nenhum `.env.example` do repo.
-Por isso não estão na tabela: o gate `check-runbook-drift` casa a 1ª coluna com as
-chaves dos `.env.example`, e uma chave só do código reprovaria o gate.
-
-- `THROTTLE_TTL_MS` — `apps/api/src/app.module.ts:26-31`; default **60000 ms**. No
-  `.env.production.example` está **comentada** (`# THROTTLE_TTL_MS=60000`).
-- `THROTTLE_LIMIT` — mesma linha; default **100** req/min por IP. Comentada no example.
-- `OPENAPI_OUTPUT_PATH` — `apps/api/scripts/export-openapi.ts:81`; caminho alternativo do
-  `openapi:export`. Lida pelo **script**, não pela API em execução.
-
----
+→ [`docs/como-rodar-env.md`](./como-rodar-env.md) — o arquivo irmão que guarda
+essa lista (o canônico passou do teto de 300 linhas, e a regra é **dividir**,
+nunca encurtar).
 
 ## §3. Comandos canônicos
 

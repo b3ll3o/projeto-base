@@ -36,6 +36,7 @@ Como as skills de engenharia devem consumir a documentação de domínio deste r
   - `0011-idempotencia-de-escrita.md` — a chave `Idempotency-Key`: o retry de escrita volta a ser seguro
   - `0012-orcamento-de-tempo-no-banco.md` — o `statement_timeout` de 8 s no papel de runtime
   - `0013-segundo-cerebro-no-vault-do-obsidian.md` — o vault do Obsidian (segundo cérebro) fica na máquina, fora do repo; o repo é dono do fato, o vault é dono do rascunho
+  - `0014-email-transacional.md` — o email sai por uma outbox no Postgres (gravada na mesma transação da mutação) e uma fila no Redis que carrega só o identificador
 
 O `GLOSSARY.md` **existe** ([`../../GLOSSARY.md`](../../GLOSSARY.md)). Ele cresce
 **lazy**: um termo entra quando é de fato resolvido. **Se um termo que o repo usa
