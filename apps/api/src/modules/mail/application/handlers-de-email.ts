@@ -35,6 +35,8 @@ import { handlerDeUsuarioRestaurado } from './handlers/user-restored.handler.js'
 import { handlerDePerfilCriado } from './handlers/profile-created.handler.js';
 import { handlerDePerfilAtualizado } from './handlers/profile-updated.handler.js';
 import { handlerDePerfilExcluido } from './handlers/profile-deleted.handler.js';
+import { handlerDeLoginEmDispositivoNovo } from './handlers/login-em-dispositivo-novo.handler.js';
+import { handlerDeContaBloqueada } from './handlers/conta-bloqueada.handler.js';
 import { DESTINATARIO_PORT } from '../domain/ports/destinatario.port.js';
 import type { DestinatarioPort } from '../domain/ports/destinatario.port.js';
 
@@ -76,6 +78,10 @@ export function handlersDeEmail(destinatario: DestinatarioPort): readonly Handle
       eventName: 'profiles.profile.deleted.v2',
       handler: (evento) => handlerDePerfilExcluido(evento, destinatario),
     },
+    // Os dois de AUTENTICAÇÃO: o destinatário é a PESSOA (o e-mail vem do
+    // evento), e por isso eles não precisam do port de destinatário.
+    { eventName: 'auth.login.em-dispositivo-novo.v1', handler: handlerDeLoginEmDispositivoNovo },
+    { eventName: 'auth.conta.bloqueada.v1', handler: handlerDeContaBloqueada },
   ];
 }
 

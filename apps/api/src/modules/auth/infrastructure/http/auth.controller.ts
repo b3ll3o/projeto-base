@@ -48,7 +48,7 @@
 // usos futuros), e `subject.sub` em `undefined` seria TypeError → 500
 // num request de leitura. É narrowing, não defesa.
 
-import { Body, Controller, Get, Inject, Post, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, Inject, Post, UseGuards, Headers } from '@nestjs/common';
 import { ApiBearerAuth, ApiBody, ApiOperation, ApiResponse, ApiTags } from '@nestjs/swagger';
 
 import { ZodValidationPipe } from '../../../../shared/infrastructure/http/zod-validation.pipe.js';
@@ -78,7 +78,16 @@ import { Public } from './public.decorator.js';
  * este caminho — e o NÚMERO tem UM dono, importado pelos dois lados.
  */
 export { LIMITE_LOGIN_POR_MINUTO } from './throttle-do-login.js';
-import { LoginSchema, RefreshSchema, type LoginDto, type RefreshDto } from './auth.schemas.js';
+import {
+  LoginSchema,
+  RefreshSchema,
+  ForgotPasswordSchema,
+  ResetPasswordSchema,
+  type LoginDto,
+  type RefreshDto,
+  type ForgotPasswordDto,
+  type ResetPasswordDto,
+} from './auth.schemas.js';
 
 @ApiTags('auth')
 // pt-BR: guard na CLASSE. `login` e `refresh` se libertam com `@Public()`,
@@ -157,8 +166,86 @@ export class AuthController {
   // cliente que confunde os dois trata o travamento como "tente de novo em X
   // segundos", quando o que importa é "a conta está travada por 15 minutos".
   @ApiResponse({ status: 423, description: 'Conta bloqueada por tentativas de login' })
-  async login(@Body(new ZodValidationPipe(LoginSchema)) body: LoginDto): Promise<unknown> {
-    return this.authUseCases.login({ email: body.email, senha: body.senha });
+  async login(
+    @Body(new ZodValidationPipe(LoginSchema)) body: LoginDto,
+    // ⚠️ (T9 — email transacional) O USER-AGENT vai para o caso de uso, e
+    // é ele que decide se o login é de um dispositivo novo (e o email de
+    // aviso). ⚠️ O header é FALSIFICÁVEL — o que o registro mede é "o
+    // cliente mudou de user-agent", e não "a pessoa está em outro
+    // aparelho".
+    @Headers('user-agent') userAgent?: string,
+  ): Promise<unknown> {
+    return this.authUseCases.login({
+      email: body.email,
+      senha: body.senha,
+      ...(userAgent !== undefined ? { userAgent } : {}),
+    });
+  }
+
+  // ───────────────────────── POST /auth/forgot-password ───────────────────
+
+  /**
+   * Pede a recuperação de senha — e responde SEMPRE a mesma coisa.
+   *
+   * ⚠️ (T10 — email transacional) O 202 é o mesmo para "a conta existe" e
+   * "a conta não existe": um "não encontramos essa conta" seria um oráculo
+   * de cadastro — e o login, que já tem a mesma regra, seria desmentido por
+   * aqui. O token sai pelo EMAIL (e não pela resposta), então nem o corpo
+   * carrega o segredo.
+   *
+   * ⚠️ O 429 é do limite de ENVIO (5/h por `(IP, destinatário)`) — e ele é
+   * sobre a REQUISIÇÃO, não sobre a existência da conta: quem estourou o
+   * limite recebe 429 mesmo que a conta não exista.
+   */
+  @Public()
+  @Post('forgot-password')
+  @ApiOperation({ summary: 'Pedir a recuperação de senha (o link vai por email)' })
+  @ApiBody({
+    schema: {
+      type: 'object',
+      required: ['email'],
+      properties: { email: { type: 'string', format: 'email', example: 'pessoa@example.com' } },
+    },
+  })
+  @ApiResponse({ status: 202, description: 'Pedido recebido (a resposta é a mesma sempre)' })
+  @ApiResponse({ status: 400, description: 'Payload inválido' })
+  @ApiResponse({ status: 429, description: 'Limite de envios excedido' })
+  async forgotPassword(
+    @Body(new ZodValidationPipe(ForgotPasswordSchema)) body: ForgotPasswordDto,
+  ): Promise<{ status: string }> {
+    await this.authUseCases.solicitarResetDeSenha({ email: body.email });
+    return { status: 'aceito' };
+  }
+
+  // ───────────────────────── POST /auth/reset-password ───────────────────
+
+  /**
+   * Troca a senha — com o token que saiu pelo email.
+   *
+   * ⚠️ A MENSAGEM É A MESMA para token inexistente, usado ou expirado: três
+   * recusas com três textos diriam qual dos três aconteceu — e isso é
+   * informação sobre o token.
+   */
+  @Public()
+  @Post('reset-password')
+  @ApiOperation({ summary: 'Trocar a senha com o token do email' })
+  @ApiBody({
+    schema: {
+      type: 'object',
+      required: ['token', 'novaSenha'],
+      properties: {
+        token: { type: 'string', example: 'a'.repeat(64) },
+        novaSenha: { type: 'string', example: 'uma senha nova com 8+ caracteres' },
+      },
+    },
+  })
+  @ApiResponse({ status: 200, description: 'Senha trocada' })
+  @ApiResponse({ status: 400, description: 'Token inválido, expirado ou já usado' })
+  async resetPassword(
+    @Body(new ZodValidationPipe(ResetPasswordSchema)) body: ResetPasswordDto,
+  ): Promise<{ status: string }> {
+    await this.authUseCases.redefinirSenha({ token: body.token, novaSenha: body.novaSenha });
+    return { status: 'ok' };
   }
 
   // ───────────────────────── POST /auth/refresh ───────────────────────

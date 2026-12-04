@@ -70,7 +70,8 @@ describe('handlersDeEmail', () => {
   it('a lista tem UM handler por evento — e o nome do registro é o nome do evento', () => {
     const lista = handlersDeEmail(portFalso);
 
-    // Os 7 eventos que o repo mede (4 de `users`, 3 de `profiles`).
+    // Os 9 eventos que o repo mede (4 de `users`, 3 de `profiles`, 2 de
+    // `auth`).
     expect(lista.map((h) => h.eventName)).toEqual([
       'users.user.created.v2',
       'users.user.updated.v2',
@@ -79,6 +80,8 @@ describe('handlersDeEmail', () => {
       'profiles.profile.created.v2',
       'profiles.profile.updated.v2',
       'profiles.profile.deleted.v2',
+      'auth.login.em-dispositivo-novo.v1',
+      'auth.conta.bloqueada.v1',
     ]);
   });
 

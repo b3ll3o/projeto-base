@@ -10,9 +10,9 @@
 > ADR-0001 (DDD + Hexagonal, a estrutura `domain/application/infrastructure` que
 > este BC segue): [`../adr/0001-arquitetura-ddd-hexagonal-auditoria.md`](../adr/0001-arquitetura-ddd-hexagonal-auditoria.md).
 > Medido em 2026-12-03: os 6 endpoints deste BC (`grep -hoE "@(Get|Post|Patch|Put|Delete)\(" apps/api/src/modules/tenancy/infrastructure/http/*.controller.ts | wc -l` → `6`)
-> conferem com `apps/api/openapi.json`. O contrato inteiro tem 25 paths e 31 operações
-> (`node -e "const d=require('./apps/api/openapi.json');console.log(Object.keys(d.paths).length)"` → `25`;
-> `node -e "const d=require('./apps/api/openapi.json');console.log(Object.values(d.paths).flatMap(p=>Object.keys(p).filter(k=>['get','post','put','patch','delete'].includes(k))).length)"` → `31`),
+> conferem com `apps/api/openapi.json`. O contrato inteiro tem 27 paths e 33 operações
+> (`node -e "const d=require('./apps/api/openapi.json');console.log(Object.keys(d.paths).length)"` → `27`;
+> `node -e "const d=require('./apps/api/openapi.json');console.log(Object.values(d.paths).flatMap(p=>Object.keys(p).filter(k=>['get','post','put','patch','delete'].includes(k))).length)"` → `33`),
 > das quais 19 são de `tenancy`, `profiles`, `feature-flags` e `health` — os
 > outros 11 são `auth` (4) e `users` (8).
 

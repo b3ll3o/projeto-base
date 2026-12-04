@@ -58,7 +58,6 @@ const TOKEN = 'a'.repeat(64);
 const HASH_DO_TOKEN = createHash('sha256').update(TOKEN).digest('hex');
 
 const AGORA = new Date('2026-10-19T12:00:00.000Z');
-const SEMANA_MS = 7 * 24 * 60 * 60 * 1000;
 /** ⚠️ (T11) A validade do convite caiu de 7 dias para 24 h. */
 const DIA_MS = 24 * 60 * 60 * 1000;
 

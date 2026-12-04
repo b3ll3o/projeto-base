@@ -25,6 +25,8 @@ import { OUTBOX_DE_EMAIL_PORT } from './domain/ports/outbox-de-email.port.js';
 import { PrismaDestinatarioRepository } from './infrastructure/persistence/prisma-destinatario.repository.js';
 import { PrismaOutboxDeEmailRepository } from './infrastructure/persistence/prisma-outbox-de-email.repository.js';
 import { MAIL_SENDER_PORT } from './domain/ports/mail-sender.port.js';
+import { PENDENCIA_DE_EMAIL_PORT } from '../../shared/domain/pendencia-de-email.port.js';
+import { PrismaPendenciaDeEmailRepository } from './infrastructure/persistence/prisma-pendencia-de-email.repository.js';
 import {
   NodemailerMailSender,
   criaTransporteSmtp,
@@ -46,6 +48,13 @@ import {
     {
       provide: OUTBOX_DE_EMAIL_PORT,
       useExisting: PrismaOutboxDeEmailRepository,
+    },
+    // O PORT DE PENDÊNCIAS (o caminho do login — o `auth` não tem mutação
+    // para ser atômica com, e por isso o email sai por aqui).
+    PrismaPendenciaDeEmailRepository,
+    {
+      provide: PENDENCIA_DE_EMAIL_PORT,
+      useExisting: PrismaPendenciaDeEmailRepository,
     },
     // O TRANSPORTE SMTP é montado aqui, e não no adapter: quem lê o
     // ambiente é o módulo (a infraestrutura), e o adapter só envia.
@@ -72,6 +81,6 @@ import {
       },
     },
   ],
-  exports: [DESTINATARIO_PORT, OUTBOX_DE_EMAIL_PORT, MAIL_SENDER_PORT],
+  exports: [DESTINATARIO_PORT, OUTBOX_DE_EMAIL_PORT, MAIL_SENDER_PORT, PENDENCIA_DE_EMAIL_PORT],
 })
 export class MailModule {}

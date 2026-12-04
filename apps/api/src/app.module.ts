@@ -17,6 +17,12 @@ import {
   foraDaRotaDeLogin,
   trackerDoLogin,
 } from './modules/auth/infrastructure/http/throttle-do-login.js';
+import {
+  JANELA_ENVIO_MS,
+  LIMITE_ENVIO_POR_HORA,
+  foraDaRotaDeEnvio,
+  trackerDoEnvio,
+} from './modules/auth/infrastructure/http/throttle-do-envio.js';
 import { ProfilesModule } from './modules/profiles/profiles.module.js';
 import { TenancyModule } from './modules/tenancy/tenancy.module.js';
 import { FeatureFlagsModule } from './modules/feature-flags/feature-flags.module.js';
@@ -121,6 +127,18 @@ export const JANELA_GLOBAL_MS = Number(process.env.THROTTLE_TTL_MS ?? 60_000);
         // e-mail é o que segura o ataque de brute force contra UMA conta.
         getTracker: trackerDoLogin,
         skipIf: foraDaRotaDeLogin,
+      },
+      // ⚠️ (T10 — email transacional) O TERCEIRO throttler — o do ENVIO de
+      // email. O global (100/min por IP) protege o servidor, e o do login
+      // (5/min por `ip:email`) protege a SENHA — nenhum dos dois protege o
+      // ENVIO, que é barato e por isso seria uma enxurrada de email na caixa
+      // de uma pessoa. A chave é o par `(IP, destinatário)`.
+      {
+        name: 'envio',
+        ttl: JANELA_ENVIO_MS,
+        limit: LIMITE_ENVIO_POR_HORA,
+        getTracker: trackerDoEnvio,
+        skipIf: foraDaRotaDeEnvio,
       },
     ]),
     LoggerModule.forRoot(
