@@ -55,8 +55,8 @@ não leva payload — o worker carrega a linha no momento do envio.
 | `profiles.profile.created.v2` | `perfil-criado` | o **gerente** da empresa | o escopo da mutação |
 | `profiles.profile.updated.v2` | `perfil-atualizado` | o **gerente** da empresa | o escopo da mutação |
 | `profiles.profile.deleted.v2` | `perfil-excluido` | o **gerente** da empresa | o escopo da mutação |
-| `auth.login-em-dispositivo-novo.v1` | `login-em-dispositivo-novo` | a pessoa | global |
-| `auth.conta-bloqueada.v1` | `conta-bloqueada` | a pessoa | global |
+| `auth.login.em-dispositivo-novo.v1` | `login-em-dispositivo-novo` | a pessoa | global |
+| `auth.conta.bloqueada.v1` | `conta-bloqueada` | a pessoa | global |
 | — (sem evento) | `recuperacao-de-senha` | a pessoa que pediu | global |
 | — (sem evento) | `convite` | a pessoa convidada | o da empresa |
 
@@ -132,7 +132,16 @@ de senha). A API não tem (e não deve ter) esse acesso.
 | `check-doc-coverage` | este arquivo é o doc canônico do BC |
 | `pnpm ci:preflight` | o conjunto |
 
-## §9. O que NÃO está aqui
+## §9. As pendências que este BC deixa
+
+| Pendência | Onde ela está | O que falta |
+|-----------|---------------|------------|
+| A rota `/recuperar-senha/[token]` **não existe no `apps/web`** | o link do email de recuperação aponta para ela | a tela (formulário + Server Action). A API está inteira e testada — o que falta é a página |
+| A **poda** das linhas que FALHARAM | `.agents/specs/conventions/ci-defense-in-depth-pendencias.md` | as linhas com `failed_at` podem carregar o token cru do reset; a poda delas é a tarefa que fecha o furo |
+| O `DROP` da coluna `invitations.token` | — | a coluna em claro não é mais escrita (o hash é), mas as linhas antigas ainda têm o token; o drop é de um PR posterior |
+| A **rota `/descadastro`** do rodapé legal | o template usa `/descadastro` | o app não tem essa tela; o caminho é sobrescrevível |
+
+## §10. O que NÃO está aqui
 
 - **Endpoint HTTP** para enviar email — o BC é acionado por evento, e
   qualquer rota que mande email "sob demanda" seria um disparo sem rastro.

@@ -339,11 +339,11 @@ follow-up** e fica registrada como pendência com dono no
 | T6 templates | ✅ | `a98f4be8` | tokens do `@theme` como valor inline + gate novo (5 mutações caem) |
 | T7 SMTP | ✅ | `17c78c2e` | ED7, `from` fixo, assunto sem CRLF |
 | T8 fila | ✅ | `e23334f8` + `85b019f8` | o E2E pegou 2 defeitos que nenhum unit test pegaria (ver §7) |
-| T9 device tracking | ⏳ | — | base do "dispositivo novo" |
-| T10 reset + limite | ⏳ | — | resposta 202 idêntica, consumo único |
-| T11 convite por hash | ⏳ | — | o token sai da resposta HTTP + o `SET NOT NULL` do hash |
+| T9 device tracking | ✅ | `62be007e` | o user-agent é falsificável — o registro mede "o cliente mudou de user-agent", e isso está escrito no código |
+| T10 reset + limite | ✅ | `62be007e` | resposta 202 idêntica, consumo único, e a recusa do limite é SILENCIOSA (um 429 seria oráculo de existência) |
+| T11 convite por hash | ✅ | `77dd6bbb` | o token sai da resposta HTTP + o `SET NOT NULL` do hash; o e2e lê o token do email (a outbox), e não da resposta |
 | T12 isolamento | ⏳ | — | o corpo não cruza empresa |
-| T13 doc + ADR | ⏳ | — | `docs/api/mail.md`, ADR 0014, `docs/STACK.md` |
+| T13 doc + ADR | ✅ | `a3c7f7ad` · `c486e7af` · `57754e74` | `docs/api/mail.md`, ADR 0014, o modelo de ameaça, o contrato de extensão, e 4 docs divididos por causa do teto de 300 linhas |
 
 ⚠️ **Os dois reviewers da T2 caíram por 429** (limite do plano de tokens, não
 do subagente) e foram retomados por `SendMessage`. O 429 é do **plano da
@@ -371,3 +371,15 @@ as policies) e com o wiring do token.
 teste que a atravessa com dublês mede o dublê. O caminho de verdade — o
 Redis, o worker, o SMTP — é o que fecha a classe, e ele é barato de rodar
 (ao lado, em container local).
+
+## 8. O QUE FICOU PARA DEPOIS
+
+Nomeado, com dono — porque pendência sem dono é dívida silenciosa:
+
+| Pendência | O que é | Onde |
+|-----------|---------|------|
+| A tela `/recuperar-senha/[token]` | o link do email de recuperação aponta para uma rota que o `apps/web` não tem. A API está inteira e testada | `docs/api/mail.md` §9 |
+| A poda das linhas que falharam | as linhas com `failed_at` podem carregar o token cru do reset; o worker apaga as que **enviaram**, e as que falharam ficam | `ci-defense-in-depth-pendencias.md` |
+| O `DROP` da coluna `invitations.token` | a coluna em claro não é mais escrita (o hash é), mas as linhas antigas ainda têm o token | a T11 do plano |
+| A rota `/descadastro` | o rodapé legal do email aponta para ela, e ela não existe | `docs/api/mail.md` §9 |
+| A tela que mostra o convite emitido | o produtor (`POST /tenants/:id/invitations`) parou de devolver o token — e quem mostrava o link na tela precisa mostrar o **email** | — |
