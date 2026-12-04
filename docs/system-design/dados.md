@@ -1,7 +1,7 @@
 # System Design — Dados
 
 > **Nível C4:** L4 (dados) — quem guarda o quê, e sob qual escopo.
-> **Medido em 2026-12-03:** `apps/api/prisma/schema.prisma` (16 models) e as
+> **Medido em 2026-12-04:** `apps/api/prisma/schema.prisma` (17 models) e as
 > migrations de RLS.
 > **Dono do modelo:** `apps/api/prisma/schema.prisma`. **Dono da política de
 > escopo:** [ADR-0004](../adr/0004-tenancy-multi-empresa.md). Este documento
@@ -11,7 +11,7 @@
 
 ## §1. O modelo
 
-16 models. O desenho abaixo é o **relacionamento real** — e ele tem uma
+17 models. O desenho abaixo é o **relacionamento real** — e ele tem uma
 particularidade que o diagrama mostra: `users_history` e `users_archive`
 **não têm chave estrangeira** para `users`.
 
@@ -84,6 +84,7 @@ regra é **dividir**, nunca encurtar.
 | `chaves_de_assinatura` | o segredo que assina `criar_membership` | **o `REVOKE ALL` de `app_runtime` é o que exclui**; a RLS ligada **sem policy** é a segunda barreira |
 | `refresh_tokens` | o registro do `jti` do refresh | **sem RLS**, e `REVOKE ALL` de `app_runtime`: só `app_system` lê |
 | `idempotency_keys` | o registro da chave de idempotência de escrita | o mesmo: **sem RLS**, e `REVOKE ALL` de `app_runtime` — a resposta guardada é PII de outra empresa |
+| `envios_por_destinatario` | o registro dos envios autorizados pelo limite por destinatário (PR #208) | o mesmo: **sem RLS**, e `REVOKE ALL` de `app_runtime` — só `app_system` escreve |
 
 > `grep -rh "ALTER TABLE .* ENABLE ROW LEVEL SECURITY" apps/api/prisma/migrations/*/migration.sql | awk '{print $3}' | sort -u | wc -l` → **10**:
 > `authorizations`, `chaves_de_assinatura`, `email_outbox`, `invitations`,
