@@ -26,7 +26,6 @@ const DE = 'nao-responda@projeto-base.com';
 const REPLY_TO = 'suporte@projeto-base.com';
 
 const mensagem = (muda: Partial<MensagemDeEmail> = {}): MensagemDeEmail => ({
-  de: 'falsificado@atacante.com',
   assunto: 'Sua conta foi criada',
   corpoHtml: '<p>Olá</p>',
   corpoTexto: 'Olá',
@@ -63,11 +62,11 @@ describe('NodemailerMailSender', () => {
     expect(enviada['text']).toBe('Olá');
   });
 
-  it('o REMETENTE é o do ambiente — o `de` da mensagem é IGNORADO', async () => {
+  it('o REMETENTE é o do ambiente — a mensagem nem tem campo para escolher', async () => {
     const { transporter, capturado } = transporteQueCaptura();
     const sender = new NodemailerMailSender(transporter, DE, REPLY_TO);
 
-    await sender.enviar(mensagem({ de: 'falsificado@atacante.com' }));
+    await sender.enviar(mensagem());
 
     expect(capturado()['from']).toBe(DE);
     expect(capturado()['replyTo']).toBe(REPLY_TO);

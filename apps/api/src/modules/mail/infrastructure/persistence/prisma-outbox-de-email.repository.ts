@@ -66,6 +66,25 @@ export class PrismaOutboxDeEmailRepository implements OutboxDeEmailPort<Prisma.T
   }
 
   /**
+   * Carrega a linha pelo id — é o que o worker faz antes de renderizar.
+   */
+  async carregar(outboxId: string): Promise<PendingEmail | null> {
+    const linha = await comEscopoDeSistema(async (tx) =>
+      tx.emailOutbox.findUnique({ where: { id: outboxId } }),
+    );
+    if (linha === null) return null;
+    return {
+      id: linha.id,
+      template: linha.template,
+      destinatario: { email: linha.recipientEmail, nome: linha.recipientName },
+      payload: (linha.payload ?? {}) as Record<string, unknown>,
+      tenantId: linha.tenantId,
+      reference: linha.reference,
+      criadoEm: linha.createdAt,
+    };
+  }
+
+  /**
    * Reclama até `limite` linhas pendentes — e MARCA o reclaim em
    * `dispatched_at`, na mesma transação.
    *

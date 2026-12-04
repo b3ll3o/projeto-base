@@ -48,6 +48,18 @@ export interface OutboxDeEmailPort<TTransacao = unknown> {
   gravar(email: PendingEmail, transacao: TTransacao): Promise<void>;
 
   /**
+   * CARREGA a linha pelo id.
+   *
+   * ⚠️ POR QUE O WORKER PRECISA DISSO: o job da fila carrega SÓ o
+   * `outboxId` — é o que mantém o segredo fora do broker (ED7) e o envio
+   * idempotente. O conteúdo (destinatário, template, payload) é lido do
+   * Postgres no momento do envio.
+   *
+   * @returns `null` quando a linha não existe (já podada, ou id inválido).
+   */
+  carregar(outboxId: string): Promise<PendingEmail | null>;
+
+  /**
    * Reclama até `limite` linhas pendentes para envio.
    *
    * ⚠️ É a operação que precisa de `FOR UPDATE SKIP LOCKED`: dois workers

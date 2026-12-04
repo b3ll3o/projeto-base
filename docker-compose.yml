@@ -342,6 +342,60 @@ services:
         reservations:
           memory: 512M
     restart: unless-stopped
+  # pt-BR (T8 — email transacional, 2026-12-03): o WORKER DE EMAIL.
+  #
+  # É um PROCESSO SEPARADO da API — e a razão é a credencial: o worker
+  # precisa da CREDENCIAL DE SISTEMA (a única que enxerga a linha GLOBAL da
+  # outbox, que é a do reset de senha — a RLS é fail-closed). A API roda com
+  # a credencial de runtime, e essa não deve ver aquele payload.
+  #
+  # ⚠️ O `entrypoint` SOBRESCREVE o da imagem (que roda a migration e
+  # sobe a API): o worker não é HTTP, e a migration é do serviço `api`.
+  # A corrida entre os dois (o worker subindo antes da migration) é
+  # AUTOCORRIGIDA: o dispatcher volta em 5 s.
+  worker:
+    build:
+      context: .
+      dockerfile: apps/api/Dockerfile
+      target: prod
+    container_name: projeto-base-worker
+    entrypoint: ['node', 'dist/worker.js']
+    environment:
+      NODE_ENV: production
+      # ⚠️ A CREDENCIAL DE SISTEMA é a que o worker usa — e ela vem do
+      # `env_file` (o `.env.production`), pelo mesmo motivo do `api`.
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+    env_file:
+      - .env.production
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    # pt-BR (#83/#92): o mesmo endurecimento dos outros serviços — FS
+    # read-only, sem caps e sem privilégios novos.
+    read_only: true
+    tmpfs:
+      - /tmp:size=16m
+    cap_drop:
+      - ALL
+    security_opt:
+      - 'no-new-privileges:true'
+    # pt-BR (#90): `init: true` injeta tini como PID 1 — sem ele, o
+    # SIGTERM não chega ao processo node, e o worker só morre no grace do
+    # Docker (30 s default).
+    init: true
+    networks:
+      - backend
+    deploy:
+      resources:
+        limits:
+          cpus: '0.5'
+          memory: 256M
+          pids: 100
+        reservations:
+          memory: 128M
+    restart: unless-stopped
   web:
     build:
       context: .

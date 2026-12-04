@@ -250,7 +250,7 @@ O que o deploy espera encontrar na máquina:
 | Caminho | Papel |
 |---|---|
 | `/srv/projeto-base` | clone do repo — o script de deploy faz o `git fetch` |
-| `/srv/projeto-base/.env.production` | as 24 chaves (segredos e URLs) — **fora do repo**, `root:root`, `600` |
+| `/srv/projeto-base/.env.production` | as 25 chaves (segredos e URLs) — **fora do repo**, `root:root`, `600` |
 | `/etc/projeto-base/docker-compose.vps.yml` | override de portas (loopback) |
 | `/etc/nginx/sites-available/base.andreazzi.tech` | vhost do subdomínio |
 | `/usr/local/bin/deploy-projeto-base` | o script que o `command=` chama — `root:root`, `755` |
@@ -264,7 +264,7 @@ deploy não o apaga — o arquivo é ignorado, não rastreado.
 
 ### §5.1 Os segredos que o `.env.production` precisa
 
-As 24 chaves do template (`.env.production.example`) — as que **não** podem ficar
+As 25 chaves do template (`.env.production.example`) — as que **não** podem ficar
 com o valor do exemplo:
 
 | Chave | Como gerar |

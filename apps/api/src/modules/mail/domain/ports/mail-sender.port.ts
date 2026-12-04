@@ -25,13 +25,12 @@ export const MAIL_SENDER_PORT = Symbol('MailSenderPort');
 /**
  * A mensagem que sai.
  *
- * ⚠️ O `de` (from) é FIXO e vem do AMBIENTE (`SMTP_FROM`) — nunca do
- * payload do evento. Um `from` que o payload pudesse escolher seria um
- * remetente falsificável.
+ * ⚠️ O `de` (from) NÃO ESTÁ AQUI — e é de propósito: o remetente é FIXO e
+ * vem do AMBIENTE (`SMTP_FROM`), dentro do adapter. Um `from` que a
+ * mensagem pudesse carregar seria um remetente falsificável — e o campo no
+ * tipo seria uma convite a preenchê-lo.
  */
 export interface MensagemDeEmail {
-  /** O remetente — o valor do ambiente, nunca do payload. */
-  readonly de: string;
   /** O assunto, em LINHA ÚNICA (CR/LF removido — sem header injection). */
   readonly assunto: string;
   /** O corpo em HTML. */
