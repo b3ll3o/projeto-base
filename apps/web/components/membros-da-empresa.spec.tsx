@@ -1,7 +1,7 @@
 // apps/web/components/membros-da-empresa.spec.tsx
 //
 // O que a pessoa que usa a tela consegue fazer: ver os membros em card,
-// pesquisar por nome e por perfil, e rolar para revelar mais.
+// pesquisar por nome, e-mail, papel e perfil, e rolar para revelar mais.
 //
 // ⚠️ O `IntersectionObserver` NÃO existe no jsdom: sem o dublê abaixo, o
 // efeito do componente lançaria no PRIMEIRO render e nenhum teste rodaria.
@@ -82,7 +82,7 @@ describe('MembrosDaEmpresa', () => {
       />,
     );
 
-    await user.type(screen.getByLabelText('Pesquisar por nome ou perfil'), 'joao');
+    await user.type(screen.getByLabelText('Pesquisar por nome, e-mail, papel ou perfil'), 'joao');
 
     expect(screen.getByText('João Conceição')).toBeInTheDocument();
     expect(screen.queryByText('Pessoa 2')).not.toBeInTheDocument();
@@ -93,17 +93,25 @@ describe('MembrosDaEmpresa', () => {
     render(
       <MembrosDaEmpresa
         nomeDaEmpresa="Acme"
-        membros={[membro(1, { perfil: 'financeiro' }), membro(2, { perfil: 'operador' })]}
+        membros={[
+          // O `vinculo` é o que o card MOSTRA, e é por ele que a pesquisa
+          // casa: a fixture precisa dizer o mesmo que o `perfil`.
+          membro(1, { perfil: 'financeiro', vinculo: 'papel: membro · perfil: financeiro' }),
+          membro(2, { perfil: 'operador' }),
+        ]}
       />,
     );
 
-    await user.type(screen.getByLabelText('Pesquisar por nome ou perfil'), 'financeiro');
+    await user.type(
+      screen.getByLabelText('Pesquisar por nome, e-mail, papel ou perfil'),
+      'financeiro',
+    );
 
     expect(screen.getByText('Pessoa 1')).toBeInTheDocument();
     expect(screen.queryByText('Pessoa 2')).not.toBeInTheDocument();
   });
 
-  it('membro sem perfil só é encontrado pelo nome', async () => {
+  it('membro sem perfil é encontrado por "sem perfil" e pelo nome', async () => {
     const user = userEvent.setup();
     render(
       <MembrosDaEmpresa
@@ -112,12 +120,16 @@ describe('MembrosDaEmpresa', () => {
       />,
     );
 
-    const campo = screen.getByLabelText('Pesquisar por nome ou perfil');
-    await user.type(campo, 'perfil');
+    const campo = screen.getByLabelText('Pesquisar por nome, e-mail, papel ou perfil');
+    await user.type(campo, 'sem perfil');
+    expect(screen.getByText('Pessoa 1')).toBeInTheDocument();
+
+    // E o perfil de OUTRO membro não o traz: o `perfil` nulo não casa.
+    await user.clear(campo);
+    await user.type(campo, 'financeiro');
     expect(screen.getByRole('status')).toHaveTextContent('Nenhum membro encontrado');
 
-    // E pelo NOME ele volta a aparecer — é a metade do título que a asserção
-    // de cima não cobria.
+    // E pelo NOME ele volta a aparecer — a metade que o título promete.
     await user.clear(campo);
     await user.type(campo, 'Pessoa');
     expect(screen.getByText('Pessoa 1')).toBeInTheDocument();
@@ -126,14 +138,47 @@ describe('MembrosDaEmpresa', () => {
   it('diz quantos membros estão à mostra e nomeia a lista pela empresa', () => {
     render(<MembrosDaEmpresa nomeDaEmpresa="Acme" membros={lista(30)} />);
 
-    expect(screen.getByText('Mostrando 12 de 30 membros')).toBeInTheDocument();
+    expect(screen.getByText(/^Mostrando/)).toHaveTextContent('Mostrando 12 de 30 membros');
     expect(screen.getByRole('list', { name: 'Membros de Acme' })).toBeInTheDocument();
+  });
+
+  it('o card de cada membro abre a pessoa', () => {
+    render(<MembrosDaEmpresa nomeDaEmpresa="Acme" membros={[membro(1)]} />);
+
+    const card = screen.getByRole('link', { name: /Pessoa 1/ });
+    expect(card).toHaveAttribute('href', '/users/u1');
+    // O e-mail é `aria-hidden`: ele não entra no nome acessível do destino.
+    expect(card).not.toHaveAccessibleName(/pessoa1@/);
+  });
+
+  it('pesquisa pelo e-mail e pelo papel que o card mostra', async () => {
+    const user = userEvent.setup();
+    render(<MembrosDaEmpresa nomeDaEmpresa="Acme" membros={[membro(1), membro(2)]} />);
+    const campo = screen.getByLabelText('Pesquisar por nome, e-mail, papel ou perfil');
+
+    await user.type(campo, 'pessoa2@');
+    expect(screen.getByText('Pessoa 2')).toBeInTheDocument();
+    expect(screen.queryByText('Pessoa 1')).not.toBeInTheDocument();
+
+    await user.clear(campo);
+    await user.type(campo, 'membro');
+    expect(screen.getByText('Pessoa 1')).toBeInTheDocument();
+    expect(screen.getByText('Pessoa 2')).toBeInTheDocument();
+  });
+
+  it('só o TOTAL é anunciado — rolar não põe a contagem no meio da fala', () => {
+    render(<MembrosDaEmpresa nomeDaEmpresa="Acme" membros={lista(30)} />);
+
+    const total = screen.getByText('30 membros');
+    expect(total).toHaveAttribute('aria-live', 'polite');
+    // O "Mostrando 12 de" fica FORA da região viva: é o que muda a cada lote.
+    expect(screen.getByText(/^Mostrando/)).not.toHaveAttribute('aria-live');
   });
 
   it('limpar a pesquisa volta a mostrar todos', async () => {
     const user = userEvent.setup();
     render(<MembrosDaEmpresa nomeDaEmpresa="Acme" membros={[membro(1), membro(2)]} />);
-    const campo = screen.getByLabelText('Pesquisar por nome ou perfil');
+    const campo = screen.getByLabelText('Pesquisar por nome, e-mail, papel ou perfil');
 
     await user.type(campo, 'Pessoa 1');
     expect(screen.queryByText('Pessoa 2')).not.toBeInTheDocument();
@@ -149,7 +194,7 @@ describe('MembrosDaEmpresa', () => {
     act(() => aoCruzar?.([{ isIntersecting: true }]));
     expect(screen.getByText('Pessoa 13')).toBeInTheDocument();
 
-    await user.type(screen.getByLabelText('Pesquisar por nome ou perfil'), 'Pessoa');
+    await user.type(screen.getByLabelText('Pesquisar por nome, e-mail, papel ou perfil'), 'Pessoa');
     expect(screen.queryByText('Pessoa 13')).not.toBeInTheDocument();
   });
 });

@@ -1,7 +1,7 @@
 // apps/web/components/membros-da-empresa.tsx
 //
-// pt-BR: os membros de UMA empresa, em card, com pesquisa por nome e perfil e
-// revelação em lotes ao rolar.
+// pt-BR: os membros de UMA empresa, em card, com pesquisa por nome, e-mail,
+// papel ou perfil e revelação em lotes ao rolar.
 //
 // ⚠️ O `vinculo` (o rótulo `papel · perfil`) vem PRONTO de quem chama: o dono
 // dele é `lib/tenancy.ts`, que importa `next/headers` — e um Client Component
@@ -45,13 +45,17 @@ export function MembrosDaEmpresa({
   const sentinela = useRef<HTMLDivElement>(null);
 
   const termo = normalizar(busca);
+  // ⚠️ A busca casa o que o CARD MOSTRA: o nome, o e-mail e o `vinculo`
+  // (que carrega o papel e o slug do perfil). Sem o `vinculo`, digitar
+  // `membro` — a palavra que está em todo card — não achava ninguém.
   const filtrados =
     termo === ''
       ? membros
       : membros.filter(
           (m) =>
             normalizar(m.nome).includes(termo) ||
-            (m.perfil !== null && normalizar(m.perfil).includes(termo)),
+            normalizar(m.email).includes(termo) ||
+            normalizar(m.vinculo).includes(termo),
         );
 
   useEffect(() => {
@@ -71,7 +75,7 @@ export function MembrosDaEmpresa({
       <div className="mt-6">
         <Campo
           id="pesquisa-de-membros"
-          rotulo="Pesquisar por nome ou perfil"
+          rotulo="Pesquisar por nome, e-mail, papel ou perfil"
           type="search"
           value={busca}
           onChange={(evento) => {
@@ -91,10 +95,19 @@ export function MembrosDaEmpresa({
         <ul aria-label={`Membros de ${nomeDaEmpresa}`} className="mt-6 grid gap-3 sm:grid-cols-2">
           {filtrados.slice(0, visiveis).map((membro) => (
             <li key={membro.id} className="min-w-0">
-              <Card titulo={membro.nome}>
+              {/* O card ABRE a pessoa: `/empresa/[id]` é do administrador do
+                  sistema, e o detalhe da pessoa é dele também. */}
+              <Card titulo={membro.nome} href={`/users/${membro.id}`}>
                 {/* ⚠️ `wrap-anywhere`: o e-mail é uma palavra só e estoura a
-                    grade a 320px (o mesmo motivo do card de `/users`). */}
-                <div className="wrap-anywhere text-xs text-muted-foreground">{membro.email}</div>
+                    grade a 320px (o mesmo motivo do card de `/users`).
+                    ⚠️ `aria-hidden`: dentro do link ele entrava no nome
+                    acessível do card ("Ana ana@x.dev papel: …"), e o leitor de
+                    tela anunciava o identificador como parte do destino — o
+                    mesmo tratamento do slug em `/users/[id]`. O dado continua
+                    VISÍVEL; ele só para de ser lido. */}
+                <div aria-hidden="true" className="wrap-anywhere text-xs text-muted-foreground">
+                  {membro.email}
+                </div>
                 {/* ⚠️ `wrap-anywhere` também aqui: o vínculo carrega o SLUG do
                     perfil, que pode ser uma palavra de 40 caracteres. */}
                 <div className="mt-2 wrap-anywhere text-xs text-muted-foreground">
@@ -109,9 +122,15 @@ export function MembrosDaEmpresa({
       {filtrados.length > 0 ? (
         // pt-BR: a contagem é o que diz a quem NÃO rola que a lista continua —
         // sem ela, o leitor de tela anuncia "lista, 12 itens" e nada mais.
-        <p aria-live="polite" className="mt-4 text-sm text-muted-foreground">
-          Mostrando {Math.min(visiveis, filtrados.length)} de {filtrados.length}{' '}
-          {filtrados.length === 1 ? 'membro' : 'membros'}
+        //
+        // ⚠️ Só o TOTAL é região viva: o "Mostrando N de" muda a cada lote
+        // revelado, e anunciado a cada rolagem ele entrava no meio da leitura
+        // da lista. O total é o que a pesquisa muda — e é o que se anuncia.
+        <p className="mt-4 text-sm text-muted-foreground">
+          Mostrando {Math.min(visiveis, filtrados.length)} de{' '}
+          <span aria-live="polite">
+            {filtrados.length} {filtrados.length === 1 ? 'membro' : 'membros'}
+          </span>
         </p>
       ) : null}
 

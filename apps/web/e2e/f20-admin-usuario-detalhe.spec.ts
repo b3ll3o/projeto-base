@@ -339,7 +339,7 @@ test.describe('F20 — Detalhe do usuário e as empresas em que ele está (admin
     await expect(page.getByText('Mostrando 13 de 13 membros')).toBeVisible();
 
     // ── a PESQUISA por nome ──
-    const campo = page.getByLabel('Pesquisar por nome ou perfil');
+    const campo = page.getByLabel('Pesquisar por nome, e-mail, papel ou perfil');
     await campo.fill('Membro 7');
     await expect(lista.locator('li')).toHaveCount(1);
     await expect(lista).toContainText('Membro 7 Do Detalhe');
@@ -349,9 +349,27 @@ test.describe('F20 — Detalhe do usuário e as empresas em que ele está (admin
     await expect(lista.locator('li')).toHaveCount(1);
     await expect(lista).toContainText('Dona Do Detalhe');
 
+    // ── a PESQUISA pelo que o card MOSTRA: o papel `membro` (a dona é
+    // `gerente`, e por isso fica de fora) ──
+    //
+    // ⚠️ O termo é `papel: membro`, e não `membro`: o nome e o e-mail dos 12
+    // também contêm `membro`, e com 13 filtrados o `toHaveCount(12)` seria o
+    // teto do LOTE — passaria sem a busca pelo vínculo.
+    await campo.fill('papel: membro');
+    await expect(lista.locator('li')).toHaveCount(12);
+    await expect(lista).not.toContainText('Dona Do Detalhe');
+    await expect(page.getByText('Mostrando 12 de 12 membros')).toBeVisible();
+
     // ── e o NADA encontrado é uma RESPOSTA, não uma lista vazia ──
     await campo.fill('ninguem-com-esse-nome');
     await expect(page.getByRole('status')).toHaveText('Nenhum membro encontrado para a pesquisa.');
+
+    // ── e o CARD ABRE a pessoa — o caminho de volta da empresa para ela ──
+    await campo.fill('Membro 7');
+    await lista.getByRole('link', { name: /Membro 7 Do Detalhe/ }).click();
+    await expect(
+      page.getByRole('heading', { level: 1, name: 'Membro 7 Do Detalhe' }),
+    ).toBeVisible();
   });
 
   test('a 320px as duas telas não rolam na horizontal (WCAG 1.4.10)', async ({
