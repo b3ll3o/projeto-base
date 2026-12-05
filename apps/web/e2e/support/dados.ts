@@ -783,6 +783,24 @@ export async function emitirConvite(
   return token;
 }
 
+/**
+ * Aceita o convite pela API — a MESMA rota que a tela `/convite/<token>` chama.
+ *
+ * pt-BR: o e2e que precisa de MUITOS membros na empresa não pode pagar um
+ * aceite pela tela por membro. A rota é a mesma; só muda quem aperta o botão.
+ */
+export async function aceitarConvite(accessToken: string, token: string): Promise<void> {
+  const { status, corpo } = await chamar('POST', '/invitations/accept', {
+    corpo: { token },
+    token: accessToken,
+  });
+  if (status !== 201) {
+    throw new Error(
+      `POST /invitations/accept respondeu ${status} (esperado 201): ${JSON.stringify(corpo)}.`,
+    );
+  }
+}
+
 /** As empresas do ator — a MESMA lista que o login consulta (`GET /me/tenants`). */
 export async function listarEmpresasDoAtor(accessToken: string): Promise<EmpresaDoAtorWire[]> {
   const { status, corpo } = await chamar('GET', '/me/tenants', { token: accessToken });
