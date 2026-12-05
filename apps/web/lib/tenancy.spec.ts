@@ -278,7 +278,7 @@ describe('lib/tenancy — o rótulo da operação do histórico', () => {
 
 /**
  * O RÓTULO do vínculo — o dono é `vinculo`, e as TRÊS telas que o mostram
- * (o inventário, o card da pessoa e a tabela de membros) dependem dele.
+ * (o inventário, o card da pessoa e os cards de membros) dependem dele.
  */
 describe('lib/tenancy — o rótulo do vínculo', () => {
   it('nomeia as DUAS partes — o papel e o perfil', () => {

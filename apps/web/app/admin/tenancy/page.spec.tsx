@@ -62,7 +62,7 @@ vi.mock('../../../lib/sessao', () => ({
 }));
 // ⚠️ O mock é PARCIAL: `vinculo` (o rótulo `papel · perfil`) passou a morar
 // em `lib/tenancy.ts` — e um mock do módulo INTEIRO o deixaria `undefined`, e
-// a página quebraria ao renderizar a tabela de membros. O spec passava só
+// a página quebraria ao renderizar a tabela de membros de `/admin/tenancy`. O spec passava só
 // porque a fixture era `{empresas: [], usuarios: []}`: a tabela vazia nunca
 // chamava `vinculo`. O teste do vínculo, aqui embaixo, é o que fecha esse
 // buraco.

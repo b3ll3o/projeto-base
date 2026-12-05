@@ -26,6 +26,7 @@ import type { Page } from '@playwright/test';
 import { expect, plantarEmpresa, plantarSessao, test } from './support/fixtures';
 import {
   SENHA_DE_TESTE,
+  aceitarConvite,
   criarEmpresa,
   emailUnico,
   emitirConvite,
@@ -304,6 +305,73 @@ test.describe('F20 — Detalhe do usuário e as empresas em que ele está (admin
     await expect(page.getByRole('heading', { name: 'Não encontrado' })).toBeVisible();
   });
 
+  test('os membros da empresa vêm em cards, com pesquisa e mais lotes ao rolar', async ({
+    comoAdmin,
+    irPara,
+    page,
+    semear,
+  }) => {
+    // Fixture sem valor: o que importa é o cookie de admin plantado.
+    void comoAdmin;
+
+    const { empresa, tokens } = await semearEmpresaComDono(semear);
+
+    // 12 membros + a dona = 13 — um a mais que o lote, e é o 13º que prova
+    // que rolar revela mais. Semear pela API (convite + aceite) é o caminho
+    // do produto; o que o spec mede é a TELA.
+    for (let i = 1; i <= 12; i++) {
+      const email = emailUnico(`membro-${i}-do-detalhe`);
+      await semear(`Membro ${i} Do Detalhe`, email);
+      const tokensDoMembro = await parDeTokens(email, SENHA_DE_TESTE);
+      const convite = await emitirConvite(tokens.accessToken, empresa.id, email);
+      await aceitarConvite(tokensDoMembro.accessToken, convite);
+    }
+
+    await irPara(`/empresa/${empresa.id}`);
+
+    const lista = page.getByRole('list', { name: 'Membros de Empresa Do Detalhe' });
+    await expect(lista.locator('li')).toHaveCount(12);
+    await expect(page.getByText('Mostrando 12 de 13 membros')).toBeVisible();
+
+    // ── o SCROLL: a sentinela entra na tela e o 13º card aparece ──
+    await page.getByText('Mostrando 12 de 13 membros').scrollIntoViewIfNeeded();
+    await expect(lista.locator('li')).toHaveCount(13);
+    await expect(page.getByText('Mostrando 13 de 13 membros')).toBeVisible();
+
+    // ── a PESQUISA por nome ──
+    const campo = page.getByLabel('Pesquisar por nome, e-mail, papel ou perfil');
+    await campo.fill('Membro 7');
+    await expect(lista.locator('li')).toHaveCount(1);
+    await expect(lista).toContainText('Membro 7 Do Detalhe');
+
+    // ── a PESQUISA por perfil: a dona veste o perfil `gerente` ──
+    await campo.fill('gerente');
+    await expect(lista.locator('li')).toHaveCount(1);
+    await expect(lista).toContainText('Dona Do Detalhe');
+
+    // ── a PESQUISA pelo que o card MOSTRA: o papel `membro` (a dona é
+    // `gerente`, e por isso fica de fora) ──
+    //
+    // ⚠️ O termo é `papel: membro`, e não `membro`: o nome e o e-mail dos 12
+    // também contêm `membro`, e com 13 filtrados o `toHaveCount(12)` seria o
+    // teto do LOTE — passaria sem a busca pelo vínculo.
+    await campo.fill('papel: membro');
+    await expect(lista.locator('li')).toHaveCount(12);
+    await expect(lista).not.toContainText('Dona Do Detalhe');
+    await expect(page.getByText('Mostrando 12 de 12 membros')).toBeVisible();
+
+    // ── e o NADA encontrado é uma RESPOSTA, não uma lista vazia ──
+    await campo.fill('ninguem-com-esse-nome');
+    await expect(page.getByRole('status')).toHaveText('Nenhum membro encontrado para a pesquisa.');
+
+    // ── e o CARD ABRE a pessoa — o caminho de volta da empresa para ela ──
+    await campo.fill('Membro 7');
+    await lista.getByRole('link', { name: /Membro 7 Do Detalhe/ }).click();
+    await expect(
+      page.getByRole('heading', { level: 1, name: 'Membro 7 Do Detalhe' }),
+    ).toBeVisible();
+  });
+
   test('a 320px as duas telas não rolam na horizontal (WCAG 1.4.10)', async ({
     comoAdmin,
     irPara,
@@ -321,7 +389,7 @@ test.describe('F20 — Detalhe do usuário e as empresas em que ele está (admin
     const medidaDoDetalhe = await medirLargura(page);
     expect(medidaDoDetalhe.scrollWidth).toBeLessThanOrEqual(medidaDoDetalhe.clientWidth);
 
-    // E a página da empresa — o grid de cards e a tabela de membros.
+    // E a página da empresa — o grid de cards de membros.
     const empresaId = await idDaEmpresaPeloCard(page);
     await irPara(`/empresa/${empresaId}`);
     const medidaDaEmpresa = await medirLargura(page);

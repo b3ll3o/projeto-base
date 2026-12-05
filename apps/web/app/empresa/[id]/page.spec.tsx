@@ -44,7 +44,7 @@ vi.mock('../../../lib/sessao', () => ({
 }));
 // ⚠️ O mock é PARCIAL: `vinculo` (o rótulo `papel · perfil`) mora em
 // `lib/tenancy.ts`, e um mock que só devolvesse `listarInventario` o deixaria
-// `undefined` — e a página quebraria ao renderizar a tabela de membros.
+// `undefined` — e a página quebraria ao renderizar os cards de membros.
 vi.mock('../../../lib/tenancy', async (importOriginal) => {
   const real = await importOriginal<typeof import('../../../lib/tenancy')>();
   return {
