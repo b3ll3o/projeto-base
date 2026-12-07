@@ -73,6 +73,44 @@ describe('MembrosDaEmpresa', () => {
     expect(screen.queryByText('Pessoa 25')).not.toBeInTheDocument();
   });
 
+  it('o teclado também revela o próximo lote', async () => {
+    const user = userEvent.setup();
+    render(<MembrosDaEmpresa nomeDaEmpresa="Acme" membros={lista(30)} />);
+
+    // A sentinela do scroll não é focalizável: sem um botão, quem navega por
+    // teclado nunca alcança o 13º membro.
+    await user.click(screen.getByRole('button', { name: 'Mostrar mais' }));
+    expect(screen.getByText('Pessoa 13')).toBeInTheDocument();
+  });
+
+  it('no fim da lista o botão fica montado e marcado como indisponível', () => {
+    render(<MembrosDaEmpresa nomeDaEmpresa="Acme" membros={lista(5)} />);
+
+    // Desmontado (ou `disabled`), o foco de quem o acionou cairia no `body`.
+    expect(screen.getByRole('button', { name: 'Mostrar mais' })).toHaveAttribute(
+      'aria-disabled',
+      'true',
+    );
+  });
+
+  it('pesquisar pelo RÓTULO não traz a lista inteira', async () => {
+    const user = userEvent.setup();
+    render(
+      <MembrosDaEmpresa
+        nomeDaEmpresa="Acme"
+        membros={[
+          membro(1, { perfil: 'operador' }),
+          membro(2, { perfil: null, vinculo: 'papel: membro · sem perfil' }),
+        ]}
+      />,
+    );
+
+    await user.type(screen.getByLabelText('Pesquisar por nome, e-mail, papel ou perfil'), 'perfil');
+
+    // Nem quem TEM perfil, nem quem não tem: `perfil` é rótulo, não conteúdo.
+    expect(screen.getByRole('status')).toHaveTextContent('Nenhum membro encontrado');
+  });
+
   it('pesquisa por nome, ignorando acento e caixa', async () => {
     const user = userEvent.setup();
     render(

@@ -116,5 +116,8 @@ export function foraDaRotaDeLogin(context: ExecutionContext): boolean {
   const metodo = requisicao.method ?? '';
   const url = requisicao.url ?? '';
   if (metodo !== METODO_DE_LOGIN) return true;
-  return !url.endsWith(CAMINHO_DE_LOGIN);
+  // ⚠️ A QUERY STRING NÃO PODE PULAR O BALDE: o `url` do Fastify a carrega, e
+  // `?x=1` no fim faria o `endsWith` falhar — o mesmo defeito que a revisão do
+  // PR #208 fechou no `foraDaRotaDeEnvio`.
+  return !(url.split('?')[0] ?? '').endsWith(CAMINHO_DE_LOGIN);
 }

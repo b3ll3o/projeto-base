@@ -92,6 +92,9 @@ export default async function DetalheEmpresaPage({
           // rótulo é `lib/tenancy.ts`, que importa `next/headers` — e um
           // Client Component que o importasse quebraria o build.
           <MembrosDaEmpresa
+            // A `key` é a empresa: sem ela, ir de uma empresa para outra
+            // preserva a pesquisa e os lotes já revelados.
+            key={empresa.id}
             nomeDaEmpresa={empresa.nome}
             membros={empresa.membros.map((membro) => ({
               ...membro,

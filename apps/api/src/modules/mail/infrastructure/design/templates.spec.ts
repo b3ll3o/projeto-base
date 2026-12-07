@@ -145,6 +145,21 @@ describe('o CTA', () => {
     expect(html).toContain('https://app.exemplo/recuperar?token=segredo123');
   });
 
+  it('o link secreto RELATIVO vira absoluto com a urlBase', () => {
+    // O reset e o convite gravam `/recuperar-senha/<token>` e
+    // `/convite/<token>` na outbox; um href relativo não abre nada no
+    // cliente de email.
+    for (const nome of ['recuperacao-de-senha', 'convite'] as const) {
+      const { html, texto } = renderizaEmail(nome, {
+        ...CONTEXTO,
+        linkSecreto: '/recuperar-senha/segredo123',
+      });
+      expect(html, nome).toContain('https://app.exemplo/recuperar-senha/segredo123');
+      expect(html, nome).not.toContain('href="/recuperar-senha');
+      expect(texto, nome).toContain('https://app.exemplo/recuperar-senha/segredo123');
+    }
+  });
+
   it('o link de descadastro é sobrescrevível (a rota padrão ainda não existe)', () => {
     const { html, texto } = renderizaEmail('usuario-criado', {
       urlBase: 'https://app.exemplo',

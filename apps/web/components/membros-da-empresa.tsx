@@ -44,10 +44,16 @@ export function MembrosDaEmpresa({
   const [visiveis, setVisiveis] = useState(LOTE);
   const sentinela = useRef<HTMLDivElement>(null);
 
-  const termo = normalizar(busca);
   // ⚠️ A busca casa o que o CARD MOSTRA: o nome, o e-mail e o `vinculo`
   // (que carrega o papel e o slug do perfil). Sem o `vinculo`, digitar
   // `membro` — a palavra que está em todo card — não achava ninguém.
+  // ⚠️ Os RÓTULOS (`papel:`, `perfil:`) saem antes de comparar: sem isso,
+  // digitar `perfil` trazia a lista inteira, e o rótulo não é conteúdo.
+  // O `sem perfil` vira `sem` dos DOIS lados: é o texto de quem não tem
+  // perfil, e ele não pode casar com quem digita `perfil` para achar um.
+  const semRotulo = (vinculo: string) =>
+    vinculo.replace(/papel: |perfil: /g, '').replace(/sem perfil/g, 'sem');
+  const termo = semRotulo(normalizar(busca));
   const filtrados =
     termo === ''
       ? membros
@@ -55,7 +61,7 @@ export function MembrosDaEmpresa({
           (m) =>
             normalizar(m.nome).includes(termo) ||
             normalizar(m.email).includes(termo) ||
-            normalizar(m.vinculo).includes(termo),
+            normalizar(semRotulo(m.vinculo)).includes(termo),
         );
 
   useEffect(() => {
@@ -137,6 +143,24 @@ export function MembrosDaEmpresa({
       {/* A sentinela do scroll infinito: quando ela entra na tela, o lote
           seguinte é revelado. */}
       <div ref={sentinela} aria-hidden="true" />
+
+      {/* O MESMO lote por um caminho que o teclado alcança: a sentinela não
+          é focalizável, e sem este botão quem navega por Tab nunca chega ao
+          13º membro. ⚠️ Ele fica montado no fim da lista, com
+          `aria-disabled` em vez de `disabled`/desmontado: os dois fariam o
+          foco cair no `body` de quem acabou de usá-lo. */}
+      {filtrados.length > 0 ? (
+        <button
+          type="button"
+          className="mt-4 text-sm underline foco"
+          aria-disabled={visiveis >= filtrados.length}
+          onClick={() => {
+            if (visiveis < filtrados.length) setVisiveis((atual) => atual + LOTE);
+          }}
+        >
+          Mostrar mais
+        </button>
+      ) : null}
     </>
   );
 }
