@@ -656,7 +656,8 @@ export class PrismaTenantOnboardingRepository implements TenantOnboardingPort {
    * REEMITE o convite: a MESMA linha, com token novo, prazo novo e
    * `accepted_at` de volta a NULL (#135).
    *
-   * ⚠️ O `updateMany` é CONDICIONAL pelo token anterior (`where: {id, token}`).
+   * ⚠️ O `updateMany` é CONDICIONAL pelo hash do token anterior
+   * (`where: {id, tokenHash}`) — a coluna `token` não é mais escrita.
    * A reemissão é read-modify-write, e sem a condição duas emissões
    * concorrentes para o mesmo (empresa, e-mail) gravariam as duas — e o
    * e-mail com o token da primeira nunca resolveria, porque a segunda teria
