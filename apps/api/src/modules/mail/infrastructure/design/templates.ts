@@ -241,7 +241,7 @@ function preenche(texto: string, contexto: ContextoEmail): string {
 
 /** Junta a URL base com o caminho, sem barra duplicada. */
 function url(base: string, caminho: string): string {
-  return `${base.replace(/\/+$/, '')}${caminho}`;
+  return `${base.replace(/\/+$/, '')}${caminho.startsWith('/') ? caminho : `/${caminho}`}`;
 }
 
 /**
@@ -251,7 +251,13 @@ function url(base: string, caminho: string): string {
  * a página do app não serviria para nada.
  */
 function destinoDoCta(cta: CtaDoTemplate, contexto: ContextoEmail): string {
-  if (cta.usaLinkSecreto && contexto.linkSecreto) return contexto.linkSecreto;
+  if (cta.usaLinkSecreto && contexto.linkSecreto) {
+    // O reset e o convite gravam o link RELATIVO na outbox; um href relativo
+    // não abre nada no cliente de email.
+    return /^https?:\/\//i.test(contexto.linkSecreto)
+      ? contexto.linkSecreto
+      : url(contexto.urlBase, contexto.linkSecreto);
+  }
   return url(contexto.urlBase, cta.caminho ?? '/');
 }
 
