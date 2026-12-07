@@ -156,10 +156,13 @@ async function lerLista(
 export default async function UsersPage({
   searchParams,
 }: {
-  searchParams: Promise<{ cursor?: string }>;
+  searchParams: Promise<{ cursor?: string | string[] }>;
 }) {
   const accessToken = await exigirSessao();
-  const cursor = (await searchParams)?.cursor ?? null;
+  // ⚠️ `?cursor=a&cursor=b` chega como ARRAY no Next: `encodeURIComponent` de
+  // um array vira `a%2Cb` e a API responde 400. Só o cursor único é usado.
+  const cursorBruto = (await searchParams)?.cursor;
+  const cursor = typeof cursorBruto === 'string' ? cursorBruto : null;
 
   const tenantId = await lerTenant();
   const api = new ApiClient({
@@ -204,8 +207,11 @@ export default async function UsersPage({
         descricao={
           error
             ? undefined
-            : temMais
-              ? `Mostrando ${usuarios.length} ${usuarios.length === 1 ? 'usuário' : 'usuários'} — há mais`
+            : cursor !== null || temMais
+              ? // ⚠️ A PARTIR DA SEGUNDA PÁGINA, `nextCursor: null` só prova que
+                // a página acabou — não que a lista inteira foi lida. "5
+                // usuários cadastrados" seria mentira com 25 cadastrados.
+                `Mostrando ${usuarios.length} ${usuarios.length === 1 ? 'usuário' : 'usuários'}${temMais ? ' — há mais' : ' nesta página'}`
               : `${usuarios.length} ${usuarios.length === 1 ? 'usuário cadastrado' : 'usuários cadastrados'}`
         }
         acao={

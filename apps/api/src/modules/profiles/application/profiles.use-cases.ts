@@ -802,6 +802,14 @@ export class UserProfileUseCases {
         }
       }
       const gravado = await this.memberships.atribuirPerfil(userId, ator.tenantId, profileIdStr);
+      // ⚠️ ESTE RAMO NÃO DEIXA TRILHA, e não é por esquecimento: a troca de
+      // perfil POR EMPRESA é mudança de privilégio tanto quanto a global, mas
+      // `users_history.entity_id` é o uuid do USUÁRIO com unique
+      // (entity_id, version) — uma linha aqui colidiria com a trilha do
+      // próprio usuário, e um id composto não é uuid. O conserto é coluna
+      // `entity_name` (ou tabela de histórico de membership) + migration, e
+      // o dono é quem fizer essa migration. MEDIDO: `atribuirPerfil` grava
+      // em `tenant_memberships` e nenhuma linha de histórico é escrita.
       // `false` = a pessoa não é membro, ou o perfil é de outra empresa. Os
       // dois casos NÃO são distinguidos para o chamador (expor qual deles é
       // entregaria a existência de um perfil alheio), e ambos são 403.

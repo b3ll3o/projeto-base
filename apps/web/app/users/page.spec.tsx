@@ -168,6 +168,29 @@ describe('users — a listagem só é clicável pelo ADMINISTRADOR DO SISTEMA', 
     expect(get).toHaveBeenCalledWith('/users?limit=20&cursor=abc');
   });
 
+  it('cursor repetido na URL é ignorado — a API recusaria `a,b` com 400', async () => {
+    obterMeuPerfilGlobal.mockResolvedValue({ isAdmin: true });
+
+    render(await Page({ searchParams: Promise.resolve({ cursor: ['a', 'b'] }) }));
+
+    expect(get).toHaveBeenCalledWith('/users?limit=20');
+  });
+
+  // Na SEGUNDA página, `nextCursor: null` prova só que a página acabou — não
+  // que a lista inteira foi lida. "5 usuários cadastrados" seria mentira.
+  it('a partir da segunda página a contagem não afirma o total', async () => {
+    obterMeuPerfilGlobal.mockResolvedValue({ isAdmin: true });
+    get.mockResolvedValue({
+      users: [{ id: 'u1', nome: 'Dona Da Empresa', email: 'dona@exemplo.dev', version: 3 }],
+      nextCursor: null,
+    });
+
+    render(await Page({ searchParams: Promise.resolve({ cursor: 'u1' }) }));
+
+    expect(screen.queryByText('1 usuário cadastrado')).not.toBeInTheDocument();
+    expect(screen.getByText('Mostrando 1 usuário nesta página')).toBeInTheDocument();
+  });
+
   it('quem NÃO administra em nenhum escopo não recebe aviso — a resposta da API É o veredito', async () => {
     obterMeuPerfilGlobal.mockResolvedValue({ isAdmin: false });
     obterMeuPerfil.mockResolvedValue({ isAdmin: false });
