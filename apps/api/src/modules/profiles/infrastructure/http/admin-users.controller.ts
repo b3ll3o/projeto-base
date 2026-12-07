@@ -12,6 +12,9 @@ import { UserProfileUseCases } from '../../application/profiles.use-cases.js';
 import { ZodValidationPipe } from '../../../../shared/infrastructure/http/zod-validation.pipe.js';
 import { atorDe, type ReqComAtor } from '../../../../shared/auth/eh-administrador-de-sistema.js';
 import { AtribuirPerfilSchema, type AtribuirPerfilDto } from './profiles.schemas.js';
+import { AuditContextStore } from '../../../../shared/audit/shared/audit-context-store.js';
+import { AuditContext } from '../../../../shared/audit/domain/audit-context.vo.js';
+import { traceIdDe } from '../../../../shared/infrastructure/http/trace-id.js';
 
 // ⚠️ `@ApiBearerAuth()` NA CLASSE, e não em cada handler: no documento
 // OpenAPI a rota protegida é a que declara `security`, e a rota PÚBLICA é a
@@ -43,11 +46,27 @@ export class AdminUsersController {
     // de `string | null` (ou ausente) é 400 VALIDATION_ERROR, e não uma
     // exceção do VO no meio da rota.
     @Body(new ZodValidationPipe(AtribuirPerfilSchema)) body: AtribuirPerfilDto,
-    @Req() req: ReqComAtor,
+    // O `id` é o do request no Fastify — é dele (ou do span) que sai o
+    // `correlationId` da auditoria.
+    @Req() req: ReqComAtor & { id?: string },
   ): Promise<{ ok: true }> {
     // ⚠️ O `?? null`: a AUSÊNCIA do `profileId` é o mesmo que `null` (o usuário
     // fica sem perfil) — e o schema aceita as duas formas.
-    await this.useCases.atribuirProfileAoUser(userId, body.profileId ?? null, atorDe(req));
+    const ator = atorDe(req);
+    // ⚠️ A troca de perfil é uma MUDANÇA DE PRIVILÉGIO, e a trilha dela é
+    // gravada pelo repositório do usuário — que lê o `AuditContext` do escopo.
+    // Sem o `run`, a escrita da trilha lança `AuditContextMissingError` e a
+    // rota responde 500 (MEDIDO no cenário e2e 10).
+    await AuditContextStore.run(
+      new AuditContext({
+        actorId: ator.userId,
+        correlationId: traceIdDe(req),
+        source: 'http',
+        timestamp: new Date(),
+        tenantId: ator.tenantId,
+      }),
+      () => this.useCases.atribuirProfileAoUser(userId, body.profileId ?? null, ator),
+    );
     return { ok: true };
   }
 }

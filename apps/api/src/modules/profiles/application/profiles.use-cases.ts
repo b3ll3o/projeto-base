@@ -47,6 +47,7 @@ import {
 import { UserNotFoundException } from '../../users/domain/exceptions/user.exceptions.js';
 import { UserId } from '../../users/domain/value-objects/user-id.vo.js';
 import type { User } from '../../users/domain/user.aggregate.js';
+import { registrosDeAuditoria } from '../../users/application/registros-de-auditoria.js';
 
 const loggerEscalacao = new Logger('ProfilePrivilegeEscalation');
 
@@ -368,7 +369,12 @@ export class ProfileUseCases {
     }
     const agora = new Date();
     profile.deletar(null, agora);
-    await this.profileRepo.delete(profile.id(), ator.tenantId);
+    // ⚠️ OS EVENTOS SÃO PUXADOS UMA VEZ (`pullEvents` esvazia o agregado): sem
+    // isto o `ProfileDeletedEvent` nunca era publicado, o handler
+    // `profile-deleted` nunca era acionado e o email de exclusão não saía.
+    const eventos = profile.pullEvents();
+    const emails = await this.publicarEmails(eventos, ator.tenantId);
+    await this.profileRepo.delete(profile.id(), ator.tenantId, emails);
     await this.cache.invalidateAll();
   }
 
@@ -861,7 +867,16 @@ export class UserProfileUseCases {
     // do email é o da mutação.
     const eventos = user.pullEvents();
     const emails = await this.publicarEmails(eventos, ator.tenantId);
-    await this.userRepo.save(user, user.loadedVersion(), ator.tenantId, undefined, emails);
+    // ⚠️ A TROCA DE PERFIL É UMA MUDANÇA DE PRIVILÉGIO, e ela precisa deixar
+    // linha na trilha: o `save` ia com `auditoria: undefined`, e a troca de
+    // perfil respondia 200 sem NENHUM registro no `users_history`.
+    await this.userRepo.save(
+      user,
+      user.loadedVersion(),
+      ator.tenantId,
+      { historico: registrosDeAuditoria(user, eventos) },
+      emails,
+    );
     await this.cache.invalidateUser(userId);
   }
 
