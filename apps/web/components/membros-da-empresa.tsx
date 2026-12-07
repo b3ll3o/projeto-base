@@ -152,9 +152,11 @@ export function MembrosDaEmpresa({
       {filtrados.length > 0 ? (
         <button
           type="button"
-          className="mt-4 text-sm underline"
+          className="mt-4 text-sm underline foco"
           aria-disabled={visiveis >= filtrados.length}
-          onClick={() => setVisiveis((atual) => atual + LOTE)}
+          onClick={() => {
+            if (visiveis < filtrados.length) setVisiveis((atual) => atual + LOTE);
+          }}
         >
           Mostrar mais
         </button>
