@@ -398,6 +398,11 @@ export class AuthUseCases {
     // ⚠️ AS SESSÕES ANTIGUAS MORREM: o refresh token de quem tinha a senha
     // antiga (inclusive do atacante) deixa de valer.
     await this.refreshTokens.revogarTodosDoUsuario(user.id().value);
+
+    // ⚠️ E A CONTA DESTRAA: quem redefiniu a senha pelo link do email
+    // provou que é a pessoa — e sem isto ela continuaria barrada pelo
+    // lockout de 5 falhas por até 15 min, com a senha nova.
+    await this.loginLockout.limpar(user.email().value);
   }
 
   // ─── renovar ─────────────────────────────────────────────────────────────

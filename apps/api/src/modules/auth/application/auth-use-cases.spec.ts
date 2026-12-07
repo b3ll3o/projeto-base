@@ -521,6 +521,9 @@ describe('AuthUseCases.login', () => {
     // ⚠️ AS SESSÕES ANTIGUAS MORREM — quem tinha a senha antiga (inclusive
     // o atacante) perde o acesso.
     expect(s.refreshTokens.revogarTodosDoUsuario).toHaveBeenCalledWith(UUID_JOAO);
+    // ⚠️ E A CONTA DESTRAA: quem redefiniu a senha pelo link do email não
+    // pode continuar barrado pelo lockout de 5 falhas por até 15 min.
+    expect(s.loginLockout.limpar).toHaveBeenCalledWith('joao@example.com');
   });
 
   it('um token INVÁLIDO recusa — e a recusa é a mesma de um token usado', async () => {
