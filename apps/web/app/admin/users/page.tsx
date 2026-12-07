@@ -10,7 +10,7 @@ import { CabecalhoPagina } from '@/components/ui/cabecalho-pagina';
 import { Container } from '@/components/ui/container';
 import { CabecalhoTabela, CelulaTabela, Tabela } from '@/components/ui/tabela';
 import { listarPerfis, atribuirPerfil, decidirAtribuicaoPerfil } from '../../../lib/perfil';
-import { exigirAdmin } from '../guard-admin';
+import { exigirAdmin, telaDaFalhaDeLeitura } from '../guard-admin';
 import { listarUsuarios, LIMITE_DE_USUARIOS } from '../../../lib/usuarios';
 import { CLASSE_CONTROLE_COMPACTO } from '@/components/ui/campo';
 
@@ -27,10 +27,18 @@ export default async function AdminUsersPage(): Promise<React.JSX.Element> {
   // drill-down de `/admin/profiles` leem a MESMA lista — duas cópias do mesmo
   // pedido divergem com o tempo, e as DUAS telas passariam a discordar sobre
   // quem tem qual perfil.
-  const [{ usuarios: users, truncada, escopo }, profiles] = await Promise.all([
-    listarUsuarios(),
-    listarPerfis(),
-  ]);
+  let users: Awaited<ReturnType<typeof listarUsuarios>>['usuarios'];
+  let truncada: boolean;
+  let escopo: Awaited<ReturnType<typeof listarUsuarios>>['escopo'];
+  let profiles: Awaited<ReturnType<typeof listarPerfis>>;
+  try {
+    [{ usuarios: users, truncada, escopo }, profiles] = await Promise.all([
+      listarUsuarios(),
+      listarPerfis(),
+    ]);
+  } catch (erro) {
+    return telaDaFalhaDeLeitura(erro);
+  }
 
   async function atribuir(formData: FormData): Promise<void> {
     'use server';
@@ -134,7 +142,11 @@ export default async function AdminUsersPage(): Promise<React.JSX.Element> {
                     {/* pt-BR: sem nome acessível o leitor de tela anuncia um
                         combo box anônimo, 1× por linha. `aria-label` não cria
                         elemento — a estrutura que o e2e mede fica igual. */}
+                    <label className="sr-only" htmlFor={`perfil-de-${u.id}`}>
+                      Perfil de {u.email}
+                    </label>
                     <select
+                      id={`perfil-de-${u.id}`}
                       aria-label={`Perfil de ${u.email}`}
                       className={CLASSE_CONTROLE_COMPACTO}
                       defaultValue={perfilIdExibido}

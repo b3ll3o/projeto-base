@@ -18,7 +18,10 @@ import { obterMeuPerfil, obterMeuPerfilGlobal } from '../lib/perfil';
  * convenção `estilizacao.md` §6 diz isso), mas a repetição dentro do app
  * continua sendo repetição — e a regra de lint lê constante de classe.
  */
-const CLASSE_LINK_NAV = 'text-sm font-medium text-muted-foreground hover:text-foreground foco';
+// ⚠️ `min-h-6`: sem altura mínima os 7 links mediam ~20px, abaixo do alvo de
+// 24px (WCAG 2.5.8) — o mesmo piso do `LinkTexto`.
+const CLASSE_LINK_NAV =
+  'inline-flex min-h-6 items-center text-sm font-medium text-muted-foreground hover:text-foreground foco';
 
 export async function Sidebar(): Promise<React.JSX.Element> {
   // pt-BR (#107, 2026-10-18): este é o CHROME, e chrome não pode derrubar a

@@ -128,12 +128,16 @@ async function ehAdminDeAlgumEscopo(): Promise<VereditoDoAdmin> {
  * O `redirect` lança NEXT_REDIRECT e sai da função; ele está DENTRO do
  * `catch` e não dentro de outro `try`, então não há nada que o engula.
  */
-async function lerLista(api: ApiClient): Promise<{
+async function lerLista(
+  api: ApiClient,
+  cursor: string | null,
+): Promise<{
   data: UsersPageDto | null;
   error: string | null;
 }> {
   try {
-    return { data: await api.get<UsersPageDto>('/users?limit=20'), error: null };
+    const caminho = `/users?limit=20${cursor === null ? '' : `&cursor=${encodeURIComponent(cursor)}`}`;
+    return { data: await api.get<UsersPageDto>(caminho), error: null };
   } catch (err) {
     if (err instanceof ApiError && err.status === 401) {
       redirect('/login');
@@ -149,8 +153,13 @@ async function lerLista(api: ApiClient): Promise<{
   }
 }
 
-export default async function UsersPage() {
+export default async function UsersPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ cursor?: string }>;
+}) {
   const accessToken = await exigirSessao();
+  const cursor = (await searchParams)?.cursor ?? null;
 
   const tenantId = await lerTenant();
   const api = new ApiClient({
@@ -172,9 +181,15 @@ export default async function UsersPage() {
   // nada vê a lista como sempre, e uma API fora do ar no perfil não pode
   // levar a listagem embora. O que ela faz é decidir se a linha ABRE — e,
   // quando não dá veredito, a tela DIZ que não deu (o `Alerta` abaixo).
-  const [veredito, { data, error }] = await Promise.all([ehAdminDeAlgumEscopo(), lerLista(api)]);
+  const [veredito, { data, error }] = await Promise.all([
+    ehAdminDeAlgumEscopo(),
+    lerLista(api, cursor),
+  ]);
 
   const usuarios = data?.users ?? [];
+  // ⚠️ A contagem só é a de TODOS quando a API diz que não há próxima página:
+  // com `nextCursor`, "20 usuários cadastrados" seria mentira.
+  const temMais = data?.nextCursor !== null && data?.nextCursor !== undefined;
 
   return (
     <Container>
@@ -189,7 +204,9 @@ export default async function UsersPage() {
         descricao={
           error
             ? undefined
-            : `${usuarios.length} ${usuarios.length === 1 ? 'usuário cadastrado' : 'usuários cadastrados'}`
+            : temMais
+              ? `Mostrando ${usuarios.length} ${usuarios.length === 1 ? 'usuário' : 'usuários'} — há mais`
+              : `${usuarios.length} ${usuarios.length === 1 ? 'usuário cadastrado' : 'usuários cadastrados'}`
         }
         acao={
           <>
@@ -282,6 +299,16 @@ export default async function UsersPage() {
             })}
           </ul>
         )}
+        {temMais && data ? (
+          <div className="mt-4">
+            <Botao
+              href={`/users?cursor=${encodeURIComponent(data.nextCursor ?? '')}`}
+              variante="secundario"
+            >
+              Próxima página
+            </Botao>
+          </div>
+        ) : null}
       </div>
     </Container>
   );
