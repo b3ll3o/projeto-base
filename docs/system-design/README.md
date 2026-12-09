@@ -124,7 +124,7 @@ conselho não sobrevive ao primeiro prazo.
 | **P5** | **Fato e recomendação têm rótulos diferentes** | `[derivado]` marca o que **não** é fato deste repo. Um SLO inventado como fato é a pior mentira possível | [ADR-0010](../adr/0010-system-design-canonico.md) |
 | **P6** | **A forma carrega o significado** | A linguagem visual deste §2 é a única; um diagrama novo nasce com ela | este README |
 | **P7** | **Nenhum número sem o comando que o produz** | O `→ \`N\`` com o comando é o formato; a regra é da convenção `tamanho-e-revisao.md` | [convenção `documentacao.md`](../../.agents/specs/conventions/documentacao.md) |
-| **P8** | **O que não existe é parte do design** | A ausência de fila, de cache distribuído e de consistência eventual é **escrita**, com o custo que teria | este README, §6 |
+| **P8** | **O que não existe é parte do design** | A ausência de barramento de eventos, de cache distribuído e de consistência eventual é **escrita**, com o custo que teria | este README, §6 |
 
 ---
 
@@ -171,14 +171,17 @@ O princípio **P8** diz que a ausência também é escrita. As lacunas que
 
 | Lacuna | Onde | O que custaria |
 |---|---|---|
-| **Fila / barramento de eventos** | [`dados.md`](./dados.md) §3 | fila + worker + a decisão de consistência que a fila traz |
-| **Cache distribuído** | [`dados.md`](./dados.md) §3 | Redis + a invalidação que ele exige |
+| **Barramento de eventos de domínio** | [`dados.md`](./dados.md) §3 | a fila que existe é **só** a do email; um barramento genérico exigiria a decisão de consistência que ele traz |
+| **Cache distribuído** | [`dados.md`](./dados.md) §3 | o Redis é **só** fila; usá-lo como cache exigiria a invalidação que ele cobra |
 | **Consistência eventual / replicação** | [`dados.md`](./dados.md) §4.1 | replicação + escolher a consistência por leitura |
 | **SLO e error budget** | [`operacao.md`](./operacao.md) §4 | backend de métricas que colete os SLIs |
-| **Resiliência entre serviços** | [`operacao.md`](./operacao.md) §4 | há **um** serviço: não há o que resiliar |
+| **Resiliência entre serviços** | [`operacao.md`](./operacao.md) §8 | são cinco (`postgres`, `redis`, `api`, `worker`, `web`): o que falta é o que acontece com cada um quando outro cai |
 | **`correlationId` na trilha de auditoria** | [`dados.md`](./dados.md) §5 | uma coluna em `users_history` — a correlação de hoje vale em tempo de request, não em disco |
 | **`Idempotency-Key` em `/auth`** | [`dados.md`](./dados.md) §6 | a semântica de sessão (refresh de uso único) não combina com replay |
 
+> **Fechada em 2026-12-03:** a fila de email — outbox + BullMQ sobre Redis +
+> worker em processo separado ([ADR-0014](../adr/0014-email-transacional.md)).
+>
 > **Fechadas em 2026-11-10:** a rota de health com teto próprio
 > ([`operacao.md`](./operacao.md) §5), o orçamento de tempo no banco
 > ([`operacao.md`](./operacao.md) §6 · [ADR-0012](../adr/0012-orcamento-de-tempo-no-banco.md)),

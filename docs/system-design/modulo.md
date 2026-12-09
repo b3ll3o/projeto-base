@@ -9,9 +9,9 @@
 
 ---
 
-## §1. Os 6 bounded contexts
+## §1. Os 7 bounded contexts
 
-`ls -d apps/api/src/modules/*/` → **6**. Cada um é um `domain` +
+`ls -d apps/api/src/modules/*/` → **7**. Cada um é um `domain` +
 `application` + `infrastructure` — com uma exceção declarada.
 
 | BC | `domain/` | `application/` | `infrastructure/` |
@@ -21,6 +21,7 @@
 | **tenancy** | `perfis-da-empresa`, `perfil-efetivo`, 3 ports | `tenancy.use-cases.ts` | 3 controllers (empresas, convites, admin) + 3 repositórios |
 | **profiles** | catálogo de permissões e regras de admin | use cases | controllers de admin (perfis, autorizações, usuários) + `PermissionsGuard` |
 | **feature-flags** | catálogo de chaves | `feature-flag.use-cases.ts` | `AdminFeatureFlagsController` + `FeatureFlagGuard` |
+| **mail** | 4 ports (`mail-sender`, `mail-queue`, `outbox-de-email`, `destinatario`) + `texto-de-email` | `handlers-de-email.ts` + **9** handlers de evento | design (templates), 3 repositórios Prisma, fila BullMQ, `nodemailer` (SMTP) e o módulo do worker |
 | **health** | — | — | **só** o controller: é a probe, não um domínio |
 
 > **`health` não tem as 3 camadas** — e isso é deliberado: ele responde
@@ -230,7 +231,7 @@ A ordem importa: **quem recusa primeiro** define o que o cliente vê.
 
 | # | Guard | Onde | O que recusa |
 |---|---|---|---|
-| 1 | `ThrottlerGuard` | global (`APP_GUARD`) | mais de 100 req/min por IP (`THROTTLE_LIMIT`) — e **5/min por `ip:email`** no login |
+| 1 | `ThrottlerGuard` | global (`APP_GUARD`) | mais de 100 req/min por IP (`THROTTLE_LIMIT`) — **5/min por `(IP, e-mail)`** no login (throttler nomeado `'login'`) e **`LIMITE_ENVIO_POR_HORA` (5/h) por `(IP, destinatário)`** no envio do `POST /api/v1/auth/forgot-password` (throttler nomeado `'envio'`) |
 | 2 | `JwtAuthGuard` | por rota | token ausente/inválido/expirado; `@Public()` abre a rota |
 | 3 | `PermissionsGuard` | por rota | falta a chave de permissão do perfil efetivo |
 | 4 | `FeatureFlagGuard` | por rota | a flag está desligada → **404 genérico**, não 403 |

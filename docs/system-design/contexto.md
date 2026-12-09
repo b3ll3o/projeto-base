@@ -1,10 +1,10 @@
 # System Design — Contexto e Contêineres
 
 > **Nível C4:** L1 (contexto do sistema) + L2 (contêineres).
-> **Medido em 2026-11-09:** a topologia abaixo confere com `docker-compose.yml`
-> (`docker compose --profile observability config --services` → **7**
-> serviços: 3 sem profile, 4 no profile `observability`) e com
-> `apps/api/src/main.ts`.
+> **Medido em 2026-12-07:** a topologia abaixo confere com `docker-compose.yml`
+> (`docker compose --profile observability config --services` → **9**
+> serviços: 5 sem profile, 4 no profile `observability`) e com
+> `apps/api/src/main.ts` + `apps/api/src/worker.ts`.
 > **Dono do desenho:** este documento. **Dono das decisões:** cada ADR
 > citado. **Dono do fluxo detalhado:** `docs/flows/`.
 
@@ -30,21 +30,26 @@ flowchart TB
     web["Web<br/><small>Next.js 15 · App Router · Server Actions</small>"]
     api["API<br/><small>NestJS 12 + Fastify · DDD/Hexagonal</small>"]
     pg[("Dados<br/><small>PostgreSQL 16 · RLS por empresa</small>")]
+    fila[("Fila<br/><small>Redis 7.4 · BullMQ</small>")]
+    worker["Worker de email<br/><small>Node · dispatcher + consumidor</small>"]
   end
 
   admin -->|"HTTPS · sessão"| web
   membro -->|"HTTPS · sessão"| web
   visitante -->|"HTTPS"| web
   web -->|"HTTP · Bearer + X-Tenant-Id"| api
-  api -->|"Prisma · escopo de empresa"| pg
+  api -->|"Prisma · escopo de empresa + outbox"| pg
+  worker -->|"BullMQ · enfileira e consome"| fila
+  worker -->|"Prisma · credencial de sistema"| pg
+  worker -->|"SMTP"| externo(["Servidor SMTP<br/><small>fora do sistema</small>"])
 
   classDef ator fill:#ede9fe,stroke:#6d28d9,color:#2e1065,stroke-width:1px
   classDef app fill:#dbeafe,stroke:#1d4ed8,color:#1e3a8a,stroke-width:1px
   classDef dado fill:#dcfce7,stroke:#15803d,color:#14532d,stroke-width:1px
 
   class admin,membro,visitante ator
-  class web,api app
-  class pg dado
+  class web,api,worker app
+  class pg,fila dado
 ```
 
 **O que o diagrama afirma, e onde cada afirmação mora:**
@@ -59,7 +64,7 @@ flowchart TB
 
 ## §2. C4 — Nível 2: os contêineres
 
-Sete serviços no Compose — mas **três sobem sempre** e **quatro só com o
+Nove serviços no Compose — mas **cinco sobem sempre** e **quatro só com o
 profile `observability`**. A rede **é** parte do desenho: três redes, e a
 regra de isolamento entre elas.
 
@@ -71,6 +76,8 @@ flowchart TB
     webc["Container: Web<br/><small>Next.js 15 · porta 3001<br/>rede: frontend</small>"]
     apic["Container: API<br/><small>NestJS + Fastify · porta 3000<br/>redes: frontend + backend</small>"]
     pgc[("Container: Dados<br/><small>PostgreSQL 16<br/>rede: backend</small>")]
+    redisc[("Container: Fila<br/><small>Redis 7.4 · AOF + noeviction<br/>rede: backend</small>")]
+    workerc["Container: Worker<br/><small>Node · BullMQ · email<br/>rede: backend</small>"]
   end
 
   subgraph obs["Profile: observability"]
@@ -83,6 +90,8 @@ flowchart TB
 
   webc -->|"HTTP · Bearer"| apic
   apic -->|"Prisma"| pgc
+  workerc -->|"BullMQ"| redisc
+  workerc -->|"Prisma · sistema"| pgc
   apic -.->|"OTLP"| otelc
   webc -.->|"OTLP / HTTP"| otelc
   otelc -.->|"traces"| tempoc
@@ -94,8 +103,8 @@ flowchart TB
   classDef dado fill:#dcfce7,stroke:#15803d,color:#14532d,stroke-width:1px
   classDef obs fill:#fef3c7,stroke:#b45309,color:#78350f,stroke-width:1px
 
-  class webc,apic app
-  class pgc dado
+  class webc,apic,workerc app
+  class pgc,redisc dado
   class otelc,tempoc,promc,grafc obs
 ```
 
@@ -104,7 +113,7 @@ flowchart TB
 | Rede | Quem entra | Regra |
 |---|---|---|
 | `frontend` | `web`, `api`, `otel-collector` | a camada que **serve página** e a que **fala HTTP** |
-| `backend` | `postgres`, `api` | a camada de **dados** — o web não alcança o banco |
+| `backend` | `postgres`, `redis`, `api`, `worker` | a camada de **dados e fila** — o web não alcança o banco nem a fila |
 | `observability` | `otel-collector`, `tempo`, `prometheus`, `grafana` | a stack que **mostra** o que a aplicação fez **não precisa alcançar o `postgres`**, nem é alcançável a partir do `web` |
 
 > A justificativa da terceira rede está no próprio Compose
@@ -116,8 +125,10 @@ flowchart TB
 | Contêiner | Imagem | O que é | Dono do detalhe |
 |---|---|---|---|
 | **Web** | build de `apps/web/Dockerfile` | Servidor Next.js que serve a UI e executa as Server Actions | [`docs/web/rotas.md`](../web/rotas.md) |
-| **API** | build de `apps/api/Dockerfile` | API HTTP NestJS sobre Fastify, com os 6 bounded contexts | [`docs/api/`](../api/) |
+| **API** | build de `apps/api/Dockerfile` | API HTTP NestJS sobre Fastify, com os 7 bounded contexts | [`docs/api/`](../api/) |
 | **Dados** | `postgres:16-alpine` (por digest) | Banco único; fonte de registro do sistema | [`docs/system-design/dados.md`](./dados.md) |
+| **Fila** | `redis:7.4-alpine` (por digest) | Broker do BullMQ, **só** fila: AOF ligado e `noeviction`, para um job confirmado não sumir | [`docs/system-design/dados-email.md`](./dados-email.md) |
+| **Worker** | build de `apps/api/Dockerfile` (`node dist/worker.js`) | Processo separado que lê a outbox com a **credencial de sistema**, enfileira e envia por SMTP; ⚠️ em dev só a `api` aponta para o `mailpit` — o `worker` **não** está no `docker-compose.dev.yml`, então herda o serviço base (`target: prod`, `env_file: .env.production`) e usa o `SMTP_*` de lá — não o `mailpit` | [`docs/api/mail.md`](../api/mail.md) · [ADR-0014](../adr/0014-email-transacional.md) |
 | **Coletor** | `otel/opentelemetry-collector-contrib:0.103.0` | Recebe OTLP, aplica sampling, exporta | [`docs/runbooks/observabilidade.md`](../runbooks/observabilidade.md) |
 | **Traces** | `grafana/tempo:2.5.0` | Guarda os traces | idem |
 | **Métricas** | `prom/prometheus:v2.54.1` | Scrape as métricas do coletor | idem |
@@ -125,11 +136,13 @@ flowchart TB
 
 ### §2.3 O que este desenho **não** tem
 
-- ❌ **Fila / mensageria.** Nenhum broker: nenhum serviço de fila existe
-  (`grep -l 'bullmq\|redis\|kafka' apps/*/package.json` → nada).
-- ❌ **Cache distribuído.** Nenhum Redis: o único cache é **in-process**, de
-  5 s, e ele é do **perfil**, não do dado (ver
-  [`seguranca.md`](./seguranca.md) §Autorização).
+- ❌ **Cache distribuído.** O Redis existe, mas é **só fila** (BullMQ): o
+  único cache é **in-process**, de 5 s, e ele é do **perfil**, não do dado
+  (ver [`seguranca.md`](./seguranca.md) §Autorização).
+- ❌ **Barramento de eventos genérico.** A fila é **uma** e tem um dono: o
+  email transacional. Não há broker de eventos de domínio — quem precisa
+  saber descobre por leitura, exceto o email, que é assíncrono por decisão
+  ([ADR-0014](../adr/0014-email-transacional.md)).
 - ❌ **Service mesh / API gateway.** A borda é o próprio web.
 - ❌ **CDN / edge no caminho da aplicação.** A Cloudflare aparece num
   **runbook de verificação da conta** (TLS, HSTS, MFA, DNSSEC) — ele entrega

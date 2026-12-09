@@ -1,6 +1,6 @@
 # Catálogo de rotas — `apps/web`
 
-> Medido em **2026-11-17**. Fonte da verdade: o código de `apps/web/app/**`,
+> Medido em **2026-12-09**. Fonte da verdade: o código de `apps/web/app/**`,
 > `apps/web/lib/**` e `apps/web/components/**`. Este doc é **reference**
 > (Diátaxis): responde "o que é isto, exatamente?", não "como eu faço X?".
 >
@@ -43,17 +43,16 @@ O guard de `/admin/*` é compartilhado e **distingue três causas** —
 
 | Rota | Arquivo | Server ou Client | O que faz | Guard |
 |---|---|---|---|---|
-| `/users` | `apps/web/app/users/page.tsx` | Server Component | Lista os usuários da empresa (`GET /users?limit=20`). Botão "Sair". **A lista só é CLICÁVEL pelo administrador do sistema** — para os demais, a linha é texto e não abre o detalhe. | `exigirSessao()` → `redirect('/login')`. `401` da API também vai ao login. |
+| `/users` | `apps/web/app/users/page.tsx` | Server Component | Lista os usuários do **escopo atual** (`GET /users?limit=20`): os membros da empresa quando há cookie `tenant_id`; sem ele, a base **inteira** para quem tem perfil global, e só a própria linha para quem não tem perfil global nem `users.read` — ver a nota abaixo. Cada um como card (nome, e-mail e a versão `v{n}`). Ações do cabeçalho: "Cadastrar usuário" e "Sair". **O card só é CLICÁVEL para quem administra em ALGUM escopo** (administrador do sistema **ou** DONO da empresa) — para os demais, é texto e não abre o detalhe. | `exigirSessao()` → `redirect('/login')`. `401` da API também vai ao login. |
 | `/empresa/nova` | `apps/web/app/empresa/nova/page.tsx` | Server Component | Cria a empresa; quem cria entra como gerente. | `exigirSessao()` → `redirect('/login')`. |
-| `/me/profile` | `apps/web/app/me/profile/page.tsx` | Server Component | Perfil do usuário logado e as permissões efetivas (read-only). | `obterMeuPerfil()`: `401`/`403` → login; `5xx`/timeout/rede → "Serviço indisponível". |
+| `/me/profile` | `apps/web/app/me/profile/page.tsx` | Server Component | Perfil do usuário logado e as permissões efetivas (read-only). | `obterMeuPerfil()`: sem sessão / `401` → login; `403` → "Acesso restrito"; `5xx`/timeout/rede → "Serviço indisponível". |
 | `/convite/[token]` | `apps/web/app/convite/[token]/page.tsx` | Server Component | Porta de entrada do convite. Sem sessão, manda para `/users/novo?convite=<token>`; com sessão, mostra o botão de aceitar. | Token precisa casar `ehTokenDeConvite` (64 hex); fora disso, "Convite inválido". |
 
-> ⚠️ `/me/profile` **não** usa o guard compartilhado de §1: ele trata o `403`
-> como `redirect('/login')`, e não como "Acesso restrito". O `catch` da página
-> (`apps/web/app/me/profile/page.tsx:43`) cobre `401` **e** `403` no mesmo
-> ramo — o oposto do guard, onde `403` é a tela de acesso restrito. O
-> comportamento do **código** é o que está na tabela acima; o comentário da
-> página descreve a distinção do guard, que ela não implementa.
+> ⚠️ `/me/profile` usa a **mesma tabela e as mesmas telas** do guard de §1, mas em
+> classificação **separada** (`telaDaFalhaDeLeitura` em
+> `apps/web/app/me/profile/page.tsx:49`, não `vereditoDoPerfil()`): `403` é
+> "Acesso restrito", não login, e só `me === null` (sem sessão / `401`) faz
+> `redirect('/login')`. As respostas hoje coincidem, mas não há dono único.
 >
 > ⚠️ O link da listagem para `/users/[id]` existe para quem administra em
 > ALGUM escopo — o **administrador do sistema** e o **DONO** da empresa. Para
@@ -88,7 +87,7 @@ O guard de `/admin/*` é compartilhado e **distingue três causas** —
 | `/admin/flags` | `apps/web/app/admin/flags/page.tsx` | Server Component | Liga e desliga feature flags, para o sistema inteiro. | `exigirAdminDoSistema()` — `isAdmin` **global** (`tenantId === null`). |
 | `/admin/tenancy` | `apps/web/app/admin/tenancy/page.tsx` | Server Component | Inventário da tenancy: empresas com seus membros, e usuários com suas empresas. Leitura pura. | `exigirSessao()` + `exigirAdminDoSistema(accessToken)` — `isAdmin` **global**. |
 | `/users/[id]` | `apps/web/app/users/[id]/page.tsx` | Server Component | Detalhe de UMA pessoa: nome no `h1`, e-mail na descrição, os **cards** das empresas em que ela está inserida (nome, slug e o vínculo `papel: … · perfil: …`) e a seção **Histórico** — a tabela das versões de auditoria da pessoa (versão, o que houve, o nome e o e-mail de CADA versão, quando e quem mudou), da mais **recente** para a mais antiga. Cada card abre a empresa — **no escopo do SISTEMA**; no escopo da EMPRESA (o DONO) os cards são só as empresas **dele**, não abrem a página da empresa, e o **Histórico** não é entregue (é do admin do SISTEMA). | `exigirSessao()` + `exigirAdminGlobalOuDaEmpresa(accessToken)` — admin do **SISTEMA** ou DONO da empresa; o **escopo** que o guard devolve decide a leitura (inventário × `GET /users/:id/tenants`). |
-| `/empresa/[id]` | `apps/web/app/empresa/[id]/page.tsx` | Server Component | Detalhe de UMA empresa: nome no `h1`, slug na descrição, e os membros em card (nome, e-mail, vínculo `papel: … · perfil: …`), com pesquisa por nome, e-mail, papel ou perfil e revelação em lotes ao rolar. Cada card abre o detalhe da pessoa (`/users/[id]`). | `exigirSessao()` + `exigirAdminDoSistema(accessToken)` — `isAdmin` **global** (`tenantId === null`). |
+| `/empresa/[id]` | `apps/web/app/empresa/[id]/page.tsx` | Server Component | Detalhe de UMA empresa: nome no `h1`, slug na descrição, e os membros em card (nome, e-mail, vínculo `papel: … · perfil: …`), com pesquisa por nome, e-mail, papel ou perfil e revelação em lotes de 12 ao rolar (`IntersectionObserver` sobre uma sentinela), com a contagem "Mostrando N de M" — só o total é `aria-live`. Cada card abre o detalhe da pessoa (`/users/[id]`). | `exigirSessao()` + `exigirAdminDoSistema(accessToken)` — `isAdmin` **global** (`tenantId === null`). |
 
 > ⚠️ Os dois `isAdmin` **não são a mesma pessoa**: o da empresa é o perfil de
 > DONO (`true` em toda empresa nova), e o global é o do bucket de SISTEMA.
@@ -203,7 +202,7 @@ declarada dentro do `page.tsx` (5) — **10 no total** (contagem reproduzida em
 
 ## §7. Client Components
 
-Seis arquivos com `'use client'` (fora de specs):
+Sete arquivos com `'use client'` (fora de specs):
 
 | Componente | Arquivo | Por que é client |
 |---|---|---|
@@ -213,6 +212,7 @@ Seis arquivos com `'use client'` (fora de specs):
 | `AceitarConvite` | `apps/web/app/convite/[token]/aceitar-convite.tsx` | `useActionState` para mostrar o erro na tela do convite. |
 | `ErroDePagina` (default) | `apps/web/app/error.tsx` | Recebe o `reset()` do React — o Server Component que lançou já terminou. |
 | `WebVitalsReporter` | `apps/web/src/telemetry/web-vitals-reporter.tsx` | Registra os callbacks de `web-vitals` no browser. |
+| `MembrosDaEmpresa` | `apps/web/components/membros-da-empresa.tsx` | Pesquisa e revelação em lotes no navegador (`useState` + `IntersectionObserver`). |
 
 > ⚠️ `apps/web/components/Sidebar.tsx` está na pasta de componentes, mas
 > **não** é Client Component: é um Server Component async que decide no
@@ -281,7 +281,7 @@ grep -rhE "^[[:space:]]*'use server';[[:space:]]*$" apps/web/app --include=page.
   grep -rhE "^[[:space:]]*'use server';[[:space:]]*$" apps/web/app --include=page.tsx | wc -l; \
   } | awk '{s+=$1} END {print s}'
 
-# 6 Client Components (fora de specs)
+# 7 Client Components (fora de specs)
 grep -rl "^'use client'" apps/web --include=*.tsx --include=*.ts | grep -v '\.spec\.' | wc -l
 ```
 

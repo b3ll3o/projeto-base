@@ -25,7 +25,7 @@
 
 ## Ver Também
 
-- [`docs/como-rodar.md`](./como-rodar.md) — o runbook canônico (o mapa dos 7
+- [`docs/como-rodar.md`](./como-rodar.md) — o runbook canônico (o mapa dos 8
   ambientes, as variáveis e os scripts).
 - [`kit-documentacao.md`](../.agents/specs/conventions/kit-documentacao.md) — a
   matriz do kit.

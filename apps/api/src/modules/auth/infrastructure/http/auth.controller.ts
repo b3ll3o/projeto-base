@@ -48,7 +48,7 @@
 // usos futuros), e `subject.sub` em `undefined` seria TypeError → 500
 // num request de leitura. É narrowing, não defesa.
 
-import { Body, Controller, Get, Inject, Post, UseGuards, Headers } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, Inject, Post, UseGuards, Headers } from '@nestjs/common';
 import { ApiBearerAuth, ApiBody, ApiOperation, ApiResponse, ApiTags } from '@nestjs/swagger';
 
 import { ZodValidationPipe } from '../../../../shared/infrastructure/http/zod-validation.pipe.js';
@@ -199,6 +199,9 @@ export class AuthController {
    */
   @Public()
   @Post('forgot-password')
+  // ⚠️ Sem isto o `@Post` responderia 201, e não o 202 que o contrato
+  // (`@ApiResponse` e `docs/api/auth.md`) promete.
+  @HttpCode(202)
   @ApiOperation({ summary: 'Pedir a recuperação de senha (o link vai por email)' })
   @ApiBody({
     schema: {

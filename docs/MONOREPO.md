@@ -2,7 +2,7 @@
 
 > Documento canônico de **convenções estruturais** do monorepo. Define layout de pastas, regras de isolamento entre apps, dependências compartilhadas e versionamento.
 > Esta configuração é gerenciada pelo agent [`monorepo-specialist`](../.agents/agents/monorepo-specialist.md).
-> **Docs irmãos:** o catálogo dos scripts da raiz está em [`MONOREPO-scriptarios.md`](./MONOREPO-scriptarios.md) (30 scripts; §7 é o índice). A stack está em [`STACK.md`](./STACK.md).
+> **Docs irmãos:** o catálogo dos scripts da raiz está em [`MONOREPO-scriptarios.md`](./MONOREPO-scriptarios.md) (35 scripts; §7 é o índice). A stack está em [`STACK.md`](./STACK.md).
 
 ---
 
@@ -69,7 +69,7 @@ Quando precisar compartilhar código entre apps:
 // root — deps compartilhadas
 { "devDependencies": { "typescript": "^5.6.0", "eslint": "^9.12.0" } }
 // apps/api — deps específicas
-{ "dependencies": { "@nestjs/core": "^11.0.0", "prisma": "^6.0.0" } }
+{ "dependencies": { "@nestjs/core": "^12.5.1", "prisma": "^6.19.3" } }
 ```
 
 ### 3.2 Regras
@@ -80,16 +80,16 @@ Quando precisar compartilhar código entre apps:
 - ❌ Versão fixa (`"1.2.3"`) — usar caret (`"^1.2.3"`) para permitir patches
 - ❌ Deps duplicadas (mesmo pacote, versões diferentes) — resolver via `pnpm dedupe`
 
-> **Sem exceção, desde 2026-10-29.** `@playwright/test` era a **única**
+> **A exceção (o `effect`) existe desde 2026-11-23.** `@playwright/test` era a **única**
 > violação da regra acima (fixado em `1.60.0`, sem caret). O pin era
 > **acidental** — nasceu na instalação da suíte e2e, sem comentário nem motivo em
 > commit ou PR — e nada dependia dele: não há imagem do Playwright no repo, não
 > há `playwright install` com versão, e a revisão do browser mora **dentro do
-> pacote**. Virou caret (`^1.60.0`); o lock continua resolvendo `1.60.0` (o pnpm
-> não re-resolve o que a faixa aceita), então **a versão instalada não muda** —
-> a diferença é que agora um patch é permitido. MEDIDO:
+> pacote**. Virou caret — hoje é `^1.65.0`, e o lock resolve `1.65.0`. A exceção
+> é o `effect: 3.22.1` dos `overrides` da raiz — pin de **resolução**, não de
+> dependência direta. MEDIDO (2026-12-07):
 > `grep -rnE '"[^"]+": "[0-9]+\.[0-9]+\.[0-9]+"' --include=package.json package.json apps/*/package.json packages/*/package.json tooling/scripts/package.json | grep -v '"version":'`
-> → **zero linhas**.
+> → **1 linha**, o `effect`.
 
 ## §4. Path Aliases
 
@@ -185,12 +185,12 @@ package e entrar no changelog que o workflow gera — não há arquivo
 ## §7. Scripts Canônicos (Root)
 
 O catálogo completo está em
-[`MONOREPO-scriptarios.md`](./MONOREPO-scriptarios.md) — **30 scripts**,
-medidos em 2026-11-03 com
-`node -p "Object.keys(require('./package.json').scripts).length"` → `30`.
-A tabela desta seção listava **9** deles; os outros 21 não apareciam em lugar
-nenhum — o `ambiente:check` (o 30º) foi direto para o catálogo, e os 20 demais
-continuam só no [`MONOREPO-scriptarios.md`](./MONOREPO-scriptarios.md).
+[`MONOREPO-scriptarios.md`](./MONOREPO-scriptarios.md) — **35 scripts**,
+medidos em 2026-12-07 com
+`node -p "Object.keys(require('./package.json').scripts).length"` → `35`.
+A tabela desta seção lista **7** deles (em 5 linhas); os outros **28** vivem só no
+[`MONOREPO-scriptarios.md`](./MONOREPO-scriptarios.md) — é lá que cada um tem
+o seu "para quê".
 
 | Script | O que faz |
 |--------|------------|
@@ -221,11 +221,11 @@ Apps NÃO compartilham:
 ### Docker
 
 - `Dockerfile` em cada app (`apps/api/Dockerfile`, `apps/web/Dockerfile`)
-- `docker-compose.yml` na raiz (postgres + api + web prod)
+- `docker-compose.yml` na raiz (postgres + redis + api + worker + web prod)
 - `docker-compose.dev.yml` na raiz (override dev com hot reload)
 - `.dockerignore` na raiz
 - Comandos:
-  - `docker compose up -d postgres api web` (prod)
+  - `docker compose up -d postgres redis api worker web` (prod)
   - `docker compose -f docker-compose.yml -f docker-compose.dev.yml up` (dev)
 
 ## §9. Quando Adicionar um App

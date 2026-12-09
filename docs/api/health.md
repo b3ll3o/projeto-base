@@ -24,17 +24,21 @@
   `version: '1'` é exigência do `FastifyAdapter` para o VERSIONING.
 - **Auth**: **nenhuma**. O controller não tem `JwtAuthGuard`, não tem
   `@ApiBearerAuth()`, e o `openapi.json` sai com a rota **sem** `security`.
-  Ela é uma das **4** operações do contrato nessa condição (MEDIDO 2026-10-29,
+  Ela é uma das **7** operações do contrato nessa condição (MEDIDO 2026-12-07,
   percorrendo `paths.*.*.security` do `openapi.json`): `GET /api/v1/health`,
-  `POST /api/v1/auth/login`, `POST /api/v1/auth/refresh` e
-  `POST /api/v1/users` — as outras 3 são `@Public()`.
+  `POST /api/v1/auth/login`, `POST /api/v1/auth/forgot-password`,
+  `POST /api/v1/auth/reset-password`, `POST /api/v1/auth/refresh`,
+  `POST /api/v1/auth/logout` e `POST /api/v1/users` — as outras 6 são
+  `@Public()`.
 - **Header de empresa**: `X-Tenant-Id` é **ignorado** — o `JwtAuthGuard` nem
   roda nesta rota, então o header não é lido nem validado.
 - **Content-Type**: `application/json; charset=utf-8` (response). Sem request.
 - **Erros**: RFC 7807 (Problem Details) — `type`, `title`, `status`, `detail`,
   `instance`, `code`, `traceId` (`global-exception.filter.ts:59-68`).
 - **Guards**: nenhum de rota. O `ThrottlerGuard` global (registrado via
-  `APP_GUARD` em `app.module.ts:83`) **aplica-se** — ver §6.
+  `APP_GUARD` em `app.module.ts:213`) **aplica-se**, com o **teto próprio** de
+  600/min da rota (`@Throttle` em `health.controller.ts`) e não o global de
+  100/min — ver §6.
 
 ## §2. Endpoints
 

@@ -47,24 +47,24 @@ projeto-base (monorepo)
 |--------|---------|--------|---------------|
 | Runtime | Node.js | `^22.22.2 \|\| ^24.15.0 \|\| >=26.0.0` | Medido em `package.json` → `engines.node`; casa com a imagem base `node:22-bookworm-slim` (que resolve 22.23.3). O range é o do `jsdom` 30.1.3 — `>=22.22.2` sozinho prometia Node 23.x e 25.x, que a árvore **não** aceita (o `.npmrc` liga `engine-strict=true`); o `@opentelemetry/*` 3.x (`>=22.15.0`) fica abaixo dele |
 | Framework | NestJS | 12.x | Estrutura modular, DI nativo, OpenAPI integrado |
-| HTTP Adapter | Fastify | 5.12.8 (transitiva) | 2-3× mais rápido que Express; menor footprint. O adapter é `@nestjs/platform-fastify` `^12.5.1` — o `fastify` em si não é dependência direta |
+| HTTP Adapter | Fastify | 5.12.8 (transitiva) | 2-3× mais rápido que Express; menor footprint. O adapter é `@nestjs/platform-fastify` `^12.6.3` — o `fastify` em si não é dependência direta |
 | ORM | Prisma | 6.x | Type-safe, migrations versionadas, excelente DX |
 | Banco de Dados | PostgreSQL | 16 | Maduro, JSONB, extensions, performance |
 | Validação | **Zod** + `ZodValidationPipe` | ^3.25.76 | Schema único, executável no cliente E no servidor. `class-validator` NÃO está instalado — o pipe é `@Body(new ZodValidationPipe(Schema))`, não o `ValidationPipe` global |
 | Documentação API | @nestjs/swagger | ^12.1.2 | OpenAPI 3.0 automático a partir dos decorators |
-| Auth | @nestjs/jwt + `JwtAuthGuard` próprio | ^12.0.2 | Sem passport: o guard valida assinatura/expiração e um `@Public()` o libera. O **refresh token é revogável**: o `jti` vive na tabela `refresh_tokens` (rotação, `POST /auth/logout` e detecção de replay — [ADR-0007](./adr/0007-refresh-token-revogavel.md)). Detalhe em [`docs/api/auth.md`](./api/auth.md) |
-| Hash de senha | argon2 (argon2id) | ^0.45.1 | Recomendação OWASP; resiste a GPU e a ASIC. Alternativa ao bcrypt, que trunca a senha em 72 bytes — ver [ADR-0002](./adr/0002-autenticacao-jwt-argon2.md) |
-| Logging | Pino | ^10.3.0 | Estruturado JSON, rápido |
+| Auth | @nestjs/jwt + `JwtAuthGuard` próprio | ^12.0.4 | Sem passport: o guard valida assinatura/expiração e um `@Public()` o libera. O **refresh token é revogável**: o `jti` vive na tabela `refresh_tokens` (rotação, `POST /auth/logout` e detecção de replay — [ADR-0007](./adr/0007-refresh-token-revogavel.md)). Detalhe em [`docs/api/auth.md`](./api/auth.md) |
+| Hash de senha | argon2 (argon2id) | ^0.45.2 | Recomendação OWASP; resiste a GPU e a ASIC. Alternativa ao bcrypt, que trunca a senha em 72 bytes — ver [ADR-0002](./adr/0002-autenticacao-jwt-argon2.md) |
+| Logging | Pino | ^10.4.0 | Estruturado JSON, rápido |
 | Observabilidade | OpenTelemetry + Grafana + Tempo + Prometheus | ^0.301.2 (node) · ^2.12.1 (browser) / 11.2.0 / 2.5.0 / v2.54.1 | Vendor-neutral na produção; backends locais no perfil `observability` do Compose. Grafana é a tela (http://localhost:3300), Tempo guarda traces e o Prometheus faz *scrape* das métricas. Sem Loki — o Pino escreve em stdout e quem indexa é o driver de container. No browser o SDK é o `@opentelemetry/sdk-trace-web` `^2.12.1` (a linha 2.x é a última estável do browser: o `core` 3.x que o node usa não tem equivalente estável para browser). Detalhe em [ADR-0003](./adr/0003-backends-locais-de-telemetria.md) |
 | Testes | **Vitest** + Testcontainers | ^2.1.9 | Unit + e2e com Postgres real. **Não há Jest** no repositório, e o harness e2e usa `app.inject` do Fastify, não `supertest` — a `devDep` `supertest` não é importada em lugar nenhum |
 | Fila / Cache | **BullMQ** + **Redis** (ioredis) | ^6.7.12 · ^6.1.1 | A fila do envio de email. O canal é descrito em [`docs/api/asyncapi.yaml`](./api/asyncapi.yaml): o job leva **só** o `outboxId` — o conteúdo do email nunca sai do Postgres. Redis exige `--appendonly yes` e `--maxmemory-policy noeviction` (sem os dois, o job confirmado some no restart) |
 | Email | **nodemailer** (SMTP) | ^10.6.3 | O transporte. O `from` é **fixo** (do ambiente) e o assunto é sempre uma linha (CR/LF no assunto é header injection). O corpo é HTML com os tokens do design system em valor **inline** — email não roda Tailwind. O desenho (outbox + fila + worker separado) está no [ADR-0014](./adr/0014-email-transacional.md); o doc canônico é [`docs/api/mail.md`](./api/mail.md) |
 
-> **Versões medidas em 2026-10-29**, todas com o comando que as reproduz:
+> **Versões medidas em 2026-12-07**, todas com o comando que as reproduz:
 > `node -p "const p=require('./apps/api/package.json'); p.dependencies['@nestjs/swagger']"`
 > (idem para `@nestjs/jwt`, `argon2`, `pino`, `zod`);
 > `node -p "require('./apps/api/package.json').devDependencies['vitest']"`;
-> `grep -m1 -E "^  fastify@" pnpm-lock.yaml` → `5.11.3` (dependência
+> `grep -m1 -E "^  fastify@" pnpm-lock.yaml` → `5.12.8` (dependência
 > transitiva de `@nestjs/platform-fastify`); `grep -nE "image: (grafana|grafana/tempo|prom/prometheus)" docker-compose.yml`
 > → as 3 imagens dos backends locais.
 
@@ -87,9 +87,9 @@ projeto-base (monorepo)
 | Ícones | — | — | Nenhuma biblioteca de ícones instalada; a UI atual não usa ícones |
 | Qualidade | — | — | **Lighthouse não está ligado**: sem dependência, sem `.lighthouserc*`, sem job. LCP/INP/CLS são *coletados* (`web-vitals` → OTel Metrics), mas não há orçamento que reprove. A menção a "Lighthouse ≥ 90" que sobrou é prosa de workflow, não gate |
 
-> **Versões do frontend medidas em 2026-11-17**, com
+> **Versões do frontend medidas em 2026-12-07**, com
 > `node -p "const p=require('./apps/web/package.json'); p.dependencies['react-hook-form'] + ' ' + p.dependencies['zod'] + ' ' + p.devDependencies['@playwright/test'] + ' ' + p.devDependencies['vitest']"`
-> → `^7.91.0 ^3.25.76 ^1.65.0 ^2.1.9`.
+> → `^7.92.0 ^3.25.76 ^1.65.0 ^2.1.9`.
 >
 > **Os 21 specs de e2e** (`ls apps/web/e2e/*.spec.ts | wc -l` → `21`, e os
 > nomes de cada um em `grep -h '^// FLUXO:' apps/web/e2e/*.spec.ts`) cobrem:
@@ -121,9 +121,9 @@ projeto-base (monorepo)
 | Categoria | Ferramenta | Uso |
 |-----------|-----------|-----|
 | Editor | VS Code | Suporte nativo a TS, ESLint, Prisma |
-| Container | Docker + Compose | Postgres + api + web + `redis` (a fila do BullMQ) + `otel-collector` + `tempo` + `prometheus` + `grafana` (os 4 últimos, perfil `observability`). No **dev** ainda o `mailpit` (caixa de entrada local dos emails) |
+| Container | Docker + Compose | Postgres + api + `worker` (o processo do email) + web + `redis` (a fila do BullMQ) + `otel-collector` + `tempo` + `prometheus` + `grafana` (os 4 últimos, perfil `observability`). No **dev** ainda o `mailpit` (caixa de entrada local dos emails) |
 | Git hooks | Husky + lint-staged | `pre-commit`: `lint-staged` → `stack-code-reviewer` → `doc-sync` · `commit-msg`: `commit-msg-gate` (Conventional Commits) · `pre-push`: `ci:preflight` → `ci:boot` → `pr:refresh` (advisory). **Nenhum hook roda `tdd-enforcer`** — ele existe como agent ([`tdd-enforcer`](../.agents/agents/tdd-enforcer.md)), mas `grep -rn "tdd-enforcer" .husky/ .github/workflows/` volta vazio. Detalhe linha a linha em [`docs/fluxo-desenvolvimento.md` §3.1](./fluxo-desenvolvimento.md) |
-| CI | GitHub Actions (`.github/workflows/`) | `ci.yml` + `review-stack.yml` + `sync-docs.yml` + `pr-review.yml` + `release-template.yml` + `delete-merged-branch.yml` (apaga a branch do PR mergeado — regra [git-workflow.md](../.agents/specs/conventions/git-workflow.md) §"Branch Morta") |
+| CI | GitHub Actions (`.github/workflows/`) | `ci.yml` + `review-stack.yml` + `sync-docs.yml` + `pr-review.yml` + `deploy.yml` (push em `main` vira deploy na VPS) + `release-template.yml` + `delete-merged-branch.yml` (apaga a branch do PR mergeado — regra [git-workflow.md](../.agents/specs/conventions/git-workflow.md) §"Branch Morta") |
 | Secrets | (a definir por projeto) | Doppler / Vault / 1Password |
 
 **Fluxo canônico (do primeiro comando ao merge):** como cada ferramenta acima dispara gates (pre-commit, pre-push, CI, release) e o que cada um bloqueia de fato está em [`docs/fluxo-desenvolvimento.md`](./fluxo-desenvolvimento.md).

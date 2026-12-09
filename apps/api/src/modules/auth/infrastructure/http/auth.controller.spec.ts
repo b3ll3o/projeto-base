@@ -77,6 +77,14 @@ describe('AuthController', () => {
   });
 });
 
+describe('@HttpCode() do forgot-password', () => {
+  // ⚠️ Sem o decorator, o `@Post` do Nest responde 201 — e o contrato
+  // (openapi.json e docs/api/auth.md) promete 202.
+  it('responde 202, e não o 201 default do @Post', () => {
+    expect(Reflect.getMetadata('__httpCode__', AuthController.prototype.forgotPassword)).toBe(202);
+  });
+});
+
 describe('@CurrentUser()', () => {
   /**
    * `createParamDecorator` NÃO expõe a factory que ele embute — o que

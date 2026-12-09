@@ -1,7 +1,7 @@
 # Como rodar o projeto — índice, ambiente local e troubleshooting
 
 Mapa completo por ambiente (dev, Docker, observabilidade, e2e, CI, VPS). O índice e o **Ambiente 1** (dev local
-com pnpm nativo) ficam aqui; os outros seis são irmãos.
+com pnpm nativo) ficam aqui; os outros sete são irmãos.
 
 > **Revisto em 2026-11-05** (o preflight do ambiente local, §1.4). Cada afirmação
 > medida carrega a data em que foi medida — as de 2026-10-16 são da primeira redação
