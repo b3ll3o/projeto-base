@@ -42,7 +42,7 @@
 |---|--------|-------------------------------------|------|------------------------------------------------|
 | 1 | `POST` | `/api/v1/tenants`                   | ✅   | `201`, `400`, `401`, `404`, `409`               |
 | 2 | `GET`  | `/api/v1/me/tenants`                | ✅   | `200`, `401`                                   |
-| 3 | `POST` | `/api/v1/tenants/{id}/invitations`  | ✅   | `201`, `400`, `401`, `403`, `404`, `409`        |
+| 3 | `POST` | `/api/v1/tenants/{id}/invitations`  | ✅   | `201`, `400`, `401`, `403`, `404`, `409`, `429` |
 | 4 | `POST` | `/api/v1/invitations/accept`        | ✅   | `201`, `400`, `401`, `403`, `404`, `409`, `410` |
 | 5 | `GET`  | `/api/v1/admin/tenancy`             | ✅   | `200`, `401`, `403`                            |
 | 6 | `GET`  | `/api/v1/users/{id}/tenants`        | ✅   | `200`, `400`, `401`, `403`, `404`              |
@@ -155,6 +155,7 @@ as empresas dela dentro daquela empresa (o **dono**). O header é escopo
 | `404` | 1, 3, 4, 6 | 1: a conta foi **apagada** entre o token ser emitido e o pedido (`USER_NOT_FOUND`); 3 e 4: **funcionalidade desligada** (flag); 6: a pessoa não existe **no escopo pedido** (não existe, foi apagada, ou não é membro da empresa do escopo) |
 | `409` | 1, 3, 4 | 1: já existe empresa com este `slug` (`EMPRESA_JA_EXISTE`); 3: já existe convite pendente para este e-mail (`CONVITE_JA_EMITIDO`); 4: o convite já foi usado (`CONVITE_INVALIDO`) ou a conta já é membro (`CONVITE_JA_MEMBRO`) |
 | `410` | 4 | o convite **expirou** — existiu e foi válido |
+| `429` | 3 | limite de emails **por destinatário** atingido (chave `convite:<e-mail>`, `envios_por_destinatario`): o pedido é recusado e **nenhum** convite é emitido — a reemissão não renova o prazo. O throttler `'envio'` (por `(IP, destinatário)`) é só do `forgot-password`; aqui quem segura é o limite por destinatário |
 | `400`/`403` | todas | do header `X-Tenant-Id`: malformado → `400 INVALID_TENANT`; empresa da qual a conta não é membro → `403 TENANT_MEMBERSHIP_REQUIRED` (só quando o header é enviado) |
 
 ⚠️ **`404` tem três significados** nesta API e o corpo é o que desambigua: o

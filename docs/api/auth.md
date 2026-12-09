@@ -22,8 +22,9 @@
 
 - **Base path**: `/api/v1/auth`
 - **Auth**: `Authorization: Bearer <jwt>` **só** em `GET /auth/me` — o
-  `@ApiBearerAuth()` é **por handler**. `login`, `refresh` e `logout` são
-  `@Public()` e não declaram `security` no contrato.
+  `@ApiBearerAuth()` é **por handler**. `login`, `refresh`, `logout`,
+  `forgot-password` e `reset-password` são `@Public()` e não declaram
+  `security` no contrato.
   ⚠️ O `logout` é `@Public()` porque o **refresh token é a credencial** do
   logout: quem apresenta o token é quem manda revogá-lo. Exigir o access
   token (que vive 15 min) derrubaria o logout de quem ficou logado mais de
@@ -31,15 +32,15 @@
   [ADR-0007](../adr/0007-refresh-token-revogavel.md).
 - **Content-Type**: `application/json; charset=utf-8`
 - **Erros**: RFC 7807 (Problem Details)
-- **Guard**: `JwtAuthGuard` na **classe** do controller. `login`, `refresh` e
-  `logout` se libertam com `@Public()`, lido via `Reflector` antes de qualquer
-  validação.
+- **Guard**: `JwtAuthGuard` na **classe** do controller. `login`, `refresh`,
+  `logout`, `forgot-password` e `reset-password` se libertam com `@Public()`,
+  lido via `Reflector` antes de qualquer validação.
 
 ## §2. Endpoints
 
 | # | Método | Path                    | Auth | Códigos principais            |
 |---|--------|-------------------------|------|-------------------------------|
-| 1 | `POST` | `/api/v1/auth/login`    | ❌   | `201`, `400`, `401`, `429`    |
+| 1 | `POST` | `/api/v1/auth/login`    | ❌   | `201`, `400`, `401`, `423`, `429` |
 | 2 | `POST` | `/api/v1/auth/refresh`  | ❌   | `201`, `400`, `401`           |
 | 3 | `POST` | `/api/v1/auth/logout`  | ❌   | `201`, `400`, `401`           |
 | 4 | `GET`  | `/api/v1/auth/me`       | ✅   | `200`, `401`                  |
@@ -141,7 +142,8 @@ Sem body. Devolve o perfil do usuário da sessão, resolvido pelo `sub` do token
 |--------|--------|
 | `400`  | Payload inválido (Zod no boundary, ou VO de domínio) |
 | `401`  | Credenciais inválidas — **genérico, por decisão de segurança** |
-| `429`  | Limite de tentativas por conta (`ip:email`) excedido — **só no `login`** |
+| `423`  | Conta travada por tentativas de login — **só no `login`** |
+| `429`  | Limite de requisições excedido — no `login` (por `(IP, e-mail)`) e no `forgot-password` (por `(IP, destinatário)`) |
 
 ⚠️ **A mensagem de `401` é a mesma para e-mail inexistente e senha errada.**
 `InvalidCredentialsException` não distingue os dois casos, e
@@ -154,18 +156,52 @@ O spec e2e `apps/web/e2e/f7-login.spec.ts` compara **o texto** das duas telas, e
 apenas a presença do erro — um `toBeVisible()` passaria com as duas mostrando
 mensagens diferentes.
 
-⚠️ **O `429` é por conta (`ip:email`), não só por IP.** O teto global de
+⚠️ **O `429` do login é por `(IP, e-mail)`, não só por IP.** O teto global de
 `THROTTLE_LIMIT` por IP é a rede larga: "muitas senhas contra UM e-mail" nunca
 esgota o bucket de nenhum IP do atacante, e um IP único de verdade (NAT, VPN)
-tranca a rede inteira atrás de quem errou a senha uma vez. Por isso o `login`
-carrega um `@Throttle` próprio, com chave `ip:email` e
-`LIMITE_LOGIN_POR_MINUTO = 5` (NIST SP 800-63B), **somando** ao global.
+tranca a rede inteira atrás de quem errou a senha uma vez. Por isso existe um
+throttler **nomeado** `'login'`, com chave `(IP, e-mail)` e
+`LIMITE_LOGIN_POR_MINUTO = 5` (NIST SP 800-63B), que se **soma** ao global. O
+dono da política é `infrastructure/http/throttle-do-login.ts` — o `@Throttle`
+da rota saiu, porque no `@nestjs/throttler@6.8.0` o decorator com a chave
+`'default'` **substituía** o teto do módulo em vez de virar um segundo balde
+(o próprio `throttle-do-login.ts` registra a medida: 1 IP + 200 e-mails
+diferentes → 200 permitidas).
 
-O nome do throttler é `default` e não um nome próprio: `forRoot` sem `name`
-registra UM throttler, e um `@Throttle({ login: … })` que nomeia um throttler
-inexistente é inerte — o header continua `x-ratelimit-limit: 100` e o `429`
-nunca chega. MEDIDO: foi assim que o spec de limite caiu 3/3 com `401` onde
-esperava `429`.
+O `forgot-password` tem um terceiro throttler, `'envio'` (chave
+`(IP, destinatário)`): nem o global nem o do login protegem o **envio**, que é
+barato e viraria enxurrada de email na caixa de uma pessoa.
+
+### §4.1 Lockout por conta — o `423`
+
+O `429` conta **requisições** de um par `(IP, e-mail)`; o lockout conta
+**falhas da conta**. São dois controles diferentes, e o segundo é o que o NIST
+SP 800-63B pede (5 tentativas **por conta**): o `login-lockout.port.ts`
+registra a medida no guard real — 10 IPs distintos × 5 tentativas contra a
+mesma conta passavam 50 de 50 pelo `429`.
+
+| Peça | Valor | Onde |
+|---|---|---|
+| Limite | `LIMITE_DE_TENTATIVAS_DE_LOGIN = 5` falhas | `domain/ports/login-lockout.port.ts` |
+| Janela | `JANELA_DE_LOCKOUT_DE_LOGIN_MS = 15 min` | idem |
+| Chave | e-mail **normalizado** (trim + lowercase) | idem |
+| Resposta | `423` (`ContaBloqueadaException`), **antes** de conferir a senha | `auth-use-cases.ts` |
+
+A contagem é **atômica** (dois logins errados simultâneos contam 2), a janela
+expirada conta como zero, e o **sucesso zera o contador** — sem isso o lockout
+seria uma arma: um atacante travaria a conta da vítima de graça. O evento
+`ContaBloqueadaEvent` (construído em `domain/travamento-de-conta.ts`) é o que
+dispara o email de aviso.
+
+### §4.2 Login em dispositivo novo
+
+`domain/registro-de-dispositivo.ts` decide se o login é de um dispositivo
+ainda não visto e, quando é, devolve o `LoginEmDispositivoNovoEvent` (que vira
+email). O banco guarda só o **SHA-256** do user-agent (`user_devices`) — nunca
+o user-agent em claro, que é fingerprint de navegador; o nome que aparece no
+email é o user-agent **encurtado** (corte depois do primeiro `)`, teto de 80
+caracteres). ⚠️ O user-agent é **falsificável**: o aviso é informacional, não
+um segundo fator.
 
 ## §5. Configuração
 
@@ -177,9 +213,10 @@ esperava `429`.
 | `THROTTLE_TTL_MS` | não | `60000` | Janela do limite global por IP |
 | `THROTTLE_LIMIT` | não | `100` | Tentativas por IP na janela |
 
-`LIMITE_LOGIN_POR_MINUTO` **não** é variável de ambiente: é constante no
-controller, porque um teto de login que a configuração afrouxa é um controle de
-segurança que alguém afrouxa.
+`LIMITE_LOGIN_POR_MINUTO` **não** é variável de ambiente: é constante em
+`throttle-do-login.ts`, porque um teto de login que a configuração afrouxa é um
+controle de segurança que alguém afrouxa. O mesmo vale para o lockout
+(`LIMITE_DE_TENTATIVAS_DE_LOGIN`, `JANELA_DE_LOCKOUT_DE_LOGIN_MS`).
 
 O fallback é `\|\|` e não `??` **de propósito**: `JWT_ACCESS_TTL=` vazio numa
 linha de `.env` chega como string vazia, e `??` deixaria passar um
@@ -201,9 +238,10 @@ está no registro (`refresh_tokens`), e:
 - um `jti` **já revogado** que reaparece é **replay** — e derruba a sessão da
   conta (com uma janela de 30 s para o uso concorrente, que não é ataque).
 
-O que continua **sem** revogação: **trocar a senha não derruba sessões
-existentes** (a troca de senha pela API não existe), e o soft-delete não
-derruba sessão viva. O desenho inteiro está no
+O que continua **sem** revogação: o **soft-delete** não derruba sessão viva. E
+o que **passou** a derrubar: `POST /auth/reset-password` **revoga todas as
+sessões** da conta (`revogarTodosDoUsuario`), além de invalidar os outros
+tokens de recuperação pendentes. O desenho inteiro está no
 [ADR-0007](../adr/0007-refresh-token-revogavel.md).
 
 ## Ver Também

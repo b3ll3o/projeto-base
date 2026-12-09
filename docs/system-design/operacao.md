@@ -165,7 +165,7 @@ de métricas que o app derivado escolher.
 | Controle | Valor | Onde |
 |---|---|---|
 | Rate limit global | **100 req/min** por IP (`THROTTLE_LIMIT`, `THROTTLE_TTL_MS`) — o balde é **por rota** (`generateKey` inclui classe e handler) | `app.module.ts` (`LIMITE_GLOBAL_POR_MINUTO`, `JANELA_GLOBAL_MS`) |
-| Rate limit de login | **5/min** por `ip:email` | `auth.controller.ts:85`, `:126` |
+| Rate limit de login | **5/min** por `(IP, e-mail)` — throttler **nomeado** `'login'`, que se **soma** ao global (o `@Throttle` da rota saiu) | `auth/infrastructure/http/throttle-do-login.ts` |
 | CORS | lista `ALLOWED_ORIGINS`; em produção o bootstrap **aborta** se só houver o default de dev | `main.ts:80-91` |
 | Security headers | helmet, com CSP restritiva (a API é JSON pura: `script-src 'none'`) | `main.ts:48-71` |
 | Redação de log | `authorization`, `cookie` e `idempotency-key` redigidos | `app.module.ts` (`REDACT_PATHS`) |
@@ -247,19 +247,20 @@ Duas réplicas da API dobram as conexões abertas.
 | **Coletor** | a telemetria é **perdida** (fila com retry por 300 s); a aplicação **não** sente | o `sending_queue` do exporter |
 | **Tempo / Prometheus** | o collector **retenta**; os traces ficam pendurados | o collector |
 | **Grafana** | só a visualização | ninguém |
-| **Redis** | — | **não existe**; nada cai |
-| **Fila** | — | **não existe**; nada cai |
+| **Redis** | a fila para de aceitar job: nenhum email sai | a **outbox** no Postgres — a linha é a fonte, e o claim que ficou órfão volta para a fila depois de 5 min |
+| **Worker** | ninguém envia email; as linhas da outbox acumulam | a outbox; o worker retoma de onde parou |
 
-> **A degradação é assimétrica de propósito:** o banco é o único ponto
-> único, e todo o resto é derivado dele. A consequência é que **tolerar a
+> **A degradação é assimétrica de propósito:** o banco é o ponto único do
+> **dado**, e todo o resto é derivado dele. A consequência é que **tolerar a
 > queda do banco** é o problema de resiliência do sistema — e ele **não**
-> está resolvido.
+> está resolvido. O Redis é o segundo ponto único, e é **só** o da fila de
+> email: ele cair atrasa email, não perde dado.
 
 ---
 
 ## §9. Os ambientes
 
-Sete ambientes, e **cada um tem um dono**:
+Oito ambientes, e **cada um tem um dono**:
 
 | # | Ambiente | Como se sobe | Dono |
 |---|---|---|---|
@@ -270,6 +271,7 @@ Sete ambientes, e **cada um tem um dono**:
 | 5 | **E2E local (Playwright)** | `pnpm test:e2e` | [`docs/runbooks/e2e-e-ci.md` §1](../runbooks/e2e-e-ci.md) |
 | 6 | **CI (GitHub Actions)** | push/PR | [`docs/runbooks/e2e-e-ci.md` §2](../runbooks/e2e-e-ci.md) |
 | 7 | **Conta Cloudflare (verificação)** | manual, **fora** do caminho da requisição | [`docs/runbooks/cloudflare-edge.md`](../runbooks/cloudflare-edge.md) |
+| 8 | **VPS de homologação** | push em `main` → workflow `deploy.yml` | [`docs/runbooks/deploy-vps.md`](../runbooks/deploy-vps.md) |
 
 > **O ambiente 7 não é parte da arquitetura por padrão** — o runbook entrega
 > o **contrato de verificação** da conta Cloudflare (TLS, HSTS, MFA, DNSSEC),

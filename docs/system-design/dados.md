@@ -142,14 +142,16 @@ flowchart LR
 
 ## §3. Fonte única do dado
 
-**O PostgreSQL é o único sistema de registro.** Não há fila, não há cache
-distribuído, não há busca externa, não há event store.
+**O PostgreSQL é o único sistema de REGISTRO.** Há **uma** fila (BullMQ sobre
+Redis), e ela é do **email** — a fonte continua sendo a linha da outbox no
+Postgres, e a fila só a transporta. Não há cache distribuído, não há busca
+externa, não há event store.
 
 | Se o app precisa… | Vai para | Por quê |
 |---|---|---|
 | mostrar | o Postgres | é a fonte |
-| notificar | **nada** — não há barramento | quem precisa saber descobre por leitura |
-| recalcular | o Postgres, na própria requisição | não há worker, nem scheduler (`@nestjs/schedule` não está instalado) |
+| notificar | **a outbox** `email_outbox` + a fila do worker — não há barramento de eventos | quem precisa saber descobre por leitura; o email é a exceção assíncrona ([ADR-0014](../adr/0014-email-transacional.md)) |
+| recalcular | o Postgres, na própria requisição | não há scheduler (`@nestjs/schedule` não está instalado); o único worker é o de email e não recalcula nada de domínio |
 | auditar | `users_history` / `users_archive`, via `AuditServicePort` | a trilha é do banco, não de um log |
 
 **O cache que existe** é **in-process** e de **5 s**

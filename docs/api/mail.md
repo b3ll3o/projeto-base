@@ -18,15 +18,17 @@
 - **O que ele é**: o BC que transforma "a conta foi criada" em "o email
   saiu".
 - **Quem o aciona**: (a) a camada de application de outro BC, publicando o
-  evento de domínio; (b) o fluxo de recuperação de senha, enfileirando o
-  email direto.
+  evento de domínio; (b) o BC `auth`, pelo `PENDENCIA_DE_EMAIL_PORT` — o
+  caminho do login, que **não tem mutação** para ser atômica com ele (ver §7).
 - **O que ele entrega**: uma linha em `email_outbox` — e nada mais. O
   **envio** é do worker, em outro processo.
 - **Content-Type**: não se aplica (sem HTTP).
 - **Erros**: a falha do envio é **do worker**, e ela vira **retry** do
   BullMQ (5 tentativas, backoff exponencial). A falha na gravação da linha é
   **da mutação** — e ela **derruba a mutação** (a ED8: ou os dois acontecem,
-  ou nenhum).
+  ou nenhum). ⚠️ Isso vale para o caminho (a): no caminho (b) não há mutação,
+  e a única garantia é a de não perder o email — a linha existe assim que a
+  transação própria fecha.
 
 ## §2. O caminho do email
 
@@ -60,9 +62,9 @@ não leva payload — o worker carrega a linha no momento do envio.
 | `users.user.updated.v2` | `usuario-atualizado` | a pessoa | o escopo da mutação |
 | `users.user.deleted.v2` | `usuario-excluido` | a pessoa | o escopo da mutação |
 | `users.user.restored.v2` | `usuario-restaurado` | a pessoa | o escopo da mutação |
-| `profiles.profile.created.v2` | `perfil-criado` | o **gerente** da empresa | o escopo da mutação |
-| `profiles.profile.updated.v2` | `perfil-atualizado` | o **gerente** da empresa | o escopo da mutação |
-| `profiles.profile.deleted.v2` | `perfil-excluido` | o **gerente** da empresa | o escopo da mutação |
+| `profiles.profile.created.v2` | `perfil-criado` | **cada gerente** da empresa (um email por gerente) | o escopo da mutação |
+| `profiles.profile.updated.v2` | `perfil-atualizado` | **cada gerente** da empresa (um email por gerente) | o escopo da mutação |
+| `profiles.profile.deleted.v2` | `perfil-excluido` | **cada gerente** da empresa (um email por gerente) | o escopo da mutação |
 | `auth.login.em-dispositivo-novo.v1` | `login-em-dispositivo-novo` | a pessoa | global |
 | `auth.conta.bloqueada.v1` | `conta-bloqueada` | a pessoa | global |
 | — (sem evento) | `recuperacao-de-senha` | a pessoa que pediu | global |
@@ -74,7 +76,10 @@ tem gerente.
 
 ⚠️ **O escopo da linha é o da mutação**, e não uma escolha do handler: a
 sessão de uma empresa não pode gravar uma linha global (a RLS é fail-closed
-na escrita também).
+na escrita também). As linhas **globais** (as de `auth` e a de recuperação de
+senha) são a exceção: elas são gravadas pelo `PENDENCIA_DE_EMAIL_PORT`, numa
+transação própria com a **credencial de sistema** — é o que a sessão de
+runtime não alcança.
 
 ## §4. As portas
 
@@ -84,6 +89,7 @@ na escrita também).
 | `MAIL_QUEUE_PORT` | enfileira o envio | `BullMqMailQueue` |
 | `DESTINATARIO_PORT` | resolve o gerente da empresa | `PrismaDestinatarioRepository` |
 | `OUTBOX_DE_EMAIL_PORT` | grava, reclama, marca e apaga a linha | `PrismaOutboxDeEmailRepository` |
+| `PENDENCIA_DE_EMAIL_PORT` | grava as linhas **globais** numa transação própria, com a credencial de sistema | `PrismaPendenciaDeEmailRepository` (de `shared/domain/pendencia-de-email.port.ts`; usada por `auth`) |
 
 ⚠️ **O job da fila leva SÓ o `outboxId`** — e é o `jobId` do BullMQ. É o que
 torna o envio idempotente e o que tira o segredo do broker.
@@ -102,6 +108,10 @@ torna o envio idempotente e o que tira o segredo do broker.
   microcopy pt-BR e a parte `text/plain` do mesmo email.
 - **O estado é comunicado por TEXTO**, e a cor acompanha a palavra (nunca só
   por cor).
+- **O saneamento do dado do usuário**: `domain/texto-de-email.ts` remove os
+  caracteres de controle do valor que vira texto de email — CR e LF inteiros,
+  porque um `\r\n` no assunto é **header injection**. Ele não escapa HTML: isso
+  é do renderizador do template, por escape de entidade.
 
 ## §6. As chaves de ambiente
 
@@ -124,11 +134,14 @@ segundo faz o CTA apontar para `localhost`.
 | Peça | Onde | Credencial |
 |------|------|------------|
 | a gravação da linha | no processo da **API**, dentro da transação da mutação | de runtime |
+| a gravação da linha **global** (login, recuperação de senha) | no processo da **API**, em transação própria (`PENDENCIA_DE_EMAIL_PORT`) | de **sistema** |
 | o envio | no **worker** (`src/worker.ts`, serviço `worker` do compose) | de **sistema** |
 
 ⚠️ **O worker é um processo separado** porque ele precisa da credencial de
 sistema — a única que enxerga a linha global da outbox (o email de recuperação
-de senha). A API não tem (e não deve ter) esse acesso.
+de senha). A API não tem (e não deve ter) esse acesso na sessão de runtime; a
+gravação da linha global é a única exceção, e ela abre a transação de sistema
+sozinha.
 
 ## §8. Os gates
 
