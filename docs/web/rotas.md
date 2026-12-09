@@ -1,6 +1,6 @@
 # Catálogo de rotas — `apps/web`
 
-> Medido em **2026-12-07**. Fonte da verdade: o código de `apps/web/app/**`,
+> Medido em **2026-12-09**. Fonte da verdade: o código de `apps/web/app/**`,
 > `apps/web/lib/**` e `apps/web/components/**`. Este doc é **reference**
 > (Diátaxis): responde "o que é isto, exatamente?", não "como eu faço X?".
 >
@@ -43,15 +43,16 @@ O guard de `/admin/*` é compartilhado e **distingue três causas** —
 
 | Rota | Arquivo | Server ou Client | O que faz | Guard |
 |---|---|---|---|---|
-| `/users` | `apps/web/app/users/page.tsx` | Server Component | Lista os usuários da empresa (`GET /users?limit=20`), cada um como card (nome, e-mail e a versão `v{n}`). Ações do cabeçalho: "Cadastrar usuário" e "Sair". **O card só é CLICÁVEL para quem administra em ALGUM escopo** (administrador do sistema **ou** DONO da empresa) — para os demais, é texto e não abre o detalhe. | `exigirSessao()` → `redirect('/login')`. `401` da API também vai ao login. |
+| `/users` | `apps/web/app/users/page.tsx` | Server Component | Lista os usuários do **escopo atual** (`GET /users?limit=20`): os membros da empresa quando há cookie `tenant_id`; sem ele, a base **inteira** para quem tem perfil global, e só a própria linha para quem não tem perfil global nem `users.read` — ver a nota abaixo. Cada um como card (nome, e-mail e a versão `v{n}`). Ações do cabeçalho: "Cadastrar usuário" e "Sair". **O card só é CLICÁVEL para quem administra em ALGUM escopo** (administrador do sistema **ou** DONO da empresa) — para os demais, é texto e não abre o detalhe. | `exigirSessao()` → `redirect('/login')`. `401` da API também vai ao login. |
 | `/empresa/nova` | `apps/web/app/empresa/nova/page.tsx` | Server Component | Cria a empresa; quem cria entra como gerente. | `exigirSessao()` → `redirect('/login')`. |
 | `/me/profile` | `apps/web/app/me/profile/page.tsx` | Server Component | Perfil do usuário logado e as permissões efetivas (read-only). | `obterMeuPerfil()`: sem sessão / `401` → login; `403` → "Acesso restrito"; `5xx`/timeout/rede → "Serviço indisponível". |
 | `/convite/[token]` | `apps/web/app/convite/[token]/page.tsx` | Server Component | Porta de entrada do convite. Sem sessão, manda para `/users/novo?convite=<token>`; com sessão, mostra o botão de aceitar. | Token precisa casar `ehTokenDeConvite` (64 hex); fora disso, "Convite inválido". |
 
-> ⚠️ `/me/profile` **usa o mesmo dono** das três respostas do guard de §1: o
-> `catch` da página (`apps/web/app/me/profile/page.tsx:49`) devolve
-> `telaDaFalhaDeLeitura(erro)` — `403` é "Acesso restrito", não login — e só
-> `me === null` (sem sessão / `401`) faz `redirect('/login')`.
+> ⚠️ `/me/profile` usa a **mesma tabela e as mesmas telas** do guard de §1, mas em
+> classificação **separada** (`telaDaFalhaDeLeitura` em
+> `apps/web/app/me/profile/page.tsx:49`, não `vereditoDoPerfil()`): `403` é
+> "Acesso restrito", não login, e só `me === null` (sem sessão / `401`) faz
+> `redirect('/login')`. As respostas hoje coincidem, mas não há dono único.
 >
 > ⚠️ O link da listagem para `/users/[id]` existe para quem administra em
 > ALGUM escopo — o **administrador do sistema** e o **DONO** da empresa. Para

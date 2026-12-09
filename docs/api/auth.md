@@ -172,26 +172,36 @@ O `forgot-password` tem um terceiro throttler, `'envio'` (chave
 `(IP, destinatário)`): nem o global nem o do login protegem o **envio**, que é
 barato e viraria enxurrada de email na caixa de uma pessoa.
 
+⚠️ **O `forgot-password` tem ainda um limite por destinatário, que não depende
+de IP** — `LIMITE_DE_EMAILS_POR_DESTINATARIO = 3` por hora, com **recusa
+silenciosa** (resposta idêntica, nunca `429`). É ele que segura quem varia o IP;
+o detalhe está em §3.
+
 ### §4.1 Lockout por conta — o `423`
 
 O `429` conta **requisições** de um par `(IP, e-mail)`; o lockout conta
-**falhas da conta**. São dois controles diferentes, e o segundo é o que o NIST
-SP 800-63B pede (5 tentativas **por conta**): o `login-lockout.port.ts`
-registra a medida no guard real — 10 IPs distintos × 5 tentativas contra a
-mesma conta passavam 50 de 50 pelo `429`.
+**falhas por e-mail normalizado** — de conta existente ou não. São dois
+controles diferentes, e o segundo é o que o NIST SP 800-63B pede (5 tentativas
+**por conta**): o `login-lockout.port.ts` registra a medida no guard real — 10
+IPs distintos × 5 tentativas contra a mesma conta passavam 50 de 50 pelo `429`.
 
 | Peça | Valor | Onde |
 |---|---|---|
 | Limite | `LIMITE_DE_TENTATIVAS_DE_LOGIN = 5` falhas | `domain/ports/login-lockout.port.ts` |
 | Janela | `JANELA_DE_LOCKOUT_DE_LOGIN_MS = 15 min` | idem |
-| Chave | e-mail **normalizado** (trim + lowercase) | idem |
+| Chave | e-mail **normalizado** (trim + lowercase) por `Email.create` no login; o port recebe o valor já normalizado | `auth-use-cases.ts` |
 | Resposta | `423` (`ContaBloqueadaException`), **antes** de conferir a senha | `auth-use-cases.ts` |
 
-A contagem é **atômica** (dois logins errados simultâneos contam 2), a janela
-expirada conta como zero, e o **sucesso zera o contador** — sem isso o lockout
-seria uma arma: um atacante travaria a conta da vítima de graça. O evento
+A contagem é **atômica** (dois logins errados simultâneos contam 2) e a janela
+expirada conta como zero. Zeram o contador o **login bem-sucedido** e o
+`POST /auth/reset-password`. Quem **destrava** a conta é a expiração da janela de
+15 min — ou o reset de senha, que chama `limpar`: enquanto a janela não expira, o
+`423` sai **antes** de conferir a senha, e nem a vítima consegue produzir o
+sucesso — quem repete 5 falhas a cada janela mantém a conta travada. O `limpar`
+do login evita só o acúmulo de falhas antigas. O evento
 `ContaBloqueadaEvent` (construído em `domain/travamento-de-conta.ts`) é o que
-dispara o email de aviso.
+dispara o email de aviso — e ele só sai quando a conta **existe** e a contagem
+chega a 5, uma vez.
 
 ### §4.2 Login em dispositivo novo
 
@@ -199,9 +209,10 @@ dispara o email de aviso.
 ainda não visto e, quando é, devolve o `LoginEmDispositivoNovoEvent` (que vira
 email). O banco guarda só o **SHA-256** do user-agent (`user_devices`) — nunca
 o user-agent em claro, que é fingerprint de navegador; o nome que aparece no
-email é o user-agent **encurtado** (corte depois do primeiro `)`, teto de 80
-caracteres). ⚠️ O user-agent é **falsificável**: o aviso é informacional, não
-um segundo fator.
+email é o user-agent **encurtado** (corte no primeiro `;` **depois** do primeiro
+`)`; sem `;` depois do `)`, o user-agent vai inteiro; sem `)`, o corte é no
+primeiro `;` — tudo limitado pelo teto de 80 caracteres). ⚠️ O user-agent é
+**falsificável**: o aviso é informacional, não um segundo fator.
 
 ## §5. Configuração
 
@@ -238,10 +249,13 @@ está no registro (`refresh_tokens`), e:
 - um `jti` **já revogado** que reaparece é **replay** — e derruba a sessão da
   conta (com uma janela de 30 s para o uso concorrente, que não é ataque).
 
-O que continua **sem** revogação: o **soft-delete** não derruba sessão viva. E
-o que **passou** a derrubar: `POST /auth/reset-password` **revoga todas as
-sessões** da conta (`revogarTodosDoUsuario`), além de invalidar os outros
-tokens de recuperação pendentes. O desenho inteiro está no
+O que continua **sem** revogação: o **soft-delete** não revoga os tokens
+emitidos — mas `POST /auth/refresh` é **recusado (401)** para conta apagada
+(`renovar()` recarrega o usuário), então a sessão morre na próxima renovação; o
+access token stateless ainda vale até expirar (15 min). E o que **passou** a
+derrubar: `POST /auth/reset-password` **revoga todas as sessões** da conta
+(`revogarTodosDoUsuario`), além de invalidar os outros tokens de recuperação
+pendentes. O desenho inteiro está no
 [ADR-0007](../adr/0007-refresh-token-revogavel.md).
 
 ## Ver Também

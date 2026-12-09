@@ -36,7 +36,9 @@
 - **Erros**: RFC 7807 (Problem Details) — `type`, `title`, `status`, `detail`,
   `instance`, `code`, `traceId` (`global-exception.filter.ts:59-68`).
 - **Guards**: nenhum de rota. O `ThrottlerGuard` global (registrado via
-  `APP_GUARD` em `app.module.ts:83`) **aplica-se** — ver §6.
+  `APP_GUARD` em `app.module.ts:213`) **aplica-se**, com o **teto próprio** de
+  600/min da rota (`@Throttle` em `health.controller.ts`) e não o global de
+  100/min — ver §6.
 
 ## §2. Endpoints
 

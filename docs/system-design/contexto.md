@@ -128,7 +128,7 @@ flowchart TB
 | **API** | build de `apps/api/Dockerfile` | API HTTP NestJS sobre Fastify, com os 7 bounded contexts | [`docs/api/`](../api/) |
 | **Dados** | `postgres:16-alpine` (por digest) | Banco único; fonte de registro do sistema | [`docs/system-design/dados.md`](./dados.md) |
 | **Fila** | `redis:7.4-alpine` (por digest) | Broker do BullMQ, **só** fila: AOF ligado e `noeviction`, para um job confirmado não sumir | [`docs/system-design/dados-email.md`](./dados-email.md) |
-| **Worker** | build de `apps/api/Dockerfile` (`node dist/worker.js`) | Processo separado que lê a outbox com a **credencial de sistema**, enfileira e envia por SMTP; em dev o destino é o `mailpit` do `docker-compose.dev.yml` | [`docs/api/mail.md`](../api/mail.md) · [ADR-0014](../adr/0014-email-transacional.md) |
+| **Worker** | build de `apps/api/Dockerfile` (`node dist/worker.js`) | Processo separado que lê a outbox com a **credencial de sistema**, enfileira e envia por SMTP; ⚠️ em dev só a `api` aponta para o `mailpit` — o `worker` **não** está no `docker-compose.dev.yml`, então herda o serviço base (`target: prod`, `env_file: .env.production`) e usa o `SMTP_*` de lá — não o `mailpit` | [`docs/api/mail.md`](../api/mail.md) · [ADR-0014](../adr/0014-email-transacional.md) |
 | **Coletor** | `otel/opentelemetry-collector-contrib:0.103.0` | Recebe OTLP, aplica sampling, exporta | [`docs/runbooks/observabilidade.md`](../runbooks/observabilidade.md) |
 | **Traces** | `grafana/tempo:2.5.0` | Guarda os traces | idem |
 | **Métricas** | `prom/prometheus:v2.54.1` | Scrape as métricas do coletor | idem |

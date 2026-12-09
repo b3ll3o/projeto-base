@@ -80,7 +80,7 @@ Quando precisar compartilhar código entre apps:
 - ❌ Versão fixa (`"1.2.3"`) — usar caret (`"^1.2.3"`) para permitir patches
 - ❌ Deps duplicadas (mesmo pacote, versões diferentes) — resolver via `pnpm dedupe`
 
-> **Uma exceção, desde 2026-11-23.** `@playwright/test` era a **única**
+> **A exceção (o `effect`) existe desde 2026-11-23.** `@playwright/test` era a **única**
 > violação da regra acima (fixado em `1.60.0`, sem caret). O pin era
 > **acidental** — nasceu na instalação da suíte e2e, sem comentário nem motivo em
 > commit ou PR — e nada dependia dele: não há imagem do Playwright no repo, não
@@ -188,7 +188,7 @@ O catálogo completo está em
 [`MONOREPO-scriptarios.md`](./MONOREPO-scriptarios.md) — **35 scripts**,
 medidos em 2026-12-07 com
 `node -p "Object.keys(require('./package.json').scripts).length"` → `35`.
-A tabela desta seção lista **5** deles; os outros **30** vivem só no
+A tabela desta seção lista **7** deles (em 5 linhas); os outros **28** vivem só no
 [`MONOREPO-scriptarios.md`](./MONOREPO-scriptarios.md) — é lá que cada um tem
 o seu "para quê".
 

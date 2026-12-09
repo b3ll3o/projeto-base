@@ -166,6 +166,7 @@ de métricas que o app derivado escolher.
 |---|---|---|
 | Rate limit global | **100 req/min** por IP (`THROTTLE_LIMIT`, `THROTTLE_TTL_MS`) — o balde é **por rota** (`generateKey` inclui classe e handler) | `app.module.ts` (`LIMITE_GLOBAL_POR_MINUTO`, `JANELA_GLOBAL_MS`) |
 | Rate limit de login | **5/min** por `(IP, e-mail)` — throttler **nomeado** `'login'`, que se **soma** ao global (o `@Throttle` da rota saiu) | `auth/infrastructure/http/throttle-do-login.ts` |
+| Rate limit de envio | **5/h** (`LIMITE_ENVIO_POR_HORA`) por `(IP, destinatário)` no `POST /api/v1/auth/forgot-password` — throttler **nomeado** `'envio'`, que se **soma** ao global | `auth/infrastructure/http/throttle-do-envio.ts` |
 | CORS | lista `ALLOWED_ORIGINS`; em produção o bootstrap **aborta** se só houver o default de dev | `main.ts:80-91` |
 | Security headers | helmet, com CSP restritiva (a API é JSON pura: `script-src 'none'`) | `main.ts:48-71` |
 | Redação de log | `authorization`, `cookie` e `idempotency-key` redigidos | `app.module.ts` (`REDACT_PATHS`) |
@@ -249,6 +250,8 @@ Duas réplicas da API dobram as conexões abertas.
 | **Grafana** | só a visualização | ninguém |
 | **Redis** | a fila para de aceitar job: nenhum email sai | a **outbox** no Postgres — a linha é a fonte, e o claim que ficou órfão volta para a fila depois de 5 min |
 | **Worker** | ninguém envia email; as linhas da outbox acumulam | a outbox; o worker retoma de onde parou |
+| **API** | o `web` segue de pé — o healthcheck dele é local (`/api/health` do Next não chama a API) — e cada leitura que depende da API vira tela de falha: "Serviço indisponível" onde decide o guard de `/admin/*` e `/me/profile`, e o alerta "Não foi possível carregar a lista" em `/users` ([`rotas.md`](../web/rotas.md) §1 e §3); `/api/v1/health` fica inalcançável | o `web` (mostra a falha); a outbox acumula o que ninguém enfileirou |
+| **Web** | ninguém vê a UI; a API e o worker seguem funcionando — o `depends_on` é do `web` para a `api` (`service_healthy`) e só ordena a subida | ninguém: é a borda |
 
 > **A degradação é assimétrica de propósito:** o banco é o ponto único do
 > **dado**, e todo o resto é derivado dele. A consequência é que **tolerar a

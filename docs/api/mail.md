@@ -18,8 +18,9 @@
 - **O que ele é**: o BC que transforma "a conta foi criada" em "o email
   saiu".
 - **Quem o aciona**: (a) a camada de application de outro BC, publicando o
-  evento de domínio; (b) o BC `auth`, pelo `PENDENCIA_DE_EMAIL_PORT` — o
-  caminho do login, que **não tem mutação** para ser atômica com ele (ver §7).
+  evento de domínio; (b) o BC `auth`, pelo `PENDENCIA_DE_EMAIL_PORT` — os
+  caminhos do login e da recuperação de senha, que **não têm mutação** para ser
+  atômica com ele (ver §3 e §7).
 - **O que ele entrega**: uma linha em `email_outbox` — e nada mais. O
   **envio** é do worker, em outro processo.
 - **Content-Type**: não se aplica (sem HTTP).

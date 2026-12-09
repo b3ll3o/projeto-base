@@ -231,7 +231,7 @@ A ordem importa: **quem recusa primeiro** define o que o cliente vê.
 
 | # | Guard | Onde | O que recusa |
 |---|---|---|---|
-| 1 | `ThrottlerGuard` | global (`APP_GUARD`) | mais de 100 req/min por IP (`THROTTLE_LIMIT`) — e **5/min por `(IP, e-mail)`** no login (throttler nomeado `'login'`) |
+| 1 | `ThrottlerGuard` | global (`APP_GUARD`) | mais de 100 req/min por IP (`THROTTLE_LIMIT`) — **5/min por `(IP, e-mail)`** no login (throttler nomeado `'login'`) e **`LIMITE_ENVIO_POR_HORA` (5/h) por `(IP, destinatário)`** no envio do `POST /api/v1/auth/forgot-password` (throttler nomeado `'envio'`) |
 | 2 | `JwtAuthGuard` | por rota | token ausente/inválido/expirado; `@Public()` abre a rota |
 | 3 | `PermissionsGuard` | por rota | falta a chave de permissão do perfil efetivo |
 | 4 | `FeatureFlagGuard` | por rota | a flag está desligada → **404 genérico**, não 403 |
