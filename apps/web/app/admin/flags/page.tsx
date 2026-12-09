@@ -40,7 +40,7 @@ import { Botao } from '@/components/ui/botao';
 import { CabecalhoPagina } from '@/components/ui/cabecalho-pagina';
 import { Container } from '@/components/ui/container';
 import { CabecalhoTabela, CelulaTabela, Tabela } from '@/components/ui/tabela';
-import { exigirAdminDoSistema } from '../guard-admin';
+import { exigirAdminDoSistema, telaDaFalhaDeLeitura } from '../guard-admin';
 import { definirFeatureFlag, listarFeatureFlags } from '../../../lib/flags';
 import { CLASSE_CHECKBOX } from '@/components/ui/campo';
 
@@ -63,7 +63,12 @@ export default async function AdminFeatureFlagsPage(): Promise<React.JSX.Element
   const guarda = await exigirAdminDoSistema();
   if (guarda.bloqueio) return guarda.tela;
 
-  const flags = await listarFeatureFlags();
+  let flags;
+  try {
+    flags = await listarFeatureFlags();
+  } catch (erro) {
+    return telaDaFalhaDeLeitura(erro);
+  }
 
   async function alternar(formData: FormData): Promise<void> {
     'use server';
@@ -109,7 +114,11 @@ export default async function AdminFeatureFlagsPage(): Promise<React.JSX.Element
               <CelulaTabela>
                 <form action={alternar} className="flex items-center gap-2">
                   <input type="hidden" name="chave" value={f.chave} />
+                  <label className="sr-only" htmlFor={`flag-${f.chave}`}>
+                    {f.chave} — {f.ativada ? 'ligada' : 'desligada'}
+                  </label>
                   <input
+                    id={`flag-${f.chave}`}
                     // O nome acessível carrega o ESTADO, não a ação. Era
                     // "Ativar <chave>" nos dois estados: descrevia o que o botão
                     // faria, e quem navega por leitor de tela não tinha como

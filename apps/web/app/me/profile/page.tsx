@@ -12,8 +12,7 @@ import { CabecalhoSecao } from '@/components/ui/cabecalho-secao';
 import { CabecalhoPagina } from '@/components/ui/cabecalho-pagina';
 import { Container } from '@/components/ui/container';
 import { obterMeuPerfil } from '../../../lib/perfil';
-import { ApiError } from '../../../lib/api-client';
-import { ServicoIndisponivel } from '../../admin/guard-admin';
+import { telaDaFalhaDeLeitura } from '../../admin/guard-admin';
 
 export const dynamic = 'force-dynamic';
 
@@ -43,10 +42,11 @@ export default async function MeProfilePage(): Promise<React.JSX.Element> {
   try {
     me = await obterMeuPerfil();
   } catch (erro) {
-    if (erro instanceof ApiError && (erro.status === 401 || erro.status === 403)) {
-      redirect('/login');
-    }
-    return ServicoIndisponivel();
+    // ⚠️ O 403 ia para o LOGIN, contra o que o comentário acima promete: quem
+    // tem sessão e falta permissão caía num login que não resolve nada. A
+    // tabela é a do guard — 401 → login, 403 → "Acesso restrito", 5xx e rede
+    // → serviço fora com retry.
+    return telaDaFalhaDeLeitura(erro);
   }
   if (me === null) {
     redirect('/login');

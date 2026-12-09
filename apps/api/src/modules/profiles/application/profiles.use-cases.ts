@@ -47,6 +47,7 @@ import {
 import { UserNotFoundException } from '../../users/domain/exceptions/user.exceptions.js';
 import { UserId } from '../../users/domain/value-objects/user-id.vo.js';
 import type { User } from '../../users/domain/user.aggregate.js';
+import { registrosDeAuditoria } from '../../users/application/registros-de-auditoria.js';
 
 const loggerEscalacao = new Logger('ProfilePrivilegeEscalation');
 
@@ -368,7 +369,12 @@ export class ProfileUseCases {
     }
     const agora = new Date();
     profile.deletar(null, agora);
-    await this.profileRepo.delete(profile.id(), ator.tenantId);
+    // ⚠️ OS EVENTOS SÃO PUXADOS UMA VEZ (`pullEvents` esvazia o agregado): sem
+    // isto o `ProfileDeletedEvent` nunca era publicado, o handler
+    // `profile-deleted` nunca era acionado e o email de exclusão não saía.
+    const eventos = profile.pullEvents();
+    const emails = await this.publicarEmails(eventos, ator.tenantId);
+    await this.profileRepo.delete(profile.id(), ator.tenantId, emails);
     await this.cache.invalidateAll();
   }
 
@@ -796,6 +802,14 @@ export class UserProfileUseCases {
         }
       }
       const gravado = await this.memberships.atribuirPerfil(userId, ator.tenantId, profileIdStr);
+      // ⚠️ ESTE RAMO NÃO DEIXA TRILHA, e não é por esquecimento: a troca de
+      // perfil POR EMPRESA é mudança de privilégio tanto quanto a global, mas
+      // `users_history.entity_id` é o uuid do USUÁRIO com unique
+      // (entity_id, version) — uma linha aqui colidiria com a trilha do
+      // próprio usuário, e um id composto não é uuid. O conserto é coluna
+      // `entity_name` (ou tabela de histórico de membership) + migration, e
+      // o dono é quem fizer essa migration. MEDIDO: `atribuirPerfil` grava
+      // em `tenant_memberships` e nenhuma linha de histórico é escrita.
       // `false` = a pessoa não é membro, ou o perfil é de outra empresa. Os
       // dois casos NÃO são distinguidos para o chamador (expor qual deles é
       // entregaria a existência de um perfil alheio), e ambos são 403.
@@ -861,7 +875,16 @@ export class UserProfileUseCases {
     // do email é o da mutação.
     const eventos = user.pullEvents();
     const emails = await this.publicarEmails(eventos, ator.tenantId);
-    await this.userRepo.save(user, user.loadedVersion(), ator.tenantId, undefined, emails);
+    // ⚠️ A TROCA DE PERFIL É UMA MUDANÇA DE PRIVILÉGIO, e ela precisa deixar
+    // linha na trilha: o `save` ia com `auditoria: undefined`, e a troca de
+    // perfil respondia 200 sem NENHUM registro no `users_history`.
+    await this.userRepo.save(
+      user,
+      user.loadedVersion(),
+      ator.tenantId,
+      { historico: registrosDeAuditoria(user, eventos) },
+      emails,
+    );
     await this.cache.invalidateUser(userId);
   }
 

@@ -49,6 +49,11 @@ export interface ProfileRepositoryPort {
    */
   list(tenantId: string | null): Promise<Profile[]>;
   save(profile: Profile, emails?: readonly PendingEmail[]): Promise<Profile>;
-  /** Mesmo `tenantId` de `findById`: o escopo da sessão que apaga. */
-  delete(id: ProfileId, tenantId: string | null): Promise<void>;
+  /**
+   * Mesmo `tenantId` de `findById`: o escopo da sessão que apaga.
+   *
+   * ⚠️ Os `emails` vão na MESMA transação do `delete` (ED8), como no `save`:
+   * sem eles, o `ProfileDeletedEvent` publicado não virava linha na outbox.
+   */
+  delete(id: ProfileId, tenantId: string | null, emails?: readonly PendingEmail[]): Promise<void>;
 }

@@ -223,10 +223,16 @@ export class PrismaProfileRepository implements ProfileRepositoryPort {
     return profile;
   }
 
-  async delete(id: ReturnType<typeof makeProfileId>, tenantId: string | null): Promise<void> {
-    await comEscopoDeEmpresa(this.prisma, tenantId, (tx) =>
-      tx.profile.delete({ where: { id: id.value } }),
-    );
+  async delete(
+    id: ReturnType<typeof makeProfileId>,
+    tenantId: string | null,
+    emails?: readonly PendingEmail[],
+  ): Promise<void> {
+    await comEscopoDeEmpresa(this.prisma, tenantId, async (tx) => {
+      await tx.profile.delete({ where: { id: id.value } });
+      // ⚠️ O EMAIL É GRAVADO NA MESMA TRANSAÇÃO DO PERFIL (ED8).
+      await gravaEmailsNaOutbox(tx, emails ?? []);
+    });
   }
 
   private toDomain(

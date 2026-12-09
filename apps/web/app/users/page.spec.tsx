@@ -57,8 +57,8 @@ vi.mock('../../lib/api-client', () => {
     revogarRefreshToken: vi.fn(),
     ApiClient: class {
       constructor(_config: unknown) {}
-      get<T>(): Promise<T> {
-        return get() as Promise<T>;
+      get<T>(caminho: string): Promise<T> {
+        return get(caminho) as Promise<T>;
       }
     },
   };
@@ -67,6 +67,8 @@ vi.mock('../../lib/api-client', () => {
 vi.mock('./actions', () => ({ sair: vi.fn() }));
 
 const { default: Page } = await import('./page');
+
+const SEM_CURSOR = { searchParams: Promise.resolve({}) };
 
 const PAGINA = {
   users: [{ id: 'u1', nome: 'Dona Da Empresa', email: 'dona@exemplo.dev', version: 3 }],
@@ -92,7 +94,7 @@ describe('users — a listagem só é clicável pelo ADMINISTRADOR DO SISTEMA', 
   it('para o administrador do sistema, a pessoa abre o detalhe', async () => {
     obterMeuPerfilGlobal.mockResolvedValue({ isAdmin: true });
 
-    render(await Page());
+    render(await Page(SEM_CURSOR));
 
     expect(screen.getByRole('link', { name: /Dona Da Empresa/ })).toHaveAttribute(
       'href',
@@ -106,7 +108,7 @@ describe('users — a listagem só é clicável pelo ADMINISTRADOR DO SISTEMA', 
     obterMeuPerfilGlobal.mockResolvedValue({ isAdmin: false });
     obterMeuPerfil.mockResolvedValue({ isAdmin: true });
 
-    render(await Page());
+    render(await Page(SEM_CURSOR));
 
     expect(screen.getByRole('link', { name: /Dona Da Empresa/ })).toHaveAttribute(
       'href',
@@ -118,7 +120,7 @@ describe('users — a listagem só é clicável pelo ADMINISTRADOR DO SISTEMA', 
     obterMeuPerfilGlobal.mockResolvedValue({ isAdmin: false });
     obterMeuPerfil.mockResolvedValue({ isAdmin: false });
 
-    render(await Page());
+    render(await Page(SEM_CURSOR));
 
     expect(screen.queryByRole('link', { name: /Dona Da Empresa/ })).not.toBeInTheDocument();
     expect(screen.getByText('Dona Da Empresa')).toBeInTheDocument();
@@ -127,7 +129,7 @@ describe('users — a listagem só é clicável pelo ADMINISTRADOR DO SISTEMA', 
   it('a leitura do perfil que falha NÃO derruba a listagem — e ela AVISA que não deu', async () => {
     obterMeuPerfilGlobal.mockRejectedValue(new Error('500 Internal Server Error'));
 
-    render(await Page());
+    render(await Page(SEM_CURSOR));
 
     expect(screen.getByText('Dona Da Empresa')).toBeInTheDocument();
     expect(screen.queryByRole('link', { name: /Dona Da Empresa/ })).not.toBeInTheDocument();
@@ -140,11 +142,60 @@ describe('users — a listagem só é clicável pelo ADMINISTRADOR DO SISTEMA', 
     );
   });
 
+  // A listagem pede `limit=20`: com mais gente, `nextCursor` vem preenchido e
+  // a tela afirmava "20 usuários cadastrados" — uma contagem que MENTE.
+  it('com nextCursor, a tela diz que há mais e oferece a próxima página', async () => {
+    obterMeuPerfilGlobal.mockResolvedValue({ isAdmin: true });
+    get.mockResolvedValue({
+      users: [{ id: 'u1', nome: 'Dona Da Empresa', email: 'dona@exemplo.dev', version: 3 }],
+      nextCursor: 'u1',
+    });
+
+    render(await Page(SEM_CURSOR));
+
+    expect(screen.queryByText('1 usuário cadastrado')).not.toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Próxima página' })).toHaveAttribute(
+      'href',
+      '/users?cursor=u1',
+    );
+  });
+
+  it('o cursor da URL chega ao pedido', async () => {
+    obterMeuPerfilGlobal.mockResolvedValue({ isAdmin: true });
+
+    render(await Page({ searchParams: Promise.resolve({ cursor: 'abc' }) }));
+
+    expect(get).toHaveBeenCalledWith('/users?limit=20&cursor=abc');
+  });
+
+  it('cursor repetido na URL é ignorado — a API recusaria `a,b` com 400', async () => {
+    obterMeuPerfilGlobal.mockResolvedValue({ isAdmin: true });
+
+    render(await Page({ searchParams: Promise.resolve({ cursor: ['a', 'b'] }) }));
+
+    expect(get).toHaveBeenCalledWith('/users?limit=20');
+  });
+
+  // Na SEGUNDA página, `nextCursor: null` prova só que a página acabou — não
+  // que a lista inteira foi lida. "5 usuários cadastrados" seria mentira.
+  it('a partir da segunda página a contagem não afirma o total', async () => {
+    obterMeuPerfilGlobal.mockResolvedValue({ isAdmin: true });
+    get.mockResolvedValue({
+      users: [{ id: 'u1', nome: 'Dona Da Empresa', email: 'dona@exemplo.dev', version: 3 }],
+      nextCursor: null,
+    });
+
+    render(await Page({ searchParams: Promise.resolve({ cursor: 'u1' }) }));
+
+    expect(screen.queryByText('1 usuário cadastrado')).not.toBeInTheDocument();
+    expect(screen.getByText('Mostrando 1 usuário nesta página')).toBeInTheDocument();
+  });
+
   it('quem NÃO administra em nenhum escopo não recebe aviso — a resposta da API É o veredito', async () => {
     obterMeuPerfilGlobal.mockResolvedValue({ isAdmin: false });
     obterMeuPerfil.mockResolvedValue({ isAdmin: false });
 
-    render(await Page());
+    render(await Page(SEM_CURSOR));
 
     // A API respondeu, e a resposta é "não é admin" — nada a avisar. O aviso
     // é para quando a RESPOSTA não veio.

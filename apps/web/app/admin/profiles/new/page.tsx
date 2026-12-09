@@ -15,7 +15,7 @@ import { CabecalhoPagina } from '@/components/ui/cabecalho-pagina';
 import { Campo } from '@/components/ui/campo';
 import { Container } from '@/components/ui/container';
 import { criarPerfil, listarPermissoes } from '../../../../lib/perfil';
-import { exigirAdmin } from '../../guard-admin';
+import { exigirAdmin, telaDaFalhaDeLeitura } from '../../guard-admin';
 import { CLASSE_CHECKBOX } from '@/components/ui/campo';
 
 export const dynamic = 'force-dynamic';
@@ -39,7 +39,12 @@ export default async function NewProfilePage(): Promise<React.JSX.Element> {
   // é admin (MEDIDO nos e2e F10/F11/F12 — ver o cabeçalho de guard-admin.tsx).
   if (guarda.bloqueio) return guarda.tela;
 
-  const catalogo = await listarPermissoes();
+  let catalogo;
+  try {
+    catalogo = await listarPermissoes();
+  } catch (erro) {
+    return telaDaFalhaDeLeitura(erro);
+  }
 
   async function create(formData: FormData): Promise<void> {
     'use server';

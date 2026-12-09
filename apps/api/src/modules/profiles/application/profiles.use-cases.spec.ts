@@ -24,7 +24,12 @@ import type { EventPublisherPort } from '../../../shared/domain/event-publisher.
 import { Profile } from '../domain/profile.aggregate.js';
 import { profileSlug } from '../domain/value-objects/profile-slug.vo.js';
 import type { ProfileRepositoryPort } from '../domain/ports/profile-repository.port.js';
-import type { UserRepositoryPort } from '../../users/domain/ports/user-repository.port.js';
+import type {
+  UserRepositoryPort,
+  AuditoriaDaEscritaDoUsuario,
+} from '../../users/domain/ports/user-repository.port.js';
+import type { DomainEvent } from '../../../shared/domain/domain-event.js';
+import type { PendingEmail } from '../../../shared/domain/pending-email.js';
 import type { TenantMembershipRepositoryPort } from '../../tenancy/domain/ports/tenant-membership-repository.port.js';
 import { UserProfileCacheService } from '../../../shared/infrastructure/security/user-profile-cache.service.js';
 import {
@@ -86,11 +91,15 @@ class InMemoryProfileRepo implements ProfileRepositoryPort {
     this.#store.set(profile.id().value, profile);
     return profile;
   }
+  /** Os emails que o ÚLTIMO `delete` recebeu — é o que prova a ED8 no apagar. */
+  ultimosEmailsDoDelete: readonly PendingEmail[] | undefined = undefined;
   async delete(
     id: ReturnType<typeof import('../domain/value-objects/profile-id.vo.js').profileId>,
     tenantId: string | null,
+    emails?: readonly PendingEmail[],
   ): Promise<void> {
     this.escoposPedidos.push(tenantId);
+    this.ultimosEmailsDoDelete = emails;
     this.#store.delete(id.value);
   }
   /** helper p/ testes */
@@ -127,9 +136,12 @@ class InMemoryUserRepo implements UserRepositoryPort {
    * enviada é a versão LIDA do banco, e não a suposição `version() - 1`.
    */
   ultimoExpectedVersion: number | null = null;
+  /** A auditoria que o ÚLTIMO save recebeu — é o que prova a trilha na escrita. */
+  ultimaAuditoria: AuditoriaDaEscritaDoUsuario | undefined = undefined;
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  async save(user: User, expectedVersion: number): Promise<any> {
+  async save(user: User, expectedVersion: number, _tenantId?: any, auditoria?: any): Promise<any> {
     this.ultimoExpectedVersion = expectedVersion;
+    this.ultimaAuditoria = auditoria;
     this.#store.set(user.id().value, user);
     return user;
   }
@@ -237,8 +249,27 @@ class InMemoryMembershipRepo implements TenantMembershipRepositoryPort {
   }
 }
 
-function publicadorQueNaoTemHandler(): EventPublisherPort {
-  return { publicar: async () => [] };
+/**
+ * O publicador que REGISTRA o que foi publicado e devolve um email por
+ * evento — sem handler nenhum, o `[]` de antes não deixava afirmar que o
+ * email CHEGOU ao repositório (era o defeito que a ED8 existe para fechar).
+ */
+function publicadorQueNaoTemHandler(): EventPublisherPort & { eventos: DomainEvent[] } {
+  const eventos: DomainEvent[] = [];
+  return {
+    eventos,
+    publicar: async (publicados: readonly DomainEvent[]) => {
+      eventos.push(...publicados);
+      return publicados.map((evento) => ({
+        id: `email-${evento.eventName}`,
+        template: 'perfil-excluido',
+        destinatario: { email: 'gerente@exemplo.com', nome: null },
+        payload: {},
+        criadoEm: new Date('2026-01-01T00:00:00Z'),
+        reference: evento.eventName,
+      }));
+    },
+  };
 }
 
 describe('ProfileUseCases', () => {
@@ -246,19 +277,15 @@ describe('ProfileUseCases', () => {
   let users: InMemoryUserRepo;
   let cache: UserProfileCacheService;
   let uc: ProfileUseCases;
+  let publicador: EventPublisherPort & { eventos: DomainEvent[] };
   const T0 = new Date('2026-01-01T00:00:00Z');
 
   beforeEach(() => {
     repo = new InMemoryProfileRepo();
     users = new InMemoryUserRepo();
     cache = new UserProfileCacheService();
-    uc = new ProfileUseCases(
-      repo,
-      users,
-      cache,
-      new InMemoryMembershipRepo(users),
-      publicadorQueNaoTemHandler(),
-    );
+    publicador = publicadorQueNaoTemHandler();
+    uc = new ProfileUseCases(repo, users, cache, new InMemoryMembershipRepo(users), publicador);
   });
 
   describe('criar', () => {
@@ -356,6 +383,20 @@ describe('ProfileUseCases', () => {
   });
 
   describe('deletar', () => {
+    it('publica o evento de exclusão e leva o email ao delete', async () => {
+      const created = await uc.criar({ slug: 'custom', name: 'Custom' }, ATOR_ADMIN);
+      users.count = 0;
+      publicador.eventos.length = 0;
+
+      await uc.deletar(created.id, ATOR_ADMIN);
+
+      // O handler `profile-deleted` só é alcançável se o evento for publicado:
+      // sem `pullEvents()` aqui, ele nunca era acionado e o email não saía.
+      expect(publicador.eventos.map((e) => e.eventName)).toEqual(['profiles.profile.deleted.v2']);
+      expect(repo.ultimosEmailsDoDelete).toHaveLength(1);
+      expect(repo.ultimosEmailsDoDelete?.[0]).toMatchObject({ template: 'perfil-excluido' });
+    });
+
     it('deleta profile comum sem users', async () => {
       const created = await uc.criar({ slug: 'custom', name: 'Custom' }, ATOR_ADMIN);
       users.count = 0;
@@ -799,6 +840,21 @@ describe('UserProfileUseCases — atribuir profile admin (#97)', () => {
     expect(persistido.version()).toBe(5);
     expect(users.ultimoExpectedVersion).toBe(5);
     expect(users.ultimoExpectedVersion).not.toBe(persistido.version() - 1);
+  });
+
+  // A troca de perfil é uma MUDANÇA DE PRIVILÉGIO: sem a linha na trilha, um
+  // admin que promote alguém não deixa registro nenhum (MEDIDO: o `save` ia
+  // com `auditoria: undefined`).
+  it('a troca de perfil leva a AUDITORIA do usuário na mesma escrita', async () => {
+    const comum = Profile.criar({ slug: 'viewer', name: 'Visualizador', agora: new Date() });
+    repo.prime(comum);
+    users.prime(userComProfile(ALVO_ID, null));
+
+    await uc.atribuirProfileAoUser(ALVO_ID, comum.id().value, ATOR_ADMIN);
+
+    // A fixture cria o usuário por `User.criar`, então o agregado ainda
+    // carrega o `created` — o que a troca de perfil acrescenta é o `UPDATE`.
+    expect(users.ultimaAuditoria?.historico.at(-1)).toMatchObject({ operation: 'UPDATE' });
   });
 
   // ─── A1.2: auto-atribuição só de subconjunto ─────────────────────────────

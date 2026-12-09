@@ -25,7 +25,7 @@ import {
   trocarPermissoes,
   atualizarPerfil,
 } from '../../../../lib/perfil';
-import { exigirAdmin } from '../../guard-admin';
+import { exigirAdmin, telaDaFalhaDeLeitura } from '../../guard-admin';
 import { CLASSE_CHECKBOX } from '@/components/ui/campo';
 
 export const dynamic = 'force-dynamic';
@@ -45,14 +45,20 @@ export default async function AdminProfileDetailPage({
 
   const { slug } = await params;
 
-  const [profile, catalogo] = await Promise.all([
-    // pt-BR: `null` = o slug não existe (a função só devolve isso nesse caso) e
-    // vira `notFound()`. Token expirado, 500 e rede caída PROPAGAM — o antigo
-    // `.catch(() => null)` transformava os três na mesma tela de "não encontrado",
-    // um erro de servidor vestindo a roupa do 404.
-    obterPerfilPorSlug(slug),
-    listarPermissoes(),
-  ]);
+  let profile: Awaited<ReturnType<typeof obterPerfilPorSlug>>;
+  let catalogo: Awaited<ReturnType<typeof listarPermissoes>>;
+  try {
+    [profile, catalogo] = await Promise.all([
+      // pt-BR: `null` = o slug não existe (a função só devolve isso nesse caso) e
+      // vira `notFound()`. Token expirado, 500 e rede caída PROPAGAM — o antigo
+      // `.catch(() => null)` transformava os três na mesma tela de "não encontrado",
+      // um erro de servidor vestindo a roupa do 404.
+      obterPerfilPorSlug(slug),
+      listarPermissoes(),
+    ]);
+  } catch (erro) {
+    return telaDaFalhaDeLeitura(erro);
+  }
   if (profile === null) {
     notFound();
   }
