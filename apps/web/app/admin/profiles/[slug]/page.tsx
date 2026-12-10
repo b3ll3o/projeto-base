@@ -4,14 +4,15 @@
 // metadados (slug, name, isAdmin, isSystem) e a lista de permissões.
 // Form simples para togglar permissões (Server Action).
 //
-// pt-BR (#97): a URL continua sendo `[slug]` — é o que o admin digita e o que
-// fica nos links — mas o slug é RESOLVIDO para o UUID antes de qualquer
-// mutação. Antes, o slug ia cru pro path de um `:id` que a API faz por
-// `findById`, e a página dava 404 sempre. O catálogo de permissões vem de
+// pt-BR (#97): a URL continua sendo `[slug]` — é o que o admin digita — mas o
+// slug é RESOLVIDO para o UUID antes de qualquer mutação. Antes, o slug ia
+// cru pro path de um `:id` que a API faz por `findById`, e a página dava 404
+// sempre. A lista aponta para o ID (ver `perfilDoSegmento`). O catálogo de permissões vem de
 // `GET /admin/permissions` (antes era uma lista hardcoded que envelhecia
 // junto com a API) e as permissões atuais vêm do próprio `ProfileDetail`.
 
 import type * as React from 'react';
+import type { ProfileDetail, ProfileSummary } from '@projeto/shared-types';
 import { notFound } from 'next/navigation';
 import { revalidatePath } from 'next/cache';
 import { Botao } from '@/components/ui/botao';
@@ -20,11 +21,15 @@ import { CabecalhoPagina } from '@/components/ui/cabecalho-pagina';
 import { Campo } from '@/components/ui/campo';
 import { Container } from '@/components/ui/container';
 import {
+  obterPerfil,
   obterPerfilPorSlug,
+  listarPerfis,
   listarPermissoes,
+  rotuloDaEmpresa,
   trocarPermissoes,
   atualizarPerfil,
 } from '../../../../lib/perfil';
+import { ApiError } from '../../../../lib/api-client';
 import { exigirAdmin, telaDaFalhaDeLeitura } from '../../guard-admin';
 import { CLASSE_CHECKBOX } from '@/components/ui/campo';
 
@@ -32,6 +37,51 @@ export const dynamic = 'force-dynamic';
 
 interface PageProps {
   params: Promise<{ slug: string }>;
+}
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/**
+ * O perfil do segmento da URL — que é o SLUG (o que o admin digita) ou o ID
+ * (o que a lista aponta).
+ *
+ * O ID entrou porque o slug se REPETE entre empresas: o admin de SISTEMA vê
+ * os perfis de todas, e "Gerente" existe em cada uma — pelo slug, o "Editar
+ * perfil" do card da ACME abriria o da GLOBEX. O slug continua valendo para
+ * o link digitado, e só quando é de UM perfil só na lista.
+ *
+ * ⚠️ O VO do slug aceita `^[a-z0-9]+(?:-[a-z0-9]+)*$` até 40 caracteres, e um
+ * UUID (36) passa: um perfil pode ter slug em forma de UUID. Por isso o 404
+ * do ID CAI NO SLUG — sem esse ramo, esse perfil seria inalcançável.
+ */
+/** O que o segmento da URL resolveu: o perfil, e a dona dele quando a lista a traz. */
+type PerfilDoSegmento = { profile: ProfileDetail; dona: ProfileSummary | undefined };
+
+async function perfilDoSegmento(segmento: string): Promise<PerfilDoSegmento | null> {
+  if (!UUID.test(segmento)) return obterPerfilPorSlug(segmento);
+  try {
+    const profile = await obterPerfil(segmento);
+    // A dona é RÓTULO, e a lista pode falhar: o perfil e as permissões são o
+    // que a tela promete, e uma falha da lista não pode trocar o perfil por
+    // "Serviço indisponível".
+    const dona = await listarPerfis()
+      .then((lista) => lista.find((p) => p.id === segmento))
+      .catch(() => undefined);
+    return { profile, dona };
+  } catch (erro) {
+    // Não é ID de ninguém: pode ser um slug em forma de UUID. `null` é o "não
+    // existe" que a página transforma em `notFound()` — o mesmo contrato de
+    // `obterPerfilPorSlug`.
+    //
+    // ⚠️ O 403 CAI NO SLUG pelo mesmo caminho: para a sessão de empresa, um ID
+    // de perfil de outra empresa respondia 403 e um ID inexistente 404 — a
+    // diferença de status é um oráculo de existência. O slug só resolve o que
+    // a lista da sessão já mostra, então os dois terminam em `notFound()`.
+    if (erro instanceof ApiError && (erro.status === 403 || erro.status === 404)) {
+      return obterPerfilPorSlug(segmento);
+    }
+    throw erro;
+  }
 }
 
 export default async function AdminProfileDetailPage({
@@ -45,23 +95,26 @@ export default async function AdminProfileDetailPage({
 
   const { slug } = await params;
 
-  let profile: Awaited<ReturnType<typeof obterPerfilPorSlug>>;
+  let resolvido: PerfilDoSegmento | null;
   let catalogo: Awaited<ReturnType<typeof listarPermissoes>>;
   try {
-    [profile, catalogo] = await Promise.all([
+    [resolvido, catalogo] = await Promise.all([
       // pt-BR: `null` = o slug não existe (a função só devolve isso nesse caso) e
       // vira `notFound()`. Token expirado, 500 e rede caída PROPAGAM — o antigo
       // `.catch(() => null)` transformava os três na mesma tela de "não encontrado",
       // um erro de servidor vestindo a roupa do 404.
-      obterPerfilPorSlug(slug),
+      perfilDoSegmento(slug),
       listarPermissoes(),
     ]);
   } catch (erro) {
     return telaDaFalhaDeLeitura(erro);
   }
-  if (profile === null) {
+  if (resolvido === null) {
     notFound();
   }
+  // A dona do perfil: o `ProfileDetail` não traz empresa, e depois de um F5 ou
+  // de um link colado nada na tela diria de qual empresa é este perfil.
+  const { profile, dona } = resolvido;
 
   const atribuidas = new Set(profile.permissions);
 
@@ -105,7 +158,7 @@ export default async function AdminProfileDetailPage({
     const name = String(formData.get('name') ?? '');
     const description = String(formData.get('description') ?? '').trim();
     await atualizarPerfil(profile!.id, { name, description });
-    revalidatePath(`/admin/profiles/${profile!.slug}`);
+    revalidatePath(`/admin/profiles/${slug}`);
     revalidatePath('/admin/profiles');
   }
 
@@ -117,7 +170,7 @@ export default async function AdminProfileDetailPage({
     // Sem `error.tsx` no app, quem vê isso é a página de erro genérica do Next —
     // a garantia é a de não haver "salvo" falso, não a de exibir a mensagem.
     await trocarPermissoes(profile!.id, profile!.permissions, desejadas);
-    revalidatePath(`/admin/profiles/${profile!.slug}`);
+    revalidatePath(`/admin/profiles/${slug}`);
     revalidatePath('/admin/profiles');
   }
 
@@ -129,6 +182,7 @@ export default async function AdminProfileDetailPage({
           <>
             <code>{profile.slug}</code> · versão{' '}
             <span className="tabular-nums">{profile.version}</span>
+            {dona === undefined ? null : ` · ${rotuloDaEmpresa(dona.tenantId, dona.tenantName)}`}
           </>
         }
       />

@@ -68,7 +68,9 @@ export default async function NewProfilePage(): Promise<React.JSX.Element> {
       ...(permissionKeys.length > 0 ? { initialPermissions: permissionKeys } : {}),
     });
 
-    redirect(`/admin/profiles/${criado.slug}`);
+    // O destino é o ID: o slug se repete entre empresas, e pelo slug a tela
+    // de detalhe abriria o perfil de outra empresa.
+    redirect(`/admin/profiles/${criado.id}`);
   }
 
   return (

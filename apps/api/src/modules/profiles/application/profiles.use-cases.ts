@@ -16,6 +16,7 @@ import { profileId } from '../domain/value-objects/profile-id.vo.js';
 import { profileSlug } from '../domain/value-objects/profile-slug.vo.js';
 import {
   PROFILE_REPOSITORY_PORT,
+  type PerfilListado,
   type ProfileRepositoryPort,
 } from '../domain/ports/profile-repository.port.js';
 import {
@@ -129,9 +130,15 @@ export type ProfileSummary = {
   isSystem: boolean;
   description: string | null;
   permissionCount: number;
+  /** A empresa dona — `null` = perfil de SISTEMA. */
+  tenantId: string | null;
+  /** O nome da empresa dona — é o que agrupa a lista do admin de SISTEMA. */
+  tenantName: string | null;
 };
 
-export type ProfileDetail = ProfileSummary & {
+// O detalhe é de UM perfil e não traz a empresa: a lista é a única leitura que
+// compara donas. A tela de detalhe busca o nome na lista que ela já tem.
+export type ProfileDetail = Omit<ProfileSummary, 'tenantId' | 'tenantName'> & {
   permissions: string[];
   createdAt: string;
   updatedAt: string;
@@ -203,11 +210,16 @@ export class ProfileUseCases {
     // sistema entregava o UUID dos perfis das DUAS empresas, e o UUID é o passo
     // 1 de qualquer escalada que passe depois por uma rota que não cheque
     // DONA.
-    const profiles = await this.profileRepo.list(ator.tenantId);
+    //
+    // shortcut: para o ator do bucket de SISTEMA que não é admin, `list(null)`
+    // lê a base inteira (perfis e nomes de todas as empresas) e o recorte é só
+    // o `.filter` abaixo — não vaza hoje, e a leitura é rara. Quando o port
+    // ganhar um recorte "só o global", filtrar no banco.
+    const listados = await this.profileRepo.list(ator.tenantId);
     const visiveis = ehAdministradorDeSistema(ator)
-      ? profiles
-      : profiles.filter((p) => p.tenantId() === ator.tenantId);
-    return visiveis.map((p) => this.toSummary(p));
+      ? listados
+      : listados.filter(({ profile }) => profile.tenantId() === ator.tenantId);
+    return visiveis.map((listado) => this.toSummary(listado));
   }
 
   async obterPorId(id: string, ator: AtorAutenticado): Promise<ProfileDetail> {
@@ -378,7 +390,9 @@ export class ProfileUseCases {
     await this.cache.invalidateAll();
   }
 
-  toSummary(p: Profile): ProfileSummary {
+  /** O par `profile` + `tenantName` do repositório: o nome não vem solto, então
+   *  nenhum chamador consegue afirmar que o perfil é de outra empresa. */
+  toSummary({ profile: p, tenantName }: PerfilListado): ProfileSummary {
     return {
       id: p.id().value,
       slug: p.slug().value,
@@ -387,12 +401,20 @@ export class ProfileUseCases {
       isSystem: p.isSystem(),
       description: p.descricao(),
       permissionCount: p.authorizations().count(),
+      tenantId: p.tenantId(),
+      tenantName,
     };
   }
 
   toDetail(p: Profile): ProfileDetail {
     return {
-      ...this.toSummary(p),
+      id: p.id().value,
+      slug: p.slug().value,
+      name: p.nome().value,
+      isAdmin: p.isAdmin(),
+      isSystem: p.isSystem(),
+      description: p.descricao(),
+      permissionCount: p.authorizations().count(),
       permissions: p.authorizations().toLista(),
       createdAt: p.createdAt().toISOString(),
       updatedAt: p.updatedAt().toISOString(),

@@ -14,7 +14,9 @@
 // e não há `DELETE /admin/users/:id/profile` — as três davam 404 em tempo
 // de execução com a suíte verde. O `:id` de tudo aqui é UUID; o slug que o
 // admin digita na URL entra só por `obterPerfilPorSlug`, que o resolve
-// antes de chamar a API.
+// antes de chamar a API. A página de detalhe chama `obterPerfil` direto
+// quando o segmento da URL é um UUID — é o que a lista aponta, porque o
+// slug se repete entre empresas.
 
 import { cache } from 'react';
 import { ApiClient, ApiError, baseUrlDaApi } from './api-client';
@@ -202,6 +204,82 @@ const lerPerfilGlobal = cache(async (accessToken: string): Promise<MeProfileDto 
   }
 });
 
+/**
+ * O rótulo da dona de um perfil — o que a tela mostra no lugar do nome cru.
+ *
+ * Não-falsificável: o nome da empresa é texto livre, e uma empresa chamada
+ * "Sistema" não pode virar o bucket global. `tenantName` nulo com `tenantId`
+ * preenchido (empresa não legível na sessão) mostra o id.
+ */
+export function rotuloDaEmpresa(tenantId: string | null, tenantName: string | null): string {
+  return tenantId === null ? 'Sistema (global)' : `Empresa: ${tenantName ?? tenantId}`;
+}
+
+/** Os perfis de uma empresa (ou do sistema) na lista. */
+export interface GrupoDePerfis {
+  /** A empresa dona — `null` = perfis de SISTEMA. */
+  tenantId: string | null;
+  titulo: string;
+  perfis: ProfileSummary[];
+}
+
+/**
+ * Agrupa a lista por empresa: o admin de SISTEMA vê os perfis de TODAS, e
+ * toda empresa nasce com os mesmos três ("Gerente", "Coordenador",
+ * "Funcionário") — sem o grupo, N cards iguais sem dizer de quem são.
+ *
+ * O sistema vem primeiro (é o bucket da sessão de quem administra a
+ * plataforma) e as empresas seguem por nome. A chave é o `tenantId`, não o
+ * nome: duas empresas chamadas "ACME" são duas empresas — e quando os nomes
+ * colidem, o id entra no título para as duas não virarem seções idênticas.
+ *
+ * shortcut: `tenantName` nulo com `tenantId` preenchido (a empresa não é
+ * legível na sessão) mostra o id como título da seção; hoje inalcançável nas
+ * duas leituras, porque a policy deixa a sessão de sistema ler todas as
+ * empresas e a de empresa só a si mesma.
+ */
+export function agruparPerfisPorEmpresa(perfis: readonly ProfileSummary[]): GrupoDePerfis[] {
+  const grupos = new Map<string | null, GrupoDePerfis>();
+  for (const perfil of perfis) {
+    const chave = perfil.tenantId;
+    const grupo = grupos.get(chave) ?? {
+      tenantId: perfil.tenantId,
+      titulo: rotuloDaEmpresa(perfil.tenantId, perfil.tenantName),
+      perfis: [],
+    };
+    grupo.perfis.push(perfil);
+    grupos.set(chave, grupo);
+  }
+  const ordenados = [...grupos.values()].sort((a, b) => {
+    if (a.tenantId === null) return b.tenantId === null ? 0 : -1;
+    if (b.tenantId === null) return 1;
+    return a.titulo.localeCompare(b.titulo, 'pt-BR') || a.tenantId.localeCompare(b.tenantId);
+  });
+  // O sufixo pode CRIAR uma colisão (uma empresa chamada literalmente
+  // "ACME (<id>)"), então ela é recalculada. Cada grupo é sufixado no máximo
+  // uma vez, e dois títulos que terminam no próprio id nunca são iguais: o
+  // laço acaba, e acaba sem título repetido.
+  const comSufixo = new Set<string>();
+  for (;;) {
+    const repetidos = new Set(
+      ordenados.map((g) => g.titulo).filter((t, i, todos) => todos.indexOf(t) !== i),
+    );
+    if (repetidos.size === 0) break;
+    for (const grupo of ordenados) {
+      if (
+        grupo.tenantId !== null &&
+        repetidos.has(grupo.titulo) &&
+        !comSufixo.has(grupo.tenantId)
+      ) {
+        grupo.titulo = `${grupo.titulo} (${grupo.tenantId})`;
+        comSufixo.add(grupo.tenantId);
+      }
+    }
+  }
+  return ordenados;
+}
+
+/** A lista de perfis da sessão. */
 export async function listarPerfis(): Promise<ProfileSummary[]> {
   const client = await getClient();
   return client.get<ProfileSummary[]>('/admin/profiles');
@@ -214,17 +292,49 @@ export async function obterPerfil(id: string): Promise<ProfileDetail> {
 }
 
 /**
+ * O perfil que a referência aponta: o ID, ou o slug quando ele é de UM perfil
+ * só.
+ *
+ * Mais de um perfil com o mesmo slug é AMBÍGUO, e não "o primeiro": o slug se
+ * repete entre empresas e a lista do admin de SISTEMA traz todas. Pegar o
+ * primeiro abriria o perfil de uma empresa arbitrária com os formulários de
+ * escrita prontos.
+ */
+export function resolverPerfilNaLista(
+  perfis: readonly ProfileSummary[],
+  referencia: string,
+): ProfileSummary | undefined {
+  const porId = perfis.find((p) => p.id === referencia);
+  if (porId !== undefined) return porId;
+  const porSlug = perfis.filter((p) => p.slug === referencia);
+  return porSlug.length === 1 ? porSlug[0] : undefined;
+}
+
+/**
  * Resolve o slug da URL (`/admin/profiles/[slug]`) no UUID que a API exige.
  * Devolve `null` se o slug não existir — a página traduz para `notFound()`.
  *
  * `null` e não `throw`: o "não existe" é uma resposta legítima desta função,
  * e a página é quem decide virar 404. Um `Error` puro escapava de qualquer
  * `catch` que procurasse `ApiError`, e o 404 virava 500.
+ *
+ * `null` também quando o slug é de MAIS de um perfil (o slug se repete entre
+ * empresas): a página escolhe pelo ID.
+ *
+ * Devolve também a DONA — o item da lista que o resolveu, com `tenantId` e
+ * `tenantName`. O `ProfileDetail` não traz empresa, e a tela de detalhe diz
+ * de qual empresa é o perfil; a lista é lida UMA vez por render.
  */
-export async function obterPerfilPorSlug(slug: string): Promise<ProfileDetail | null> {
-  const perfil = (await listarPerfis()).find((p) => p.slug === slug);
-  if (perfil === undefined) return null;
-  return obterPerfil(perfil.id);
+export async function obterPerfilPorSlug(slug: string): Promise<PerfilComDona | null> {
+  const dona = resolverPerfilNaLista(await listarPerfis(), slug);
+  if (dona === undefined) return null;
+  return { profile: await obterPerfil(dona.id), dona };
+}
+
+/** O perfil e a empresa dona dele. */
+export interface PerfilComDona {
+  profile: ProfileDetail;
+  dona: ProfileSummary;
 }
 
 /**

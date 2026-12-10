@@ -377,6 +377,31 @@ describe('RLS — isolamento de empresa no Postgres (Fase 9)', () => {
     expect(ids).toEqual(expect.arrayContaining([perfilDaAcme, perfilDaGlobex, perfilGlobal]));
   });
 
+  // A lista agrupada lê o NOME da empresa junto (`include: { tenant: { select:
+  // { name: true } } }`): se a policy `tenants_leitura` deixar de devolver a
+  // própria empresa, todo item volta com `tenantName: null`, sem erro, e a
+  // tela titula a seção com o UUID cru. O e2e não pega isso — a app dele
+  // conecta com a URI do dono, que ignora RLS.
+  it('o nome da empresa vem no `include` — a sessão da ACME lê a PRÓPRIA, e só', async () => {
+    const linhas = await comEscopo(acmeId, async (tx) =>
+      tx.profile.findMany({ include: { tenant: { select: { name: true } } } }),
+    );
+
+    expect(linhas.find((p) => p.id === perfilDaAcme)?.tenant).toEqual({ name: 'acme' });
+    // O global não tem dona; o da GLOBEX não aparece.
+    expect(linhas.find((p) => p.id === perfilGlobal)?.tenant).toBeNull();
+    expect(linhas.map((p) => p.id)).not.toContain(perfilDaGlobex);
+  });
+
+  it('a credencial de SISTEMA lê o nome de TODAS as empresas', async () => {
+    const linhas = await comEscopoDeSistema(async (tx) =>
+      tx.profile.findMany({ include: { tenant: { select: { name: true } } } }),
+    );
+
+    expect(linhas.find((p) => p.id === perfilDaAcme)?.tenant).toEqual({ name: 'acme' });
+    expect(linhas.find((p) => p.id === perfilDaGlobex)?.tenant).toEqual({ name: 'globex' });
+  });
+
   // ── #118: a PROVA de que o bypass fechou ────────────────────────────────
   //
   // MEDIDO (issue #118): antes desta migration, uma sessão `app_runtime` que

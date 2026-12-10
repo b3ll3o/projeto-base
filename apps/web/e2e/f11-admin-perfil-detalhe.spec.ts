@@ -6,7 +6,7 @@
 // sobre um perfil que a API recusa alterar.
 
 import { expect, itensDaLista, plantarSessao, test } from './support/fixtures';
-import { prismaE2E, emailUnico } from './support/dados';
+import { criarEmpresa, prismaE2E, emailUnico } from './support/dados';
 import { exigirEstado } from './support/estado';
 import { semearAdmin, semearContaComPerfil, semearPerfil, semearQuaseAdmin } from './support/rbac';
 
@@ -61,6 +61,38 @@ test.describe('F11 — Detalhe de perfil (admin)', () => {
     await expect(page.locator('input[name="permissionKey"]')).toHaveCount(0);
     await expect(page.getByRole('button', { name: 'Salvar' })).toHaveCount(0);
     await expect(page.locator('li', { hasText: 'users.read' })).toHaveText(/Sim\b/);
+  });
+
+  // O ramo do ID só era testado com `obterPerfil` mockado: o contrato real
+  // (a API respondendo por `findById`) e a empresa na tela não tinham prova
+  // no browser.
+  test('o "Editar perfil" de ?perfil=<id> abre o detalhe pelo ID — e a tela diz a empresa', async ({
+    appUrl,
+    irPara,
+    page,
+  }) => {
+    const admin = await semearAdmin();
+    await plantarSessao(page, admin.tokens);
+    await criarEmpresa(admin.tokens.accessToken, 'ACME', 'acme-f11');
+    const globex = await criarEmpresa(admin.tokens.accessToken, 'Globex', 'globex-f11');
+    const daGlobex = await prismaE2E().profile.findFirstOrThrow({
+      where: { tenantId: globex.id, slug: 'gerente' },
+      select: { id: true, name: true },
+    });
+
+    await irPara(`/admin/profiles?perfil=${daGlobex.id}`);
+    await page.getByRole('link', { name: 'Editar perfil' }).click();
+
+    await expect(page).toHaveURL(new RegExp(`/admin/profiles/${daGlobex.id}$`));
+    await expect(
+      page.getByRole('heading', { level: 1, name: `Perfil: ${daGlobex.name}` }),
+    ).toBeVisible();
+    // Sem a empresa, quem chega por um link colado não sabe de quem é o perfil.
+    await expect(page.locator('main')).toContainText('Empresa: Globex');
+
+    // O slug "gerente" é de DUAS empresas: a tela não escolhe por conta própria.
+    const resposta = await page.goto(appUrl('/admin/profiles/gerente'));
+    expect(resposta?.status()).toBe(404);
   });
 
   test('quem não é admin vê "Acesso restrito" em vez do perfil', async ({ page, irPara }) => {

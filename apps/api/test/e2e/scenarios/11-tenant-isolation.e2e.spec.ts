@@ -345,7 +345,11 @@ describe('E2E 11 — isolamento entre empresas', () => {
       headers: acme.headers,
     });
     expect(lista.statusCode).toBe(200);
-    const items = JSON.parse(lista.body) as { id: string }[];
+    const items = JSON.parse(lista.body) as {
+      id: string;
+      tenantId: string | null;
+      tenantName: string | null;
+    }[];
 
     expect(items.map((p) => p.id)).toContain(daAcme.id);
     // ⚠️ A propriedade: perfil de outra empresa não aparece. E o GLOBAL também
@@ -353,6 +357,44 @@ describe('E2E 11 — isolamento entre empresas', () => {
     // deixar o global visível seria a outra ponta da escalada (o perfil `admin`
     // do seed é global).
     expect(items.map((p) => p.id)).not.toContain(daGlobex.id);
+    // A dona vem junto, e é a da PRÓPRIA empresa: sem o nome, a tela do
+    // admin de empresa titula a seção com o UUID cru. ⚠️ O limite: a app do
+    // e2e conecta com a URI do DONO (superusuário, RLS ignorada), então isto
+    // prova o CONTRATO, não a policy — quem mede a `tenants_leitura` é o
+    // `prisma-rls.integration.spec.ts`, com `app_runtime` de verdade.
+    const item = items.find((p) => p.id === daAcme.id);
+    expect(item?.tenantId).toBe(acme.empresa.id);
+    expect(item?.tenantName).toBe(acme.empresa.name);
+  });
+
+  it('o dono da ACME não lê o perfil da GLOBEX por ID', async () => {
+    const acme = await abrirEmpresa('acme');
+    const globex = await abrirEmpresa('globex');
+    const daGlobex = await perfilDaEmpresa(globex.empresa.id, 'gestor-globex', 'users.read');
+    const daAcme = await perfilDaEmpresa(acme.empresa.id, 'gestor-acme', 'users.read');
+
+    const leitura = await e2e.injetar({
+      method: 'GET',
+      url: `/api/v1/admin/profiles/${daGlobex.id}`,
+      headers: acme.headers,
+    });
+    // 403, e só: `exigePerfilDoEscopo` é o que este harness exercita — a app
+    // do e2e conecta com a URI do DONO (superusuário, RLS ignorada), então a
+    // policy `profiles_leitura` não devolve 404 aqui. Aceitar o 404 deixaria
+    // passar um "não encontrado" para todo mundo.
+    expect(leitura.statusCode).toBe(403);
+    // O corpo não pode carregar o perfil alheio: um erro que responde com o
+    // dado é um vazamento com status bonito.
+    expect(leitura.body).not.toContain('gestor-globex');
+    // E o CONTROLE: a leitura por ID continua funcionando para o próprio
+    // perfil — sem ele, um 403 para todo mundo passaria.
+    const propria = await e2e.injetar({
+      method: 'GET',
+      url: `/api/v1/admin/profiles/${daAcme.id}`,
+      headers: acme.headers,
+    });
+    expect(propria.statusCode).toBe(200);
+    expect(propria.body).toContain('gestor-acme');
   });
 
   it('o dono da ACME não renomeia o perfil da GLOBEX', async () => {

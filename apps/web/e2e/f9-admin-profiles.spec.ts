@@ -38,8 +38,8 @@
 // `apps/web/lib/usuarios.spec.ts`).
 
 import { expect, plantarEmpresa, plantarSessao, test } from './support/fixtures';
-import { semearContaComPerfil, semearPerfil, semearQuaseAdmin } from './support/rbac';
-import { criarEmpresa, emailUnico, parDeTokens, SENHA_DE_TESTE } from './support/dados';
+import { semearAdmin, semearContaComPerfil, semearPerfil, semearQuaseAdmin } from './support/rbac';
+import { criarEmpresa, emailUnico, parDeTokens, prismaE2E, SENHA_DE_TESTE } from './support/dados';
 
 test.describe('F9 — Listagem de perfis (admin)', () => {
   test('admin vê os perfis como cards clicáveis, e o card leva às pessoas do perfil', async ({
@@ -139,6 +139,40 @@ test.describe('F9 — Listagem de perfis (admin)', () => {
     await expect(pessoaCard).toHaveCount(1);
     await expect(pessoaCard.filter({ hasText: 'Dona Do F9' })).toHaveCount(1);
     await expect(pessoaCard.filter({ hasText: email })).toHaveCount(1);
+  });
+
+  // Toda empresa nasce com "gerente": sem o grupo e sem o ID no card, o admin
+  // de SISTEMA vê dois cards iguais e o clique abre o da empresa errada.
+  test('o admin de SISTEMA vê os perfis de duas empresas com o MESMO slug, agrupados por empresa', async ({
+    irPara,
+    page,
+  }) => {
+    const admin = await semearAdmin();
+    await plantarSessao(page, admin.tokens);
+    const acme = await criarEmpresa(admin.tokens.accessToken, 'ACME', 'acme-f9');
+    const globex = await criarEmpresa(admin.tokens.accessToken, 'Globex', 'globex-f9');
+    const gerenteDaAcme = await prismaE2E().profile.findFirstOrThrow({
+      where: { tenantId: acme.id, slug: 'gerente' },
+      select: { id: true },
+    });
+    const gerenteDaGlobex = await prismaE2E().profile.findFirstOrThrow({
+      where: { tenantId: globex.id, slug: 'gerente' },
+      select: { id: true },
+    });
+
+    await irPara('/admin/profiles');
+
+    const secao = (nome: string) =>
+      page.locator('section').filter({ has: page.getByRole('heading', { level: 2, name: nome }) });
+    await expect(secao('Empresa: ACME')).toBeVisible();
+    await expect(secao('Empresa: Globex')).toBeVisible();
+    // O MESMO slug nas duas — e cada card aponta para o SEU id.
+    await expect(
+      secao('Empresa: ACME').locator('a[href*="perfil="]').filter({ hasText: 'gerente' }),
+    ).toHaveAttribute('href', `/admin/profiles?perfil=${gerenteDaAcme.id}`);
+    await expect(
+      secao('Empresa: Globex').locator('a[href*="perfil="]').filter({ hasText: 'gerente' }),
+    ).toHaveAttribute('href', `/admin/profiles?perfil=${gerenteDaGlobex.id}`);
   });
 
   test('o clique numa pessoa do fim da lista ROLA a ficha para a viewport', async ({

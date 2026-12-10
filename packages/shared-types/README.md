@@ -59,8 +59,8 @@ para `./src/index.ts` (sem build: o workspace consome o TypeScript direto).
 
 | Tipo | O que representa |
 |---|---|
-| `ProfileSummary` | Item de `GET /admin/profiles`: `id`, `slug`, `name`, `isAdmin`, `isSystem`, `description`, `permissionCount`. |
-| `ProfileDetail` | `ProfileSummary` + `permissions`, `createdAt`, `updatedAt`, `version`. |
+| `ProfileSummary` | Item de `GET /admin/profiles`: `id`, `slug`, `name`, `isAdmin`, `isSystem`, `description`, `permissionCount`, `tenantId` (a empresa dona; `null` = perfil global), `tenantName` (o nome dela; `null` = perfil global **ou** empresa não legível na sessão). Os dois campos são **sempre** enviados na lista. |
+| `ProfileDetail` | `ProfileSummary` **sem** `tenantId`/`tenantName` + `permissions`, `createdAt`, `updatedAt`, `version`. **Não** é atribuível a `ProfileSummary`: o `Omit` tira campos obrigatórios. |
 | `MeProfileDto` | Resposta de `GET /me/profile`: `profileId`, `profileSlug`, `profileName`, `isAdmin`, `permissions`. Não existe `userId` nem objeto `profile` aninhado. |
 | `CreateProfileInputDto` | Entrada de `POST /admin/profiles`. **Sem** `isAdmin` — a API ignora o campo de propósito. |
 | `UpdateProfileInputDto` | Entrada de `PATCH /admin/profiles/:id`; `name` é obrigatório. |
@@ -119,8 +119,10 @@ awk '/export type \{/,/\} from/' packages/shared-types/src/index.ts | grep -oE '
 
 - **Um tipo, um dono.** Se o mesmo shape aparece no web e na api, ele mora
   aqui — em vez de ser reescrito nos dois lados.
-- **O `:id` de toda rota é UUID, não slug.** Nenhuma rota aceita slug; as
-  páginas web recebem slug na URL e resolvem via `apps/web/lib/perfil.ts`.
+- **O `:id` de toda rota é UUID, não slug.** Nenhuma rota aceita slug; a
+  lista web aponta o ID, e a página de detalhe aceita ID (com queda para o
+  slug em 400/403/404) ou slug — o slug só resolve quando é de um perfil só,
+  e a resolução é de `apps/web/lib/perfil.ts`.
 - **Nada de tipo sem rota por trás.** Tipo que a API nunca devolveu é removido,
   não corrigido — foi o que aconteceu com `AuthorizationOutputDto`,
   `SyncAuthorizationsInputDto` e `ProfileOutputDto`.

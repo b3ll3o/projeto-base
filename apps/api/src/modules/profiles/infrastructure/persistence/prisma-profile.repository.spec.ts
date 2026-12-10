@@ -94,10 +94,15 @@ type ProfileRow = {
 class FakePrisma {
   #profiles: ProfileRow[] = [];
   #authIds = 0;
+  /** As empresas do duplo: `id` → nome. É o que o `include: { tenant }` devolve. */
+  readonly empresas = new Map<string, string>();
   /** nº de transações abertas — a asserção de atomicidade olha aqui. */
   transacoesAbertas = 0;
   /** última chamada de `profile.create`, para as asserções de shape. */
   ultimaCreate: { data: Record<string, unknown> } | null = null;
+  /** última chamada de `profile.findMany`, para as asserções de shape. */
+  ultimoFindMany: { where?: { tenantId?: string | null }; include?: { tenant?: unknown } } | null =
+    null;
   /** força o próximo `authorization.createMany` a falhar (teste de rollback) */
   falharCreateMany = false;
 
@@ -154,14 +159,31 @@ class FakePrisma {
     // empresa do `list`), e antes ele IGNORAVA o argumento — um teste de
     // escopo escrito sobre este duplo seria verde com e sem o filtro, que é
     // verde que não prova nada. Reusa o mesmo predicado do `findFirst`.
-    findMany: async (args?: { where?: { tenantId?: string | null } }) => {
+    findMany: async (args?: {
+      where?: { tenantId?: string | null };
+      include?: { tenant?: unknown };
+    }) => {
       const alvo = args?.where;
+      this.ultimoFindMany = args ?? null;
       return this.#profiles
         .filter((p) => {
           if (alvo?.tenantId !== undefined && (p.tenantId ?? null) !== alvo.tenantId) return false;
           return true;
         })
-        .map((p) => ({ ...p }));
+        .map((p) => {
+          // O `include` é HONRADO: sem ele a linha volta sem `tenant`, como
+          // no Prisma. Um duplo que devolvesse a empresa sempre deixaria o
+          // teste verde com o `include` esquecido no repositório.
+          const pedido = args?.include?.tenant as { select?: Record<string, true> } | undefined;
+          if (pedido === undefined || p.tenantId == null) return { ...p };
+          const nome = this.empresas.get(p.tenantId);
+          if (nome === undefined) return { ...p, tenant: null };
+          // E o `select` também: `include: { tenant: true }` traz a empresa
+          // INTEIRA, e `select: { name: true }` só o nome. O duplo só conhece
+          // o nome, e o `id` é o que distingue os dois.
+          const empresa = { id: p.tenantId, name: nome };
+          return { ...p, tenant: pedido.select === undefined ? empresa : { name: empresa.name } };
+        });
     },
     create: async (args: { data: Record<string, unknown> }) => {
       this.ultimaCreate = args;
@@ -499,7 +521,56 @@ describe('PrismaProfileRepository', () => {
     await repo.save(Profile.criar({ slug: 'global-g', name: 'Global', agora: new Date() }));
 
     const daAcme = await repo.list('t-acme');
-    expect(daAcme.map((p) => p.slug().value)).toEqual(['acme-g']);
+    expect(daAcme.map((p) => p.profile.slug().value)).toEqual(['acme-g']);
+  });
+
+  // A lista precisa dizer de qual empresa é cada perfil: sem o nome, a tela
+  // do admin de SISTEMA mostra N perfis "Gerente" sem dizer de quem são.
+  it('list devolve o NOME da empresa de cada perfil — e null para o global', async () => {
+    await repo.save(
+      Profile.criar({ slug: 'acme-g', name: 'Acme', tenantId: 't-acme', agora: new Date() }),
+    );
+    await repo.save(Profile.criar({ slug: 'global-g', name: 'Global', agora: new Date() }));
+    fake.empresas.set('t-acme', 'ACME');
+
+    const list = await repo.list(null);
+
+    expect(list.map((p) => [p.profile.slug().value, p.tenantName]).sort()).toEqual([
+      ['acme-g', 'ACME'],
+      ['global-g', null],
+    ]);
+  });
+
+  it('list com EMPRESA também traz o nome dela — é o admin de empresa quem mais usa a tela', async () => {
+    await repo.save(
+      Profile.criar({ slug: 'acme-g', name: 'Acme', tenantId: 't-acme', agora: new Date() }),
+    );
+    fake.empresas.set('t-acme', 'ACME');
+
+    const list = await repo.list('t-acme');
+
+    expect(list.map((p) => [p.profile.tenantId(), p.tenantName])).toEqual([['t-acme', 'ACME']]);
+  });
+
+  it('a lista pede da empresa SÓ o nome — `include: { tenant: true }` traria a empresa inteira', async () => {
+    await repo.save(
+      Profile.criar({ slug: 'acme-g', name: 'Acme', tenantId: 't-acme', agora: new Date() }),
+    );
+    fake.empresas.set('t-acme', 'ACME');
+
+    await repo.list('t-acme');
+
+    expect(fake.ultimoFindMany?.include?.tenant).toEqual({ select: { name: true } });
+  });
+
+  it('empresa NÃO legível na sessão devolve o nome nulo — sem esconder o perfil', async () => {
+    await repo.save(
+      Profile.criar({ slug: 'acme-g', name: 'Acme', tenantId: 't-acme', agora: new Date() }),
+    );
+
+    const list = await repo.list(null);
+
+    expect(list.map((p) => [p.profile.tenantId(), p.tenantName])).toEqual([['t-acme', null]]);
   });
 
   it('findBySlug encontra por slug', async () => {
@@ -734,6 +805,25 @@ describe('PrismaProfileRepository', () => {
       await repo.findBySlug(p.slug(), 't-acme');
       await repo.list('t-acme');
       expect(fake.escopos()).toEqual(['t-acme', 't-acme']);
+    });
+
+    it('list do bucket de SISTEMA abre o escopo na CREDENCIAL de sistema', async () => {
+      // O `list(null)` é a leitura central da lista agrupada, e o bucket de
+      // SISTEMA é concedido pela CREDENCIAL (`current_user = 'app_system'`),
+      // não pelo valor do GUC: uma sessão de RUNTIME com `'*'` vê ZERO linhas
+      // e o admin de SISTEMA vê a lista vazia, sem erro.
+      //
+      // ⚠️ Por isso o duplo do sistema é OUTRO objeto. Com o MESMO `fake` dos
+      // dois lados, `comEscopoDeEmpresa(prisma, null)` e
+      // `comEscopo(prisma, escopoDoTenant(null))` escrevem `'*'` no mesmo
+      // `$queryRaw`, e asseverar o valor do GUC não distinguiria os dois.
+      const doSistema = new FakePrisma();
+      sistema.cliente = doSistema as never;
+
+      await repo.list(null);
+
+      expect(doSistema.escopos()).toEqual([ESCOPO_DE_SISTEMA]);
+      expect(fake.escopos()).toEqual([]);
     });
 
     it('save (UPDATE) abre o escopo da DONA do agregado, não um escopo qualquer', async () => {
