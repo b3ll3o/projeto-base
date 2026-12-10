@@ -204,6 +204,17 @@ const lerPerfilGlobal = cache(async (accessToken: string): Promise<MeProfileDto 
   }
 });
 
+/**
+ * O rótulo da dona de um perfil — o que a tela mostra no lugar do nome cru.
+ *
+ * Não-falsificável: o nome da empresa é texto livre, e uma empresa chamada
+ * "Sistema" não pode virar o bucket global. `tenantName` nulo com `tenantId`
+ * preenchido (empresa não legível na sessão) mostra o id.
+ */
+export function rotuloDaEmpresa(tenantId: string | null, tenantName: string | null): string {
+  return tenantId === null ? 'Sistema (global)' : `Empresa: ${tenantName ?? tenantId}`;
+}
+
 /** Os perfis de uma empresa (ou do sistema) na lista. */
 export interface GrupoDePerfis {
   /** A empresa dona — `null` = perfis de SISTEMA. */
@@ -219,7 +230,8 @@ export interface GrupoDePerfis {
  *
  * O sistema vem primeiro (é o bucket da sessão de quem administra a
  * plataforma) e as empresas seguem por nome. A chave é o `tenantId`, não o
- * nome: duas empresas chamadas "ACME" são duas empresas.
+ * nome: duas empresas chamadas "ACME" são duas empresas — e quando os nomes
+ * colidem, o id entra no título para as duas não virarem seções idênticas.
  *
  * shortcut: `tenantName` nulo com `tenantId` preenchido (a empresa não é
  * legível na sessão) mostra o id como título da seção; hoje inalcançável nas
@@ -232,28 +244,58 @@ export function agruparPerfisPorEmpresa(perfis: readonly ProfileSummary[]): Grup
     const chave = perfil.tenantId;
     const grupo = grupos.get(chave) ?? {
       tenantId: perfil.tenantId,
-      titulo: perfil.tenantId === null ? 'Sistema' : (perfil.tenantName ?? perfil.tenantId),
+      titulo: rotuloDaEmpresa(perfil.tenantId, perfil.tenantName),
       perfis: [],
     };
     grupo.perfis.push(perfil);
     grupos.set(chave, grupo);
   }
-  return [...grupos.values()].sort((a, b) => {
+  const ordenados = [...grupos.values()].sort((a, b) => {
     if (a.tenantId === null) return b.tenantId === null ? 0 : -1;
     if (b.tenantId === null) return 1;
     return a.titulo.localeCompare(b.titulo, 'pt-BR') || a.tenantId.localeCompare(b.tenantId);
   });
+  const repetidos = new Set(
+    ordenados.map((g) => g.titulo).filter((t, i, todos) => todos.indexOf(t) !== i),
+  );
+  for (const grupo of ordenados) {
+    if (grupo.tenantId !== null && repetidos.has(grupo.titulo)) {
+      grupo.titulo = `${grupo.titulo} (${grupo.tenantId})`;
+    }
+  }
+  return ordenados;
 }
 
-export async function listarPerfis(): Promise<ProfileSummary[]> {
+/** A lista de perfis da sessão — memoizada por requisição: a tela de detalhe
+ *  resolve o slug por ela E lê o rótulo da empresa nela. */
+export const listarPerfis = cache(async (): Promise<ProfileSummary[]> => {
   const client = await getClient();
   return client.get<ProfileSummary[]>('/admin/profiles');
-}
+});
 
 /** Detalhe por UUID. `id` NÃO é slug — a API faz `findById`. */
 export async function obterPerfil(id: string): Promise<ProfileDetail> {
   const client = await getClient();
   return client.get<ProfileDetail>(`/admin/profiles/${id}`);
+}
+
+/**
+ * O perfil que a referência aponta: o ID, ou o slug quando ele é de UM perfil
+ * só.
+ *
+ * Mais de um perfil com o mesmo slug é AMBÍGUO, e não "o primeiro": o slug se
+ * repete entre empresas e a lista do admin de SISTEMA traz todas. Pegar o
+ * primeiro abriria o perfil de uma empresa arbitrária com os formulários de
+ * escrita prontos.
+ */
+export function resolverPerfilNaLista(
+  perfis: readonly ProfileSummary[],
+  referencia: string,
+): ProfileSummary | undefined {
+  const porId = perfis.find((p) => p.id === referencia);
+  if (porId !== undefined) return porId;
+  const porSlug = perfis.filter((p) => p.slug === referencia);
+  return porSlug.length === 1 ? porSlug[0] : undefined;
 }
 
 /**
@@ -263,9 +305,12 @@ export async function obterPerfil(id: string): Promise<ProfileDetail> {
  * `null` e não `throw`: o "não existe" é uma resposta legítima desta função,
  * e a página é quem decide virar 404. Um `Error` puro escapava de qualquer
  * `catch` que procurasse `ApiError`, e o 404 virava 500.
+ *
+ * `null` também quando o slug é de MAIS de um perfil (o slug se repete entre
+ * empresas): a página escolhe pelo ID.
  */
 export async function obterPerfilPorSlug(slug: string): Promise<ProfileDetail | null> {
-  const perfil = (await listarPerfis()).find((p) => p.slug === slug);
+  const perfil = resolverPerfilNaLista(await listarPerfis(), slug);
   if (perfil === undefined) return null;
   return obterPerfil(perfil.id);
 }

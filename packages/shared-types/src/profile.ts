@@ -16,8 +16,9 @@
 // foram REMOVIDOS em vez de corrigidos: a API nunca devolveu um objeto de
 // autorização — permissões são `string[]` — e nunca teve PUT de sync.
 //
-// O `:id` de toda rota é **UUID**, não slug. Nenhuma rota aceita slug; as
-// páginas web recebem slug na URL e resolvem via `lib/perfil.ts`.
+// O `:id` de toda rota é **UUID**, não slug. Nenhuma rota aceita slug; a
+// lista web aponta o ID e a página de detalhe aceita ID ou slug (o slug só
+// resolve quando é de um perfil só), via `lib/perfil.ts`.
 
 import type { UUID, ISODateString } from './user.js';
 
@@ -32,7 +33,10 @@ export type ProfileSummary = {
   permissionCount: number;
   /** A empresa dona — `null` = perfil de SISTEMA. */
   tenantId: UUID | null;
-  /** O nome da empresa dona — é o que agrupa a lista do admin de SISTEMA. */
+  /**
+   * O nome da empresa dona — é o que agrupa a lista do admin de SISTEMA.
+   * `null` = perfil global **ou** empresa não legível na sessão.
+   */
   tenantName: string | null;
 };
 

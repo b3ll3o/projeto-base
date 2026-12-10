@@ -345,7 +345,11 @@ describe('E2E 11 — isolamento entre empresas', () => {
       headers: acme.headers,
     });
     expect(lista.statusCode).toBe(200);
-    const items = JSON.parse(lista.body) as { id: string }[];
+    const items = JSON.parse(lista.body) as {
+      id: string;
+      tenantId: string | null;
+      tenantName: string | null;
+    }[];
 
     expect(items.map((p) => p.id)).toContain(daAcme.id);
     // ⚠️ A propriedade: perfil de outra empresa não aparece. E o GLOBAL também
@@ -353,6 +357,29 @@ describe('E2E 11 — isolamento entre empresas', () => {
     // deixar o global visível seria a outra ponta da escalada (o perfil `admin`
     // do seed é global).
     expect(items.map((p) => p.id)).not.toContain(daGlobex.id);
+    // A dona vem junto, e é a da PRÓPRIA empresa: sem o nome, a tela do
+    // admin de empresa titula a seção com o UUID cru.
+    const item = items.find((p) => p.id === daAcme.id);
+    expect(item?.tenantId).toBe(acme.empresa.id);
+    expect(item?.tenantName).toBe(acme.empresa.name);
+  });
+
+  it('o dono da ACME não lê o perfil da GLOBEX por ID', async () => {
+    const acme = await abrirEmpresa('acme');
+    const globex = await abrirEmpresa('globex');
+    const daGlobex = await perfilDaEmpresa(globex.empresa.id, 'gestor-globex', 'users.read');
+
+    const leitura = await e2e.injetar({
+      method: 'GET',
+      url: `/api/v1/admin/profiles/${daGlobex.id}`,
+      headers: acme.headers,
+    });
+    // 403 (`exigePerfilDoEscopo`) ou 404 (a policy `profiles_leitura` já não
+    // devolve a linha): o que não pode é 200, nem um corpo com o perfil.
+    expect([403, 404]).toContain(leitura.statusCode);
+    // O corpo não pode carregar o perfil alheio: um erro que responde com o
+    // dado é um vazamento com status bonito.
+    expect(leitura.body).not.toContain('gestor-globex');
   });
 
   it('o dono da ACME não renomeia o perfil da GLOBEX', async () => {

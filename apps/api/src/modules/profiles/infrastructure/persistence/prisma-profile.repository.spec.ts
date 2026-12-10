@@ -100,6 +100,9 @@ class FakePrisma {
   transacoesAbertas = 0;
   /** última chamada de `profile.create`, para as asserções de shape. */
   ultimaCreate: { data: Record<string, unknown> } | null = null;
+  /** última chamada de `profile.findMany`, para as asserções de shape. */
+  ultimoFindMany: { where?: { tenantId?: string | null }; include?: { tenant?: unknown } } | null =
+    null;
   /** força o próximo `authorization.createMany` a falhar (teste de rollback) */
   falharCreateMany = false;
 
@@ -161,6 +164,7 @@ class FakePrisma {
       include?: { tenant?: unknown };
     }) => {
       const alvo = args?.where;
+      this.ultimoFindMany = args ?? null;
       return this.#profiles
         .filter((p) => {
           if (alvo?.tenantId !== undefined && (p.tenantId ?? null) !== alvo.tenantId) return false;
@@ -170,9 +174,15 @@ class FakePrisma {
           // O `include` é HONRADO: sem ele a linha volta sem `tenant`, como
           // no Prisma. Um duplo que devolvesse a empresa sempre deixaria o
           // teste verde com o `include` esquecido no repositório.
-          if (args?.include?.tenant === undefined || p.tenantId == null) return { ...p };
+          const pedido = args?.include?.tenant as { select?: Record<string, true> } | undefined;
+          if (pedido === undefined || p.tenantId == null) return { ...p };
           const nome = this.empresas.get(p.tenantId);
-          return { ...p, tenant: nome === undefined ? null : { name: nome } };
+          if (nome === undefined) return { ...p, tenant: null };
+          // E o `select` também: `include: { tenant: true }` traz a empresa
+          // INTEIRA, e `select: { name: true }` só o nome. O duplo só conhece
+          // o nome, e o `id` é o que distingue os dois.
+          const empresa = { id: p.tenantId, name: nome };
+          return { ...p, tenant: pedido.select === undefined ? empresa : { name: empresa.name } };
         });
     },
     create: async (args: { data: Record<string, unknown> }) => {
@@ -531,6 +541,38 @@ describe('PrismaProfileRepository', () => {
     ]);
   });
 
+  it('list com EMPRESA também traz o nome dela — é o admin de empresa quem mais usa a tela', async () => {
+    await repo.save(
+      Profile.criar({ slug: 'acme-g', name: 'Acme', tenantId: 't-acme', agora: new Date() }),
+    );
+    fake.empresas.set('t-acme', 'ACME');
+
+    const list = await repo.list('t-acme');
+
+    expect(list.map((p) => [p.profile.tenantId(), p.tenantName])).toEqual([['t-acme', 'ACME']]);
+  });
+
+  it('a lista pede da empresa SÓ o nome — `include: { tenant: true }` traria a empresa inteira', async () => {
+    await repo.save(
+      Profile.criar({ slug: 'acme-g', name: 'Acme', tenantId: 't-acme', agora: new Date() }),
+    );
+    fake.empresas.set('t-acme', 'ACME');
+
+    await repo.list(null);
+
+    expect(fake.ultimoFindMany?.include?.tenant).toEqual({ select: { name: true } });
+  });
+
+  it('empresa NÃO legível na sessão devolve o nome nulo — sem esconder o perfil', async () => {
+    await repo.save(
+      Profile.criar({ slug: 'acme-g', name: 'Acme', tenantId: 't-acme', agora: new Date() }),
+    );
+
+    const list = await repo.list(null);
+
+    expect(list.map((p) => [p.profile.tenantId(), p.tenantName])).toEqual([['t-acme', null]]);
+  });
+
   it('findBySlug encontra por slug', async () => {
     const p = Profile.criar({ slug: 'meu-slug', name: 'Meu Nome', agora: new Date() });
     await repo.save(p);
@@ -763,6 +805,15 @@ describe('PrismaProfileRepository', () => {
       await repo.findBySlug(p.slug(), 't-acme');
       await repo.list('t-acme');
       expect(fake.escopos()).toEqual(['t-acme', 't-acme']);
+    });
+
+    it('list do bucket de SISTEMA abre o escopo DE SISTEMA', async () => {
+      // O `list(null)` é a leitura central da lista agrupada: com o escopo da
+      // empresa, a policy devolve ZERO linhas e o admin de SISTEMA vê a lista
+      // vazia — sem erro e com a suíte verde.
+      fake.$queryRaw.mockClear();
+      await repo.list(null);
+      expect(fake.escopos()).toEqual([ESCOPO_DE_SISTEMA]);
     });
 
     it('save (UPDATE) abre o escopo da DONA do agregado, não um escopo qualquer', async () => {

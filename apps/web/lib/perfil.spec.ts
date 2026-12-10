@@ -69,6 +69,7 @@ const {
   obterMeuPerfilGlobal,
   obterPerfil,
   obterPerfilPorSlug,
+  resolverPerfilNaLista,
   revogarPermissao,
   trocarPermissoes,
 } = await import('./perfil');
@@ -360,6 +361,53 @@ describe('leitura de perfis', () => {
     clientMock.get.mockResolvedValueOnce([{ id: ID, slug: 'outro' }]);
     await expect(obterPerfilPorSlug(SLUG)).resolves.toBeNull();
   });
+
+  // O slug se repete entre empresas: toda empresa nasce com "gerente". Pegar o
+  // PRIMEIRO da lista abriria o perfil de uma empresa arbitrária — com os
+  // formulários de escrita prontos e nada na tela dizendo de quem ele é.
+  it('obterPerfilPorSlug devolve null quando o slug é de MAIS de um perfil', async () => {
+    clientMock.get.mockResolvedValueOnce([
+      { id: ID, slug: SLUG },
+      { id: '3f6a2b1c-0000-4000-8000-000000000002', slug: SLUG },
+    ]);
+
+    await expect(obterPerfilPorSlug(SLUG)).resolves.toBeNull();
+    // E NADA foi buscado por ID: o `null` é a decisão, não um 404 da API.
+    expect(callPaths('get')).toEqual([BASE]);
+  });
+});
+
+describe('resolverPerfilNaLista — a referência da URL', () => {
+  const lista: ProfileSummary[] = [
+    { id: ID, slug: SLUG },
+    { id: '3f6a2b1c-0000-4000-8000-000000000002', slug: 'gerente' },
+    { id: '3f6a2b1c-0000-4000-8000-000000000003', slug: 'gerente' },
+  ].map((p) => ({
+    name: p.slug,
+    isAdmin: false,
+    isSystem: false,
+    description: null,
+    permissionCount: 0,
+    tenantId: null,
+    tenantName: null,
+    ...p,
+  }));
+
+  it('o ID ganha do slug — é a chave que a lista aponta', () => {
+    expect(resolverPerfilNaLista(lista, ID)?.id).toBe(ID);
+  });
+
+  it('o slug vale quando é de UM perfil só', () => {
+    expect(resolverPerfilNaLista(lista, SLUG)?.id).toBe(ID);
+  });
+
+  it('o slug de MAIS de um perfil não resolve — ambíguo não é "o primeiro"', () => {
+    expect(resolverPerfilNaLista(lista, 'gerente')).toBeUndefined();
+  });
+
+  it('uma referência que não está na lista não resolve', () => {
+    expect(resolverPerfilNaLista(lista, 'nao-existe')).toBeUndefined();
+  });
 });
 
 describe('catálogo de permissões', () => {
@@ -597,7 +645,7 @@ describe('agruparPerfisPorEmpresa — a lista do admin de SISTEMA', () => {
   // Toda empresa nasce com "Gerente", "Coordenador" e "Funcionário": a lista
   // do admin de SISTEMA traz N vezes o mesmo perfil, e sem o grupo não dá
   // para saber de quem é cada card.
-  it('junta os perfis de cada empresa sob o nome dela, e os globais sob "Sistema"', () => {
+  it('junta os perfis de cada empresa sob o nome dela, e os globais sob "Sistema (global)"', () => {
     const grupos = agruparPerfisPorEmpresa([
       perfil({ id: 'p1', tenantId: ACME, tenantName: 'ACME' }),
       perfil({ id: 'p2', tenantId: GLOBEX, tenantName: 'Globex' }),
@@ -605,13 +653,17 @@ describe('agruparPerfisPorEmpresa — a lista do admin de SISTEMA', () => {
       perfil({ id: 'p4', slug: 'admin', name: 'Administrador' }),
     ]);
 
-    expect(grupos.map((g) => g.titulo)).toEqual(['Sistema', 'ACME', 'Globex']);
+    expect(grupos.map((g) => g.titulo)).toEqual([
+      'Sistema (global)',
+      'Empresa: ACME',
+      'Empresa: Globex',
+    ]);
     expect(grupos.map((g) => g.perfis.map((p) => p.id))).toEqual([['p4'], ['p1', 'p3'], ['p2']]);
   });
 
   // O nome é rótulo, não chave: duas empresas chamadas "ACME" são duas
   // empresas, e fundi-las esconderia os perfis de uma delas.
-  it('duas empresas de MESMO nome não se fundem', () => {
+  it('duas empresas de MESMO nome não se fundem — e o id desambigua o título', () => {
     const grupos = agruparPerfisPorEmpresa([
       perfil({ id: 'p1', tenantId: ACME, tenantName: 'ACME' }),
       perfil({ id: 'p2', tenantId: GLOBEX, tenantName: 'ACME' }),
@@ -621,5 +673,22 @@ describe('agruparPerfisPorEmpresa — a lista do admin de SISTEMA', () => {
     // A ordem entre empresas de mesmo nome é desempate por id — o que o
     // teste fixa é que cada uma ficou com o SEU perfil.
     expect(grupos.flatMap((g) => g.perfis.map((p) => p.id)).sort()).toEqual(['p1', 'p2']);
+    // E os títulos não são idênticos: duas seções "Empresa: ACME" lado a lado
+    // não dizem qual é qual.
+    expect(grupos.map((g) => g.titulo)).toEqual([
+      `Empresa: ACME (${GLOBEX})`,
+      `Empresa: ACME (${ACME})`,
+    ]);
+  });
+
+  // O nome da empresa é texto livre: uma empresa chamada "Sistema" não pode
+  // virar o bucket global, nem o título dela pode ser falsificável.
+  it('uma empresa chamada "Sistema" não se confunde com o bucket global', () => {
+    const grupos = agruparPerfisPorEmpresa([
+      perfil({ id: 'p1', tenantId: ACME, tenantName: 'Sistema' }),
+      perfil({ id: 'p2', slug: 'admin', name: 'Administrador' }),
+    ]);
+
+    expect(grupos.map((g) => g.titulo)).toEqual(['Sistema (global)', 'Empresa: Sistema']);
   });
 });

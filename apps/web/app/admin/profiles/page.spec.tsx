@@ -246,7 +246,7 @@ describe('admin/profiles — o drill-down do perfil', () => {
     expect(ficha?.textContent).not.toContain('ana@exemplo.dev');
   });
 
-  it('um slug que não existe volta para a grade de perfis — não é um 404', async () => {
+  it('um perfil que não existe volta para a grade de perfis — não é um 404', async () => {
     await renderCom({ perfil: 'nao-existe' });
 
     expect(screen.getByRole('heading', { name: 'Perfis de acesso' })).toBeInTheDocument();
@@ -259,13 +259,46 @@ describe('admin/profiles — o drill-down do perfil', () => {
     // ⚠️ O `?usuario=` sem `?perfil=` já era declarado; o perfil INEXISTENTE
     // (o perfil foi apagado, ou o link foi escrito errado) caía na grade
     // sem dizer nada — e a pessoa procurava o perfil sem saber que o
-    // endereço estava errado. A frase diz "não está nesta lista", e não
-    // "não existe": um link antigo traz o slug de um perfil que existe.
+    // endereço estava errado. A frase NÃO afirma que o perfil não existe nem
+    // que não está na lista: um link antigo traz o slug de um perfil que
+    // está na lista — e de vários, quando o slug se repete entre empresas.
     await renderCom({ perfil: 'nao-existe' });
 
-    expect(screen.getByText(/aponta para o perfil/)).toBeInTheDocument();
+    expect(screen.getByText(/não identifica um perfil desta lista/)).toBeInTheDocument();
     expect(screen.getByText('nao-existe')).toBeInTheDocument();
-    expect(screen.getByText(/não está nesta lista/)).toBeInTheDocument();
+  });
+
+  // Link compartilhado ANTES da troca para ID: ele traz o slug. O slug vale
+  // quando é de UM perfil só na lista — e não vale quando se repete, porque
+  // "o primeiro" seria o perfil de uma empresa arbitrária.
+  it('um link antigo com o slug abre o perfil — quando o slug é de um só', async () => {
+    await renderCom({ perfil: PERFIL.slug });
+
+    expect(
+      screen.getByRole('heading', { level: 1, name: 'Pessoas com o perfil Editor' }),
+    ).toBeInTheDocument();
+    // E as saídas do drill-down apontam para o ID, não para o slug da URL.
+    expect(screen.getByRole('link', { name: 'Editar perfil' })).toHaveAttribute(
+      'href',
+      `/admin/profiles/${PERFIL.id}`,
+    );
+  });
+
+  it('um link antigo com slug AMBÍGUO cai na grade — e a tela diz por quê', async () => {
+    const daGlobex: ProfileSummary = {
+      ...PERFIL,
+      id: 'e1f2a3b4-0000-4000-8000-000000000002',
+      tenantId: '0190a8b6-0000-4000-8000-0000000000ab',
+      tenantName: 'Globex',
+    };
+    listarPerfis.mockResolvedValue([PERFIL, daGlobex]);
+
+    await renderCom({ perfil: PERFIL.slug });
+
+    expect(screen.getByRole('heading', { name: 'Perfis de acesso' })).toBeInTheDocument();
+    expect(screen.getByText(/não identifica um perfil desta lista/)).toBeInTheDocument();
+    // Nenhuma pessoa foi buscada: não há perfil para o qual ela responderia.
+    expect(listarUsuarios).not.toHaveBeenCalled();
   });
 
   it('a URL com `?usuario=` SEM `?perfil=` é DECLARADA — não some em silêncio', async () => {
@@ -591,7 +624,7 @@ describe('admin/profiles — o que a tela AFIRMA, e o que ela NÃO afirma', () =
     expect(screen.queryByText(/não está com este perfil/)).not.toBeInTheDocument();
   });
 
-  it('na grade normal, o aviso de slug que não existe NÃO aparece', async () => {
+  it('na grade normal, o aviso do perfil que não existe NÃO aparece', async () => {
     await renderCom();
 
     expect(screen.queryByText(/aponta para o perfil/)).not.toBeInTheDocument();
@@ -638,9 +671,33 @@ describe('admin/profiles — o que a tela AFIRMA, e o que ela NÃO afirma', () =
     // nome acessível ("Editor, editor, Admin: Não, Sistema: Não, 2
     // permissões, link"). O `getByText` ignora o `aria-hidden` — só o nome
     // acessível denuncia.
-    const card = screen.getByRole('link', { name: 'Editor editor' });
+    const card = screen.getByRole('link', { name: /^Editor editor — Empresa: ACME$/ });
     expect(card).toBeInTheDocument();
     expect(screen.queryByRole('link', { name: /permissões/ })).not.toBeInTheDocument();
+  });
+
+  // Depois do agrupamento, nome E slug se repetem entre empresas: sem a
+  // empresa no nome acessível, a lista de links do leitor de tela tem N
+  // entradas "Gerente gerente" e quem ouve não tem como escolher a da ACME.
+  it('dois perfis de mesmo nome e slug têm nomes acessíveis DIFERENTES', async () => {
+    const daGlobex: ProfileSummary = {
+      ...PERFIL,
+      id: 'e1f2a3b4-0000-4000-8000-000000000002',
+      tenantId: '0190a8b6-0000-4000-8000-0000000000ab',
+      tenantName: 'Globex',
+    };
+    listarPerfis.mockResolvedValue([PERFIL, daGlobex]);
+
+    await renderCom();
+
+    expect(screen.getByRole('link', { name: /^Editor editor — Empresa: ACME$/ })).toHaveAttribute(
+      'href',
+      `/admin/profiles?perfil=${PERFIL.id}`,
+    );
+    expect(screen.getByRole('link', { name: /^Editor editor — Empresa: Globex$/ })).toHaveAttribute(
+      'href',
+      `/admin/profiles?perfil=${daGlobex.id}`,
+    );
   });
 
   it('a ficha aceita FOCO — é o `tabIndex` que o handler do scroll usa', async () => {
@@ -683,9 +740,11 @@ describe('admin/profiles — o que a tela AFIRMA, e o que ela NÃO afirma', () =
     // ⚠️ O valor está num `<code>` — e o `getByText` só enxerga o texto
     // DIRETO do elemento (o do `<code>` fica de fora). Por isso a frase
     // inteira é conferida no `textContent` do parágrafo.
-    const aviso = screen.getByText(/aponta para o perfil/).closest('p');
+    const aviso = screen.getByText(/não identifica um perfil desta lista/).closest('p');
     expect(aviso?.textContent).toContain('nao-existe');
-    expect(aviso?.textContent).toContain('não está nesta lista');
+    // O valor vem da URL e pode ser uma palavra sem espaço: a 320px ele
+    // transbordaria a tela sem o `wrap-anywhere`.
+    expect(aviso).toHaveClass('wrap-anywhere');
   });
 
   it('um `?perfil=` REPETIDO usa o primeiro', async () => {
@@ -724,7 +783,7 @@ describe('admin/profiles — os perfis são agrupados por empresa', () => {
 
   // Toda empresa nasce com "Gerente", "Coordenador" e "Funcionário": sem o
   // grupo, o admin de SISTEMA vê N cards iguais sem saber de quem são.
-  it('cada empresa é uma seção com o nome dela, e os globais ficam em "Sistema"', async () => {
+  it('cada empresa é uma seção com o nome dela, e os globais ficam em "Sistema (global)"', async () => {
     listarPerfis.mockResolvedValue([PERFIL, daGlobex, doSistema]);
 
     await renderCom();
@@ -733,12 +792,28 @@ describe('admin/profiles — os perfis são agrupados por empresa', () => {
     // a lista plana renderizada em cada seção, ou com os títulos trocados.
     const secao = (nome: string) =>
       screen.getByRole('heading', { level: 2, name: nome }).closest('section');
-    expect(within(secao('ACME') as HTMLElement).getByText('Editor')).toBeInTheDocument();
+    expect(within(secao('Empresa: ACME') as HTMLElement).getByText('Editor')).toBeInTheDocument();
     expect(
-      within(secao('Globex') as HTMLElement).getByText('Gerente da Globex'),
+      within(secao('Empresa: Globex') as HTMLElement).getByText('Gerente da Globex'),
     ).toBeInTheDocument();
-    expect(within(secao('Sistema') as HTMLElement).getByText('Administrador')).toBeInTheDocument();
-    expect(within(secao('ACME') as HTMLElement).queryByText('Administrador')).toBeNull();
+    expect(
+      within(secao('Sistema (global)') as HTMLElement).getByText('Administrador'),
+    ).toBeInTheDocument();
+    expect(within(secao('Empresa: ACME') as HTMLElement).queryByText('Administrador')).toBeNull();
+    // O nome da empresa é texto livre sem regra de espaço: a 320px, uma
+    // palavra de 100 caracteres transborda a tela sem o `wrap-anywhere`.
+    expect(screen.getByRole('heading', { level: 2, name: 'Empresa: ACME' })).toHaveClass(
+      'wrap-anywhere',
+    );
+  });
+
+  // Depois de um F5 ou de um link colado, o drill-down é a única tela que
+  // diz de qual empresa é o perfil aberto.
+  it('o cabeçalho do drill-down diz a empresa do perfil', async () => {
+    await renderCom({ perfil: PERFIL.id });
+
+    const titulo = screen.getByRole('heading', { level: 1, name: 'Pessoas com o perfil Editor' });
+    expect(titulo.parentElement?.querySelector('p')?.textContent).toContain('Empresa: ACME');
   });
 
   it('o perfil aberto é o do ID da URL — o de MESMO slug na outra empresa não abre', async () => {

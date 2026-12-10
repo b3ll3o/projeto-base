@@ -57,7 +57,12 @@ import { Card } from '@/components/ui/card';
 import { Container } from '@/components/ui/container';
 import { EstadoVazio } from '@/components/ui/estado-vazio';
 import { LinkTexto } from '@/components/ui/link-texto';
-import { agruparPerfisPorEmpresa, listarPerfis } from '../../../lib/perfil';
+import {
+  agruparPerfisPorEmpresa,
+  listarPerfis,
+  resolverPerfilNaLista,
+  rotuloDaEmpresa,
+} from '../../../lib/perfil';
 import {
   LIMITE_DE_USUARIOS,
   listarUsuarios,
@@ -79,7 +84,8 @@ export const dynamic = 'force-dynamic';
  * lista inteira: pelo slug, o card da ACME abriria o perfil da GLOBEX. A
  * página resolve o ID contra a lista de perfis — e um ID que não está na lista
  * volta para a grade: a URL é um ESTADO, e um estado inválido não é um recurso
- * inexistente.
+ * inexistente. Um link antigo traz o slug: ele vale só quando é de UM perfil
+ * só na lista (`resolverPerfilNaLista`).
  */
 interface PageProps {
   searchParams: Promise<{ perfil?: string | string[]; usuario?: string | string[] }>;
@@ -115,14 +121,15 @@ export default async function AdminProfilesPage({
   } catch (erro) {
     return telaDaFalhaDeLeitura(erro);
   }
-  const perfil = idDoPerfil === undefined ? undefined : profiles.find((p) => p.id === idDoPerfil);
+  const perfil = idDoPerfil === undefined ? undefined : resolverPerfilNaLista(profiles, idDoPerfil);
   // ⚠️ O PERFIL DA URL NÃO ESTÁ NA LISTA — e a tela calava. O link compartilhado
   // apontava para um perfil que foi apagado (ou para um id escrito errado, ou
   // para o slug que a URL usava antes), e a grade aparecia como se nada
   // tivesse acontecido: a pessoa procurava o perfil e não achava, sem saber
   // que o endereço estava errado. É o MESMO caso do `?usuario=` sem
   // `?perfil=` — e a mesma resposta: dizer o que falta. A frase NÃO afirma que
-  // o perfil não existe: um link antigo traz o slug de um perfil que existe.
+  // o perfil não existe nem que não está na lista: um link antigo traz o slug
+  // de um perfil que está na lista — e de vários, quando o slug se repete.
   const perfilDesconhecido = idDoPerfil !== undefined && perfil === undefined;
 
   // ── Estado 1: a grade de perfis ────────────────────────────────────────────
@@ -144,8 +151,10 @@ export default async function AdminProfilesPage({
           </p>
         ) : null}
         {perfilDesconhecido ? (
-          <p className="mt-4 text-sm text-muted-foreground">
-            O link aponta para o perfil <code>{idDoPerfil}</code>, que não está nesta lista —
+          // ⚠️ `wrap-anywhere`: o valor vem da URL e pode ser uma palavra sem
+          // espaço — a mesma razão do slug no card.
+          <p className="mt-4 wrap-anywhere text-sm text-muted-foreground">
+            O link aponta para <code>{idDoPerfil}</code>, que não identifica um perfil desta lista —
             escolha um perfil abaixo.
           </p>
         ) : null}
@@ -173,7 +182,10 @@ export default async function AdminProfilesPage({
           // grupo, a lista é N cards "Gerente" sem dizer de quem são.
           agruparPerfisPorEmpresa(profiles).map((grupo) => (
             <section key={grupo.tenantId ?? 'sistema'} className="mt-6">
-              <CabecalhoSecao>{grupo.titulo}</CabecalhoSecao>
+              {/* ⚠️ `wrap-anywhere`: o nome da empresa é texto livre sem regra
+                  de espaço, e o fallback é um UUID — a 320px uma palavra de
+                  100 caracteres transborda a tela (WCAG 1.4.10). */}
+              <CabecalhoSecao className="wrap-anywhere">{grupo.titulo}</CabecalhoSecao>
               <ul className="mt-3 grid gap-3 sm:grid-cols-2">
                 {grupo.perfis.map((p) => (
                   <li key={p.id} className="min-w-0">
@@ -190,6 +202,16 @@ export default async function AdminProfilesPage({
                       <div className="wrap-anywhere text-xs text-muted-foreground">
                         <code>{p.slug}</code>
                       </div>
+                      {/* ⚠️ A EMPRESA ENTRA NO NOME ACESSÍVEL (depois do slug):
+                          depois do agrupamento, nome E slug se repetem entre
+                          empresas, e a lista de links do leitor de tela teria N
+                          entradas "Gerente gerente" sem dizer de quem. O
+                          cabeçalho do grupo resolve para quem enxerga, não para
+                          quem ouve. */}
+                      <span className="sr-only">
+                        {' '}
+                        — {rotuloDaEmpresa(p.tenantId, p.tenantName)}
+                      </span>
                       {/* ⚠️ `aria-hidden`: as flags e a contagem são METADADO do
                           perfil, e dentro do link elas entravam no nome acessível
                           ("Editor, editor, Admin: Não, Sistema: Não, 2
@@ -253,8 +275,8 @@ export default async function AdminProfilesPage({
         titulo={`Pessoas com o perfil ${perfil.name}`}
         descricao={
           <>
-            <code>{perfil.slug}</code> · {doPerfil.length}{' '}
-            {doPerfil.length === 1 ? 'pessoa' : 'pessoas'}
+            <code>{perfil.slug}</code> · {rotuloDaEmpresa(perfil.tenantId, perfil.tenantName)} ·{' '}
+            {doPerfil.length} {doPerfil.length === 1 ? 'pessoa' : 'pessoas'}
             {/* ⚠️ "nesta LISTA" — a mesma palavra do vazio: a contagem e o
                 vazio falam da MESMA lista, e duas palavras para ela fariam a
                 pessoa ler "página" num e "lista" no outro. */}

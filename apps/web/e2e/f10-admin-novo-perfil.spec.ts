@@ -4,6 +4,7 @@
 // `redirect` para o detalhe. O segundo teste segura o gate da tela.
 
 import { expect, plantarSessao, test } from './support/fixtures';
+import { prismaE2E } from './support/dados';
 import { semearQuaseAdmin } from './support/rbac';
 
 test.describe('F10 — Criação de perfil (admin)', () => {
@@ -24,11 +25,19 @@ test.describe('F10 — Criação de perfil (admin)', () => {
     await page.locator('input[name="permissionKey"][value="users.read"]').check();
     await page.getByRole('button', { name: 'Criar perfil' }).click();
 
-    await expect(page).toHaveURL(/\/admin\/profiles\/editor-x$/);
     // O detalhe é a prova de que o POST deu 201 e não um 409 engolido: a
-    // página de detalhe só renderiza com um `ProfileDetail` resolvido por slug.
+    // página de detalhe só renderiza com um `ProfileDetail` resolvido. E ele é
+    // a ESPERA: o `click()` resolve no despacho, e ler o banco antes de a
+    // ação terminar não acharia o perfil.
     await expect(page.getByRole('heading', { name: 'Perfil: Editor X' })).toBeVisible();
     await expect(page.getByRole('heading', { name: 'Permissões (1)' })).toBeVisible();
+    // O destino é o ID, e não o slug: o slug se repete entre empresas, e pelo
+    // slug a tela de detalhe abriria o perfil de outra empresa.
+    const criado = await prismaE2E().profile.findFirstOrThrow({
+      where: { slug: 'editor-x' },
+      select: { id: true },
+    });
+    await expect(page).toHaveURL(new RegExp(`/admin/profiles/${criado.id}$`));
     // E `isAdmin`/`isSystem` não são offeridos — o formulário não tem onde
     // mandá-los, que é a forma de o "admin é só via seed" ser verdade na tela
     // e não só no comentário.

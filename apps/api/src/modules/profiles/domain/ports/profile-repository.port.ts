@@ -22,6 +22,9 @@ import type { PendingEmail } from '../../../../shared/domain/pending-email.js';
  * O nome não vive no agregado (o `Profile` conhece o `tenantId`, não o
  * rótulo): a lista do admin de SISTEMA traz o mesmo perfil de várias
  * empresas, e sem o nome dois cards "Gerente" ficam indistinguíveis.
+ *
+ * O nome é o `tenants.name`, do BC de tenancy, lido na MESMA sessão da
+ * lista — quem implementa o port precisa saber de empresa.
  */
 export interface PerfilListado {
   profile: Profile;
@@ -59,6 +62,10 @@ export interface ProfileRepositoryPort {
    * proposital — `null` no `findBySlug` é o escopo do índice parcial, e o
    * ator sem empresa é o admin global (conta do seed), que precisa ver tudo.
    * Passar `string` devolve só os perfis DAQUELA empresa.
+   *
+   * Cada item traz o `tenantName` lido junto (ver `PerfilListado`): é o
+   * rótulo que agrupa a lista, e `null` quando a empresa não é legível na
+   * sessão.
    */
   list(tenantId: string | null): Promise<PerfilListado[]>;
   save(profile: Profile, emails?: readonly PendingEmail[]): Promise<Profile>;

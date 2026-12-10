@@ -22,7 +22,7 @@
 
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { render, screen, cleanup } from '@testing-library/react';
-import type { ProfileDetail } from '@projeto/shared-types';
+import type { ProfileDetail, ProfileSummary } from '@projeto/shared-types';
 
 vi.mock('next/navigation', () => ({
   notFound: vi.fn(() => {
@@ -36,9 +36,13 @@ vi.mock('../../guard-admin', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../guard-admin')>()),
   exigirAdmin: vi.fn(),
 }));
-vi.mock('../../../../lib/perfil', () => ({
+// Mock PARCIAL: `rotuloDaEmpresa` é a VERDADEIRA — o rótulo é o que a tela
+// escreve, e um dublê escreveria o texto que a produção não escreve.
+vi.mock('../../../../lib/perfil', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../../lib/perfil')>()),
   obterPerfil: vi.fn(),
   obterPerfilPorSlug: vi.fn(),
+  listarPerfis: vi.fn(),
   listarPermissoes: vi.fn(),
   trocarPermissoes: vi.fn(),
   atualizarPerfil: vi.fn(),
@@ -46,7 +50,12 @@ vi.mock('../../../../lib/perfil', () => ({
 
 import Page from './page';
 import { exigirAdmin } from '../../guard-admin';
-import { obterPerfil, obterPerfilPorSlug, listarPermissoes } from '../../../../lib/perfil';
+import {
+  obterPerfil,
+  obterPerfilPorSlug,
+  listarPerfis,
+  listarPermissoes,
+} from '../../../../lib/perfil';
 import { ApiError } from '../../../../lib/api-client';
 
 function perfil(over: Partial<ProfileDetail> = {}): ProfileDetail {
@@ -66,10 +75,11 @@ function perfil(over: Partial<ProfileDetail> = {}): ProfileDetail {
   };
 }
 
-async function renderCom(p: ProfileDetail) {
+async function renderCom(p: ProfileDetail, lista: ProfileSummary[] = []) {
   vi.mocked(exigirAdmin).mockResolvedValue({ bloqueio: false, me: {} } as never);
   vi.mocked(obterPerfilPorSlug).mockResolvedValue(p);
   vi.mocked(listarPermissoes).mockResolvedValue(['conteudo.editar']);
+  vi.mocked(listarPerfis).mockResolvedValue(lista);
   const r = render(await Page({ params: Promise.resolve({ slug: p.slug }) }));
   return r.container;
 }
@@ -128,6 +138,7 @@ describe('admin/profiles/[slug] — o segmento pode ser o ID do perfil', () => {
     vi.mocked(exigirAdmin).mockResolvedValue({ bloqueio: false, me: {} } as never);
     vi.mocked(obterPerfil).mockResolvedValue(p);
     vi.mocked(listarPermissoes).mockResolvedValue(['conteudo.editar']);
+    vi.mocked(listarPerfis).mockResolvedValue([]);
 
     render(await Page({ params: Promise.resolve({ slug: p.id }) }));
 
@@ -147,6 +158,7 @@ describe('admin/profiles/[slug] — o segmento pode ser o ID do perfil', () => {
     );
     vi.mocked(obterPerfilPorSlug).mockResolvedValue(p);
     vi.mocked(listarPermissoes).mockResolvedValue([]);
+    vi.mocked(listarPerfis).mockResolvedValue([]);
 
     render(await Page({ params: Promise.resolve({ slug: p.slug }) }));
 
@@ -161,6 +173,7 @@ describe('admin/profiles/[slug] — o segmento pode ser o ID do perfil', () => {
     );
     vi.mocked(obterPerfilPorSlug).mockResolvedValue(null);
     vi.mocked(listarPermissoes).mockResolvedValue([]);
+    vi.mocked(listarPerfis).mockResolvedValue([]);
 
     await expect(
       Page({ params: Promise.resolve({ slug: 'e1f2a3b4-0000-4000-8000-0000000000ff' }) }),
@@ -177,6 +190,7 @@ describe('admin/profiles/[slug] — o segmento pode ser o ID do perfil', () => {
       new ApiError('Boom', 'ERRO', 500, { ...PROBLEMA, status: 500, code: 'ERRO' }),
     );
     vi.mocked(listarPermissoes).mockResolvedValue([]);
+    vi.mocked(listarPerfis).mockResolvedValue([]);
 
     render(
       await Page({ params: Promise.resolve({ slug: 'e1f2a3b4-0000-4000-8000-0000000000ff' }) }),
@@ -184,5 +198,49 @@ describe('admin/profiles/[slug] — o segmento pode ser o ID do perfil', () => {
 
     expect(obterPerfilPorSlug).not.toHaveBeenCalled();
     expect(screen.getByRole('heading', { name: 'Serviço indisponível' })).toBeInTheDocument();
+  });
+
+  // Para a sessão de EMPRESA, um ID de perfil de outra empresa respondia 403 e
+  // um ID inexistente 404: a diferença de status é um oráculo de existência. Os
+  // dois passam a cair no slug, que só resolve o que a lista da sessão mostra.
+  it.each([400, 403])('um %i por ID cai no slug — e sem slug é 404', async (status) => {
+    vi.mocked(exigirAdmin).mockResolvedValue({ bloqueio: false, me: {} } as never);
+    vi.mocked(obterPerfil).mockRejectedValue(
+      new ApiError('Erro', 'ERRO', status, { ...PROBLEMA, status, code: 'ERRO' }),
+    );
+    vi.mocked(obterPerfilPorSlug).mockResolvedValue(null);
+    vi.mocked(listarPermissoes).mockResolvedValue([]);
+    vi.mocked(listarPerfis).mockResolvedValue([]);
+
+    await expect(
+      Page({ params: Promise.resolve({ slug: 'e1f2a3b4-0000-4000-8000-0000000000ff' }) }),
+    ).rejects.toThrow('NEXT_NOT_FOUND');
+    expect(obterPerfilPorSlug).toHaveBeenCalledWith('e1f2a3b4-0000-4000-8000-0000000000ff');
+  });
+});
+
+// O `ProfileDetail` não traz empresa, e o detalhe é alcançado pelo ID de um
+// perfil de qualquer empresa: depois de um F5 ou de um link colado, nada na
+// tela diria de quem ele é.
+describe('admin/profiles/[slug] — a dona do perfil', () => {
+  const daAcme = {
+    id: 'e1f2a3b4-0000-4000-8000-000000000001',
+    tenantId: '0190a8b6-0000-4000-8000-0000000000ac',
+    tenantName: 'ACME',
+  } as ProfileSummary;
+
+  it('o cabeçalho diz a empresa do perfil', async () => {
+    const container = await renderCom(perfil(), [daAcme]);
+
+    const titulo = screen.getByRole('heading', { level: 1, name: 'Perfil: Editor' });
+    expect(titulo.parentElement?.querySelector('p')?.textContent).toContain('Empresa: ACME');
+    expect(container.querySelector('input[name="name"]')).not.toBeNull();
+  });
+
+  it('sem a dona na lista, o cabeçalho não inventa empresa', async () => {
+    await renderCom(perfil(), [{ ...daAcme, id: 'e1f2a3b4-0000-4000-8000-0000000000ff' }]);
+
+    const titulo = screen.getByRole('heading', { level: 1, name: 'Perfil: Editor' });
+    expect(titulo.parentElement?.querySelector('p')?.textContent).not.toContain('Empresa:');
   });
 });

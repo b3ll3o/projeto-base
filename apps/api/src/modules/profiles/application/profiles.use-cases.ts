@@ -16,6 +16,7 @@ import { profileId } from '../domain/value-objects/profile-id.vo.js';
 import { profileSlug } from '../domain/value-objects/profile-slug.vo.js';
 import {
   PROFILE_REPOSITORY_PORT,
+  type PerfilListado,
   type ProfileRepositoryPort,
 } from '../domain/ports/profile-repository.port.js';
 import {
@@ -135,8 +136,8 @@ export type ProfileSummary = {
   tenantName: string | null;
 };
 
-// O detalhe é de UM perfil e não traz a empresa: quem abre um perfil já sabe
-// de quem ele é, e a lista é a única leitura que precisa comparar donas.
+// O detalhe é de UM perfil e não traz a empresa: a lista é a única leitura que
+// compara donas. A tela de detalhe busca o nome na lista que ela já tem.
 export type ProfileDetail = Omit<ProfileSummary, 'tenantId' | 'tenantName'> & {
   permissions: string[];
   createdAt: string;
@@ -209,11 +210,16 @@ export class ProfileUseCases {
     // sistema entregava o UUID dos perfis das DUAS empresas, e o UUID é o passo
     // 1 de qualquer escalada que passe depois por uma rota que não cheque
     // DONA.
+    //
+    // shortcut: para o ator do bucket de SISTEMA que não é admin, `list(null)`
+    // lê a base inteira (perfis e nomes de todas as empresas) e o recorte é só
+    // o `.filter` abaixo — não vaza hoje, e a leitura é rara. Quando o port
+    // ganhar um recorte "só o global", filtrar no banco.
     const listados = await this.profileRepo.list(ator.tenantId);
     const visiveis = ehAdministradorDeSistema(ator)
       ? listados
       : listados.filter(({ profile }) => profile.tenantId() === ator.tenantId);
-    return visiveis.map(({ profile, tenantName }) => this.toSummary(profile, tenantName));
+    return visiveis.map((listado) => this.toSummary(listado));
   }
 
   async obterPorId(id: string, ator: AtorAutenticado): Promise<ProfileDetail> {
@@ -384,7 +390,9 @@ export class ProfileUseCases {
     await this.cache.invalidateAll();
   }
 
-  toSummary(p: Profile, tenantName: string | null): ProfileSummary {
+  /** O par `profile` + `tenantName` do repositório: o nome não vem solto, então
+   *  nenhum chamador consegue afirmar que o perfil é de outra empresa. */
+  toSummary({ profile: p, tenantName }: PerfilListado): ProfileSummary {
     return {
       id: p.id().value,
       slug: p.slug().value,

@@ -1933,6 +1933,18 @@ describe('Fase 9 — o bucket de SISTEMA administra só o bucket de SISTEMA', ()
         tenantName: null,
       });
     });
+
+    it('o admin de EMPRESA recebe o nome da PRÓPRIA empresa — não o id cru', async () => {
+      const daAcme = perfilDe(ACME, ['users.read']);
+      repo.nomesDeEmpresas.set(ACME, 'ACME');
+
+      const listados = await perfis.listar({ userId: ATOR_ID, tenantId: ACME, isAdmin: false });
+
+      expect(listados.find((p) => p.id === daAcme.id().value)).toMatchObject({
+        tenantId: ACME,
+        tenantName: 'ACME',
+      });
+    });
   });
 
   describe('vestir perfil alheio (o caminho do lockout administrativo)', () => {
