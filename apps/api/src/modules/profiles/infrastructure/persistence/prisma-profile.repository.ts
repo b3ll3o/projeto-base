@@ -10,7 +10,10 @@ import { PrismaService } from '../../../../shared/infrastructure/prisma/prisma.s
 import { gravaEmailsNaOutbox } from '../../../../shared/infrastructure/prisma/grava-emails-na-outbox.js';
 import type { PendingEmail } from '../../../../shared/domain/pending-email.js';
 import { Profile } from '../../domain/profile.aggregate.js';
-import type { ProfileRepositoryPort } from '../../domain/ports/profile-repository.port.js';
+import type {
+  PerfilListado,
+  ProfileRepositoryPort,
+} from '../../domain/ports/profile-repository.port.js';
 import { profileId as makeProfileId } from '../../domain/value-objects/profile-id.vo.js';
 import { profileSlug as makeProfileSlug } from '../../domain/value-objects/profile-slug.vo.js';
 import { ConcurrencyException } from '../../domain/exceptions/profile.exceptions.js';
@@ -99,7 +102,7 @@ export class PrismaProfileRepository implements ProfileRepositoryPort {
     );
   }
 
-  async list(tenantId: string | null): Promise<Profile[]> {
+  async list(tenantId: string | null): Promise<PerfilListado[]> {
     const rows = await comEscopoDeEmpresa(this.prisma, tenantId, (tx) =>
       tx.profile.findMany({
         // pt-BR (Fase 8): `null` = SEM filtro (o admin global, que é o único
@@ -107,15 +110,22 @@ export class PrismaProfileRepository implements ProfileRepositoryPort {
         // empresa. Ver a nota de sentido OPOSTO na porta.
         ...(tenantId === null ? {} : { where: { tenantId } }),
         orderBy: { createdAt: 'desc' },
-        include: { authorizations: { select: { permissionKey: true } } },
+        // A empresa é lida na MESMA sessão: a policy `tenants_leitura` deixa
+        // o admin de SISTEMA ler todas, e a empresa só a si mesma — o mesmo
+        // recorte do `where` acima.
+        include: {
+          authorizations: { select: { permissionKey: true } },
+          tenant: { select: { name: true } },
+        },
       }),
     );
-    return rows.map((r) =>
-      this.toDomain(
+    return rows.map((r) => ({
+      profile: this.toDomain(
         r,
         r.authorizations.map((a) => a.permissionKey),
       ),
-    );
+      tenantName: r.tenant?.name ?? null,
+    }));
   }
 
   async save(profile: Profile, emails: readonly PendingEmail[] = []): Promise<Profile> {

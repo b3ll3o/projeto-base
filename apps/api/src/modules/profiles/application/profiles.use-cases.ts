@@ -129,9 +129,15 @@ export type ProfileSummary = {
   isSystem: boolean;
   description: string | null;
   permissionCount: number;
+  /** A empresa dona — `null` = perfil de SISTEMA. */
+  tenantId: string | null;
+  /** O nome da empresa dona — é o que agrupa a lista do admin de SISTEMA. */
+  tenantName: string | null;
 };
 
-export type ProfileDetail = ProfileSummary & {
+// O detalhe é de UM perfil e não traz a empresa: quem abre um perfil já sabe
+// de quem ele é, e a lista é a única leitura que precisa comparar donas.
+export type ProfileDetail = Omit<ProfileSummary, 'tenantId' | 'tenantName'> & {
   permissions: string[];
   createdAt: string;
   updatedAt: string;
@@ -203,11 +209,11 @@ export class ProfileUseCases {
     // sistema entregava o UUID dos perfis das DUAS empresas, e o UUID é o passo
     // 1 de qualquer escalada que passe depois por uma rota que não cheque
     // DONA.
-    const profiles = await this.profileRepo.list(ator.tenantId);
+    const listados = await this.profileRepo.list(ator.tenantId);
     const visiveis = ehAdministradorDeSistema(ator)
-      ? profiles
-      : profiles.filter((p) => p.tenantId() === ator.tenantId);
-    return visiveis.map((p) => this.toSummary(p));
+      ? listados
+      : listados.filter(({ profile }) => profile.tenantId() === ator.tenantId);
+    return visiveis.map(({ profile, tenantName }) => this.toSummary(profile, tenantName));
   }
 
   async obterPorId(id: string, ator: AtorAutenticado): Promise<ProfileDetail> {
@@ -378,7 +384,7 @@ export class ProfileUseCases {
     await this.cache.invalidateAll();
   }
 
-  toSummary(p: Profile): ProfileSummary {
+  toSummary(p: Profile, tenantName: string | null): ProfileSummary {
     return {
       id: p.id().value,
       slug: p.slug().value,
@@ -387,12 +393,20 @@ export class ProfileUseCases {
       isSystem: p.isSystem(),
       description: p.descricao(),
       permissionCount: p.authorizations().count(),
+      tenantId: p.tenantId(),
+      tenantName,
     };
   }
 
   toDetail(p: Profile): ProfileDetail {
     return {
-      ...this.toSummary(p),
+      id: p.id().value,
+      slug: p.slug().value,
+      name: p.nome().value,
+      isAdmin: p.isAdmin(),
+      isSystem: p.isSystem(),
+      description: p.descricao(),
+      permissionCount: p.authorizations().count(),
       permissions: p.authorizations().toLista(),
       createdAt: p.createdAt().toISOString(),
       updatedAt: p.updatedAt().toISOString(),

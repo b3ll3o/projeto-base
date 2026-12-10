@@ -36,9 +36,9 @@
 // lista está truncada — porque um "12 pessoas" sem essas 12 é mentira.
 //
 // ⚠️ A URL QUE NÃO BATE É DECLARADA, e não calada: um `?usuario=` sem
-// `?perfil=` (a ficha não tem a quem se ligar) e um `?perfil=` de um perfil
-// que não existe (o perfil foi apagado, ou o link foi escrito errado) caem
-// na grade — e a grade DIZ o que não bateu. Sem isso o link compartilhado
+// `?perfil=` (a ficha não tem a quem se ligar) e um `?perfil=` que não está na
+// lista (o perfil foi apagado, o link foi escrito errado, ou é um link antigo
+// com slug) caem na grade — e a grade DIZ o que não bateu. Sem isso o link compartilhado
 // parecia quebrado, e a pessoa procurava o perfil sem saber que o endereço
 // estava errado.
 //
@@ -57,7 +57,7 @@ import { Card } from '@/components/ui/card';
 import { Container } from '@/components/ui/container';
 import { EstadoVazio } from '@/components/ui/estado-vazio';
 import { LinkTexto } from '@/components/ui/link-texto';
-import { listarPerfis } from '../../../lib/perfil';
+import { agruparPerfisPorEmpresa, listarPerfis } from '../../../lib/perfil';
 import {
   LIMITE_DE_USUARIOS,
   listarUsuarios,
@@ -73,10 +73,13 @@ export const dynamic = 'force-dynamic';
 /**
  * A query da tela — o estado do drill-down.
  *
- * ⚠️ `perfil` é o SLUG (o que o admin lê e digita) e `usuario` é o UUID (a
- * chave que a API usa). A página resolve o slug contra a lista de perfis — e
- * um slug que não existe volta para a grade de perfis: a URL é um ESTADO, e um
- * estado inválido não é um recurso inexistente.
+ * ⚠️ `perfil` é o UUID do perfil (o que a API usa) e `usuario` é o UUID da
+ * pessoa. O `perfil` é o ID, e não o slug, porque o slug se REPETE entre
+ * empresas (toda empresa nasce com "gerente") e o admin de SISTEMA vê a
+ * lista inteira: pelo slug, o card da ACME abriria o perfil da GLOBEX. A
+ * página resolve o ID contra a lista de perfis — e um ID que não está na lista
+ * volta para a grade: a URL é um ESTADO, e um estado inválido não é um recurso
+ * inexistente.
  */
 interface PageProps {
   searchParams: Promise<{ perfil?: string | string[]; usuario?: string | string[] }>;
@@ -98,7 +101,7 @@ export default async function AdminProfilesPage({
   if (guarda.bloqueio) return guarda.tela;
 
   const query = await searchParams;
-  const slugDoPerfil = primeiro(query.perfil);
+  const idDoPerfil = primeiro(query.perfil);
   const idDoUsuario = primeiro(query.usuario);
 
   // ⚠️ A LEITURA DOS PERFIS TEM DONO DE FALHA: 401 é sessão expirada (login),
@@ -112,14 +115,15 @@ export default async function AdminProfilesPage({
   } catch (erro) {
     return telaDaFalhaDeLeitura(erro);
   }
-  const perfil =
-    slugDoPerfil === undefined ? undefined : profiles.find((p) => p.slug === slugDoPerfil);
-  // ⚠️ O SLUG DA URL NÃO EXISTE — e a tela calava. O link compartilhado
-  // apontava para um perfil que foi apagado (ou para um slug escrito errado), e
-  // a grade aparecia como se nada tivesse acontecido: a pessoa procurava o
-  // perfil e não achava, sem saber que o endereço estava errado. É o MESMO
-  // caso do `?usuario=` sem `?perfil=` — e a mesma resposta: dizer o que falta.
-  const slugDesconhecido = slugDoPerfil !== undefined && perfil === undefined;
+  const perfil = idDoPerfil === undefined ? undefined : profiles.find((p) => p.id === idDoPerfil);
+  // ⚠️ O PERFIL DA URL NÃO ESTÁ NA LISTA — e a tela calava. O link compartilhado
+  // apontava para um perfil que foi apagado (ou para um id escrito errado, ou
+  // para o slug que a URL usava antes), e a grade aparecia como se nada
+  // tivesse acontecido: a pessoa procurava o perfil e não achava, sem saber
+  // que o endereço estava errado. É o MESMO caso do `?usuario=` sem
+  // `?perfil=` — e a mesma resposta: dizer o que falta. A frase NÃO afirma que
+  // o perfil não existe: um link antigo traz o slug de um perfil que existe.
+  const perfilDesconhecido = idDoPerfil !== undefined && perfil === undefined;
 
   // ── Estado 1: a grade de perfis ────────────────────────────────────────────
   //
@@ -139,10 +143,10 @@ export default async function AdminProfilesPage({
             abrir a ficha.
           </p>
         ) : null}
-        {slugDesconhecido ? (
+        {perfilDesconhecido ? (
           <p className="mt-4 text-sm text-muted-foreground">
-            O link aponta para o perfil <code>{slugDoPerfil}</code>, que não existe — escolha um
-            perfil abaixo.
+            O link aponta para o perfil <code>{idDoPerfil}</code>, que não está nesta lista —
+            escolha um perfil abaixo.
           </p>
         ) : null}
         <div className="mt-4">
@@ -164,45 +168,52 @@ export default async function AdminProfilesPage({
             />
           </div>
         ) : (
-          <ul className="mt-6 grid gap-3 sm:grid-cols-2">
-            {profiles.map((p) => (
-              <li key={p.id} className="min-w-0">
-                <Card titulo={p.name} href={`/admin/profiles?perfil=${encodeURIComponent(p.slug)}`}>
-                  {/* ⚠️ O SLUG É METADADO (o identificador legível) — e é a
-                      tinta secundária. Ele NÃO é `aria-hidden`: aqui o slug é
-                      o DESTINO do card (`?perfil=<slug>`) e é o ÚNICO
-                      identificador único — o NOME do perfil não é único (só o
-                      slug é), e esconder o slug fazia dois cards de mesmo
-                      nome announcement idêntico. */}
-                  {/* ⚠️ `wrap-anywhere` (e não `break-words`): o `break-word` NÃO
-                      reduz a contribuição min-content, e o slug é um
-                      identificador em palavra única — o mesmo motivo do
-                      e-mail no card da pessoa (MEDIDO no F20). */}
-                  <div className="wrap-anywhere text-xs text-muted-foreground">
-                    <code>{p.slug}</code>
-                  </div>
-                  {/* ⚠️ `aria-hidden`: as flags e a contagem são METADADO do
-                      perfil, e dentro do link elas entravam no nome acessível
-                      ("Editor, editor, Admin: Não, Sistema: Não, 2
-                      permissões, link") — o leitor de tela anunciava três
-                      fragmentos que não são o destino. O dado continua
-                      VISÍVEL; ele só para de ser lido. O mesmo tratamento que
-                      a versão recebe em `/users` e o slug recebe em
-                      `/users/[id]`. */}
-                  <div
-                    aria-hidden="true"
-                    className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground"
-                  >
-                    <span>Admin: {p.isAdmin ? 'Sim' : 'Não'}</span>
-                    <span>Sistema: {p.isSystem ? 'Sim' : 'Não'}</span>
-                    <span className="tabular-nums">
-                      {p.permissionCount} {p.permissionCount === 1 ? 'permissão' : 'permissões'}
-                    </span>
-                  </div>
-                </Card>
-              </li>
-            ))}
-          </ul>
+          // ⚠️ OS PERFIS VÊM AGRUPADOS POR EMPRESA. O admin de SISTEMA vê os
+          // perfis de TODAS, e toda empresa nasce com os mesmos três — sem o
+          // grupo, a lista é N cards "Gerente" sem dizer de quem são.
+          agruparPerfisPorEmpresa(profiles).map((grupo) => (
+            <section key={grupo.tenantId ?? 'sistema'} className="mt-6">
+              <CabecalhoSecao>{grupo.titulo}</CabecalhoSecao>
+              <ul className="mt-3 grid gap-3 sm:grid-cols-2">
+                {grupo.perfis.map((p) => (
+                  <li key={p.id} className="min-w-0">
+                    <Card titulo={p.name} href={`/admin/profiles?perfil=${p.id}`}>
+                      {/* ⚠️ O SLUG É METADADO (o identificador legível) — e é a
+                          tinta secundária. Ele NÃO é `aria-hidden`: é o que
+                          distingue dois perfis de mesmo NOME, e esconder o
+                          slug fazia dois cards de mesmo nome announcement
+                          idêntico. */}
+                      {/* ⚠️ `wrap-anywhere` (e não `break-words`): o `break-word` NÃO
+                          reduz a contribuição min-content, e o slug é um
+                          identificador em palavra única — o mesmo motivo do
+                          e-mail no card da pessoa (MEDIDO no F20). */}
+                      <div className="wrap-anywhere text-xs text-muted-foreground">
+                        <code>{p.slug}</code>
+                      </div>
+                      {/* ⚠️ `aria-hidden`: as flags e a contagem são METADADO do
+                          perfil, e dentro do link elas entravam no nome acessível
+                          ("Editor, editor, Admin: Não, Sistema: Não, 2
+                          permissões, link") — o leitor de tela anunciava três
+                          fragmentos que não são o destino. O dado continua
+                          VISÍVEL; ele só para de ser lido. O mesmo tratamento que
+                          a versão recebe em `/users` e o slug recebe em
+                          `/users/[id]`. */}
+                      <div
+                        aria-hidden="true"
+                        className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground"
+                      >
+                        <span>Admin: {p.isAdmin ? 'Sim' : 'Não'}</span>
+                        <span>Sistema: {p.isSystem ? 'Sim' : 'Não'}</span>
+                        <span className="tabular-nums">
+                          {p.permissionCount} {p.permissionCount === 1 ? 'permissão' : 'permissões'}
+                        </span>
+                      </div>
+                    </Card>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          ))
         )}
       </Container>
     );
@@ -253,11 +264,9 @@ export default async function AdminProfilesPage({
       />
       <div className="mt-4 flex flex-wrap items-center gap-4">
         <LinkTexto href="/admin/profiles">Todos os perfis</LinkTexto>
-        {/* ⚠️ `encodeURIComponent` no slug, como nos outros dois hrefs da
-            tela: um slug com caractere fora do conjunto não geraizado
-            produziria um href diferente do de `/admin/profiles/[slug]` — e o
-            link quebraria. */}
-        <Botao href={`/admin/profiles/${encodeURIComponent(perfil.slug)}`} variante="secundario">
+        {/* ⚠️ O DESTINO É O ID, e não o slug: o slug se repete entre empresas
+            e a página de detalhe resolveria o da empresa errada. */}
+        <Botao href={`/admin/profiles/${perfil.id}`} variante="secundario">
           Editar perfil
         </Botao>
       </div>
@@ -392,7 +401,7 @@ export default async function AdminProfilesPage({
                   // pessoa da 40ª linha deixa a ficha renderizada longe
                   // acima, fora do viewport (o Next.js não rola quando só a
                   // query muda).
-                  href={`/admin/profiles?perfil=${encodeURIComponent(perfil.slug)}&usuario=${u.id}#ficha`}
+                  href={`/admin/profiles?perfil=${perfil.id}&usuario=${u.id}#ficha`}
                   // ⚠️ `aria-current`: a pessoa ABERTA é a que o link da ficha
                   // aponta, e sem o marcador o leitor de tela não diz qual —
                   // a lista tem até 100 itens.

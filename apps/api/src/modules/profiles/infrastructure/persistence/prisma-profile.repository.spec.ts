@@ -94,6 +94,8 @@ type ProfileRow = {
 class FakePrisma {
   #profiles: ProfileRow[] = [];
   #authIds = 0;
+  /** As empresas do duplo: `id` → nome. É o que o `include: { tenant }` devolve. */
+  readonly empresas = new Map<string, string>();
   /** nº de transações abertas — a asserção de atomicidade olha aqui. */
   transacoesAbertas = 0;
   /** última chamada de `profile.create`, para as asserções de shape. */
@@ -154,14 +156,24 @@ class FakePrisma {
     // empresa do `list`), e antes ele IGNORAVA o argumento — um teste de
     // escopo escrito sobre este duplo seria verde com e sem o filtro, que é
     // verde que não prova nada. Reusa o mesmo predicado do `findFirst`.
-    findMany: async (args?: { where?: { tenantId?: string | null } }) => {
+    findMany: async (args?: {
+      where?: { tenantId?: string | null };
+      include?: { tenant?: unknown };
+    }) => {
       const alvo = args?.where;
       return this.#profiles
         .filter((p) => {
           if (alvo?.tenantId !== undefined && (p.tenantId ?? null) !== alvo.tenantId) return false;
           return true;
         })
-        .map((p) => ({ ...p }));
+        .map((p) => {
+          // O `include` é HONRADO: sem ele a linha volta sem `tenant`, como
+          // no Prisma. Um duplo que devolvesse a empresa sempre deixaria o
+          // teste verde com o `include` esquecido no repositório.
+          if (args?.include?.tenant === undefined || p.tenantId == null) return { ...p };
+          const nome = this.empresas.get(p.tenantId);
+          return { ...p, tenant: nome === undefined ? null : { name: nome } };
+        });
     },
     create: async (args: { data: Record<string, unknown> }) => {
       this.ultimaCreate = args;
@@ -499,7 +511,24 @@ describe('PrismaProfileRepository', () => {
     await repo.save(Profile.criar({ slug: 'global-g', name: 'Global', agora: new Date() }));
 
     const daAcme = await repo.list('t-acme');
-    expect(daAcme.map((p) => p.slug().value)).toEqual(['acme-g']);
+    expect(daAcme.map((p) => p.profile.slug().value)).toEqual(['acme-g']);
+  });
+
+  // A lista precisa dizer de qual empresa é cada perfil: sem o nome, a tela
+  // do admin de SISTEMA mostra N perfis "Gerente" sem dizer de quem são.
+  it('list devolve o NOME da empresa de cada perfil — e null para o global', async () => {
+    await repo.save(
+      Profile.criar({ slug: 'acme-g', name: 'Acme', tenantId: 't-acme', agora: new Date() }),
+    );
+    await repo.save(Profile.criar({ slug: 'global-g', name: 'Global', agora: new Date() }));
+    fake.empresas.set('t-acme', 'ACME');
+
+    const list = await repo.list(null);
+
+    expect(list.map((p) => [p.profile.slug().value, p.tenantName]).sort()).toEqual([
+      ['acme-g', 'ACME'],
+      ['global-g', null],
+    ]);
   });
 
   it('findBySlug encontra por slug', async () => {

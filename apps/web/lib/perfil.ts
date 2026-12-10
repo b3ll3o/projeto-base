@@ -14,7 +14,9 @@
 // e não há `DELETE /admin/users/:id/profile` — as três davam 404 em tempo
 // de execução com a suíte verde. O `:id` de tudo aqui é UUID; o slug que o
 // admin digita na URL entra só por `obterPerfilPorSlug`, que o resolve
-// antes de chamar a API.
+// antes de chamar a API. A página de detalhe chama `obterPerfil` direto
+// quando o segmento da URL é um UUID — é o que a lista aponta, porque o
+// slug se repete entre empresas.
 
 import { cache } from 'react';
 import { ApiClient, ApiError, baseUrlDaApi } from './api-client';
@@ -201,6 +203,47 @@ const lerPerfilGlobal = cache(async (accessToken: string): Promise<MeProfileDto 
     throw erro;
   }
 });
+
+/** Os perfis de uma empresa (ou do sistema) na lista. */
+export interface GrupoDePerfis {
+  /** A empresa dona — `null` = perfis de SISTEMA. */
+  tenantId: string | null;
+  titulo: string;
+  perfis: ProfileSummary[];
+}
+
+/**
+ * Agrupa a lista por empresa: o admin de SISTEMA vê os perfis de TODAS, e
+ * toda empresa nasce com os mesmos três ("Gerente", "Coordenador",
+ * "Funcionário") — sem o grupo, N cards iguais sem dizer de quem são.
+ *
+ * O sistema vem primeiro (é o bucket da sessão de quem administra a
+ * plataforma) e as empresas seguem por nome. A chave é o `tenantId`, não o
+ * nome: duas empresas chamadas "ACME" são duas empresas.
+ *
+ * shortcut: `tenantName` nulo com `tenantId` preenchido (a empresa não é
+ * legível na sessão) mostra o id como título da seção; hoje inalcançável nas
+ * duas leituras, porque a policy deixa a sessão de sistema ler todas as
+ * empresas e a de empresa só a si mesma.
+ */
+export function agruparPerfisPorEmpresa(perfis: readonly ProfileSummary[]): GrupoDePerfis[] {
+  const grupos = new Map<string | null, GrupoDePerfis>();
+  for (const perfil of perfis) {
+    const chave = perfil.tenantId;
+    const grupo = grupos.get(chave) ?? {
+      tenantId: perfil.tenantId,
+      titulo: perfil.tenantId === null ? 'Sistema' : (perfil.tenantName ?? perfil.tenantId),
+      perfis: [],
+    };
+    grupo.perfis.push(perfil);
+    grupos.set(chave, grupo);
+  }
+  return [...grupos.values()].sort((a, b) => {
+    if (a.tenantId === null) return b.tenantId === null ? 0 : -1;
+    if (b.tenantId === null) return 1;
+    return a.titulo.localeCompare(b.titulo, 'pt-BR') || a.tenantId.localeCompare(b.tenantId);
+  });
+}
 
 export async function listarPerfis(): Promise<ProfileSummary[]> {
   const client = await getClient();

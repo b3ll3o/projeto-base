@@ -4,10 +4,10 @@
 // metadados (slug, name, isAdmin, isSystem) e a lista de permissões.
 // Form simples para togglar permissões (Server Action).
 //
-// pt-BR (#97): a URL continua sendo `[slug]` — é o que o admin digita e o que
-// fica nos links — mas o slug é RESOLVIDO para o UUID antes de qualquer
-// mutação. Antes, o slug ia cru pro path de um `:id` que a API faz por
-// `findById`, e a página dava 404 sempre. O catálogo de permissões vem de
+// pt-BR (#97): a URL continua sendo `[slug]` — é o que o admin digita — mas o
+// slug é RESOLVIDO para o UUID antes de qualquer mutação. Antes, o slug ia
+// cru pro path de um `:id` que a API faz por `findById`, e a página dava 404
+// sempre. A lista aponta para o ID (ver `perfilDoSegmento`). O catálogo de permissões vem de
 // `GET /admin/permissions` (antes era uma lista hardcoded que envelhecia
 // junto com a API) e as permissões atuais vêm do próprio `ProfileDetail`.
 
@@ -20,11 +20,13 @@ import { CabecalhoPagina } from '@/components/ui/cabecalho-pagina';
 import { Campo } from '@/components/ui/campo';
 import { Container } from '@/components/ui/container';
 import {
+  obterPerfil,
   obterPerfilPorSlug,
   listarPermissoes,
   trocarPermissoes,
   atualizarPerfil,
 } from '../../../../lib/perfil';
+import { ApiError } from '../../../../lib/api-client';
 import { exigirAdmin, telaDaFalhaDeLeitura } from '../../guard-admin';
 import { CLASSE_CHECKBOX } from '@/components/ui/campo';
 
@@ -32,6 +34,36 @@ export const dynamic = 'force-dynamic';
 
 interface PageProps {
   params: Promise<{ slug: string }>;
+}
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/**
+ * O perfil do segmento da URL — que é o SLUG (o que o admin digita) ou o ID
+ * (o que a lista aponta).
+ *
+ * O ID entrou porque o slug se REPETE entre empresas: o admin de SISTEMA vê
+ * os perfis de todas, e "Gerente" existe em cada uma — pelo slug, o "Editar
+ * perfil" do card da ACME abriria o da GLOBEX. O slug continua valendo para
+ * o link digitado e para o redirect da criação.
+ *
+ * ⚠️ O VO do slug aceita `^[a-z0-9]+(?:-[a-z0-9]+)*$` até 40 caracteres, e um
+ * UUID (36) passa: um perfil pode ter slug em forma de UUID. Por isso o 404
+ * do ID CAI NO SLUG — sem esse ramo, esse perfil seria inalcançável.
+ */
+async function perfilDoSegmento(
+  segmento: string,
+): Promise<Awaited<ReturnType<typeof obterPerfilPorSlug>>> {
+  if (!UUID.test(segmento)) return obterPerfilPorSlug(segmento);
+  try {
+    return await obterPerfil(segmento);
+  } catch (erro) {
+    // Não é ID de ninguém: pode ser um slug em forma de UUID. `null` é o "não
+    // existe" que a página transforma em `notFound()` — o mesmo contrato de
+    // `obterPerfilPorSlug`.
+    if (erro instanceof ApiError && erro.status === 404) return obterPerfilPorSlug(segmento);
+    throw erro;
+  }
 }
 
 export default async function AdminProfileDetailPage({
@@ -53,7 +85,7 @@ export default async function AdminProfileDetailPage({
       // vira `notFound()`. Token expirado, 500 e rede caída PROPAGAM — o antigo
       // `.catch(() => null)` transformava os três na mesma tela de "não encontrado",
       // um erro de servidor vestindo a roupa do 404.
-      obterPerfilPorSlug(slug),
+      perfilDoSegmento(slug),
       listarPermissoes(),
     ]);
   } catch (erro) {
@@ -105,7 +137,7 @@ export default async function AdminProfileDetailPage({
     const name = String(formData.get('name') ?? '');
     const description = String(formData.get('description') ?? '').trim();
     await atualizarPerfil(profile!.id, { name, description });
-    revalidatePath(`/admin/profiles/${profile!.slug}`);
+    revalidatePath(`/admin/profiles/${slug}`);
     revalidatePath('/admin/profiles');
   }
 
@@ -117,7 +149,7 @@ export default async function AdminProfileDetailPage({
     // Sem `error.tsx` no app, quem vê isso é a página de erro genérica do Next —
     // a garantia é a de não haver "salvo" falso, não a de exibir a mensagem.
     await trocarPermissoes(profile!.id, profile!.permissions, desejadas);
-    revalidatePath(`/admin/profiles/${profile!.slug}`);
+    revalidatePath(`/admin/profiles/${slug}`);
     revalidatePath('/admin/profiles');
   }
 

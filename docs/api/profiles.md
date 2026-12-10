@@ -65,8 +65,16 @@ Sem body. Response `200` (`ProfileSummary[]`):
 ```json
 [ { "id": "0190a8b6-…", "slug": "gerente", "name": "Gerente",
     "isAdmin": true, "isSystem": true, "description": null,
-    "permissionCount": 7 } ]
+    "permissionCount": 7,
+    "tenantId": "0190a8b6-…", "tenantName": "ACME" } ]
 ```
+
+⚠️ **`tenantId` e `tenantName` dizem de qual empresa é cada perfil** (`null` =
+perfil global, sem empresa — o bucket de SISTEMA; não é o `isSystem`, que é a
+proteção contra DELETE). O admin de SISTEMA recebe a lista inteira, e toda empresa
+nasce com os mesmos perfis ("Gerente", "Coordenador", "Funcionário") — sem a
+dona, a lista é N perfis repetidos sem dizer de quem são. O `ProfileDetail`
+(§3.2 em diante) **não** traz esses dois campos.
 
 ⚠️ **A lista é filtrada pela empresa do ator.** O repositório devolve a lista inteira
 quando `tenantId === null`; fora do bucket de sistema a use case filtra por

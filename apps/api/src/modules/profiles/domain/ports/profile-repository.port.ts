@@ -16,6 +16,19 @@ export const PROFILE_REPOSITORY_PORT = Symbol('ProfileRepositoryPort');
 
 import type { PendingEmail } from '../../../../shared/domain/pending-email.js';
 
+/**
+ * Um perfil da LISTA, com o nome da empresa dona.
+ *
+ * O nome não vive no agregado (o `Profile` conhece o `tenantId`, não o
+ * rótulo): a lista do admin de SISTEMA traz o mesmo perfil de várias
+ * empresas, e sem o nome dois cards "Gerente" ficam indistinguíveis.
+ */
+export interface PerfilListado {
+  profile: Profile;
+  /** `null` = perfil de SISTEMA (sem empresa) ou empresa não legível. */
+  tenantName: string | null;
+}
+
 export interface ProfileRepositoryPort {
   /**
    * pt-BR (Fase 9 — RLS): `tenantId` é o ESCOPO DA SESSÃO, o mesmo `null` de
@@ -47,7 +60,7 @@ export interface ProfileRepositoryPort {
    * ator sem empresa é o admin global (conta do seed), que precisa ver tudo.
    * Passar `string` devolve só os perfis DAQUELA empresa.
    */
-  list(tenantId: string | null): Promise<Profile[]>;
+  list(tenantId: string | null): Promise<PerfilListado[]>;
   save(profile: Profile, emails?: readonly PendingEmail[]): Promise<Profile>;
   /**
    * Mesmo `tenantId` de `findById`: o escopo da sessão que apaga.

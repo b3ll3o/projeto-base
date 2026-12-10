@@ -30,8 +30,14 @@ vi.mock('next/navigation', () => ({
   }),
 }));
 vi.mock('next/cache', () => ({ revalidatePath: vi.fn() }));
-vi.mock('../../guard-admin', () => ({ exigirAdmin: vi.fn() }));
+// Mock PARCIAL: `telaDaFalhaDeLeitura` é a VERDADEIRA — a triagem do 403/5xx é
+// dela, e um dublê escreveria o texto que a produção escreve.
+vi.mock('../../guard-admin', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../guard-admin')>()),
+  exigirAdmin: vi.fn(),
+}));
 vi.mock('../../../../lib/perfil', () => ({
+  obterPerfil: vi.fn(),
   obterPerfilPorSlug: vi.fn(),
   listarPermissoes: vi.fn(),
   trocarPermissoes: vi.fn(),
@@ -40,7 +46,8 @@ vi.mock('../../../../lib/perfil', () => ({
 
 import Page from './page';
 import { exigirAdmin } from '../../guard-admin';
-import { obterPerfilPorSlug, listarPermissoes } from '../../../../lib/perfil';
+import { obterPerfil, obterPerfilPorSlug, listarPermissoes } from '../../../../lib/perfil';
+import { ApiError } from '../../../../lib/api-client';
 
 function perfil(over: Partial<ProfileDetail> = {}): ProfileDetail {
   return {
@@ -100,5 +107,82 @@ describe('admin/profiles/[slug] — os metadados são editáveis', () => {
 
     expect(container.querySelector('input[name="name"]')).toBeNull();
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Perfil: Administrador');
+  });
+});
+
+// A lista aponta para o ID: o slug se repete entre empresas, e pelo slug o
+// "Editar perfil" do card da ACME abriria o perfil da GLOBEX.
+describe('admin/profiles/[slug] — o segmento pode ser o ID do perfil', () => {
+  const PROBLEMA = {
+    type: 'about:blank',
+    title: 'erro',
+    status: 404,
+    detail: 'detalhe',
+    instance: '/admin/profiles',
+    code: 'PROFILE_NOT_FOUND',
+    traceId: 'trace-1',
+  };
+
+  it('um UUID busca por ID — e não passa pelo slug', async () => {
+    const p = perfil();
+    vi.mocked(exigirAdmin).mockResolvedValue({ bloqueio: false, me: {} } as never);
+    vi.mocked(obterPerfil).mockResolvedValue(p);
+    vi.mocked(listarPermissoes).mockResolvedValue(['conteudo.editar']);
+
+    render(await Page({ params: Promise.resolve({ slug: p.id }) }));
+
+    expect(obterPerfil).toHaveBeenCalledWith(p.id);
+    expect(obterPerfilPorSlug).not.toHaveBeenCalled();
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Perfil: Editor');
+  });
+
+  // O VO do slug aceita `^[a-z0-9]+(?:-[a-z0-9]+)*$` até 40 chars, e um UUID
+  // (36) passa: um perfil com slug em forma de UUID existe, e sem este ramo
+  // ele seria inalcançável — inclusive pelo redirect da criação.
+  it('um UUID que não é ID de ninguém cai no SLUG', async () => {
+    const p = perfil({ slug: 'e1f2a3b4-0000-4000-8000-0000000000ff' });
+    vi.mocked(exigirAdmin).mockResolvedValue({ bloqueio: false, me: {} } as never);
+    vi.mocked(obterPerfil).mockRejectedValue(
+      new ApiError('Not Found', 'PROFILE_NOT_FOUND', 404, PROBLEMA),
+    );
+    vi.mocked(obterPerfilPorSlug).mockResolvedValue(p);
+    vi.mocked(listarPermissoes).mockResolvedValue([]);
+
+    render(await Page({ params: Promise.resolve({ slug: p.slug }) }));
+
+    expect(obterPerfilPorSlug).toHaveBeenCalledWith(p.slug);
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Perfil: Editor');
+  });
+
+  it('um ID que não existe (e nenhum slug com ele) é 404 — e não "serviço indisponível"', async () => {
+    vi.mocked(exigirAdmin).mockResolvedValue({ bloqueio: false, me: {} } as never);
+    vi.mocked(obterPerfil).mockRejectedValue(
+      new ApiError('Not Found', 'PROFILE_NOT_FOUND', 404, PROBLEMA),
+    );
+    vi.mocked(obterPerfilPorSlug).mockResolvedValue(null);
+    vi.mocked(listarPermissoes).mockResolvedValue([]);
+
+    await expect(
+      Page({ params: Promise.resolve({ slug: 'e1f2a3b4-0000-4000-8000-0000000000ff' }) }),
+    ).rejects.toThrow('NEXT_NOT_FOUND');
+  });
+
+  // O 404 é o ÚNICO erro que pode virar "não encontrado". Sem este caso, soltar
+  // o `status === 404` (e tratar qualquer `ApiError` como inexistente) deixa a
+  // suíte verde e faz um 500 virar 404 — o defeito que o cabeçalho deste
+  // arquivo diz já ter sido corrigido uma vez.
+  it('um 500 na leitura por ID é serviço fora — e NÃO vira "não encontrado"', async () => {
+    vi.mocked(exigirAdmin).mockResolvedValue({ bloqueio: false, me: {} } as never);
+    vi.mocked(obterPerfil).mockRejectedValue(
+      new ApiError('Boom', 'ERRO', 500, { ...PROBLEMA, status: 500, code: 'ERRO' }),
+    );
+    vi.mocked(listarPermissoes).mockResolvedValue([]);
+
+    render(
+      await Page({ params: Promise.resolve({ slug: 'e1f2a3b4-0000-4000-8000-0000000000ff' }) }),
+    );
+
+    expect(obterPerfilPorSlug).not.toHaveBeenCalled();
+    expect(screen.getByRole('heading', { name: 'Serviço indisponível' })).toBeInTheDocument();
   });
 });

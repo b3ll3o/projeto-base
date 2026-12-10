@@ -23,7 +23,10 @@ import {
 import type { EventPublisherPort } from '../../../shared/domain/event-publisher.port.js';
 import { Profile } from '../domain/profile.aggregate.js';
 import { profileSlug } from '../domain/value-objects/profile-slug.vo.js';
-import type { ProfileRepositoryPort } from '../domain/ports/profile-repository.port.js';
+import type {
+  PerfilListado,
+  ProfileRepositoryPort,
+} from '../domain/ports/profile-repository.port.js';
 import type {
   UserRepositoryPort,
   AuditoriaDaEscritaDoUsuario,
@@ -82,10 +85,20 @@ class InMemoryProfileRepo implements ProfileRepositoryPort {
     }
     return null;
   }
-  async list(tenantId: string | null): Promise<Profile[]> {
+  /** O nome de cada empresa — o rótulo que a lista agrupa. */
+  readonly nomesDeEmpresas = new Map<string, string>();
+  async list(tenantId: string | null): Promise<PerfilListado[]> {
     // pt-BR (Fase 8): `null` = sem filtro (admin global), preenchido = só a
     // empresa. Mesma convenção da porta.
-    return [...this.#store.values()].filter((p) => tenantId === null || p.tenantId() === tenantId);
+    return [...this.#store.values()]
+      .filter((p) => tenantId === null || p.tenantId() === tenantId)
+      .map((profile) => {
+        const dona = profile.tenantId();
+        return {
+          profile,
+          tenantName: dona === null ? null : (this.nomesDeEmpresas.get(dona) ?? null),
+        };
+      });
   }
   async save(profile: Profile): Promise<Profile> {
     this.#store.set(profile.id().value, profile);
@@ -1899,6 +1912,26 @@ describe('Fase 9 — o bucket de SISTEMA administra só o bucket de SISTEMA', ()
       expect(listados.map((p) => p.slug).sort()).toEqual(
         [doAtor.slug().value, daAcme.slug().value, daGlobex.slug().value].sort(),
       );
+    });
+
+    // Duas empresas têm o mesmo perfil ("Gerente"), e a lista do admin de
+    // SISTEMA traz os dois: sem a dona, a tela mostra dois cards iguais sem
+    // dizer de quem é cada um.
+    it('cada perfil vem com a EMPRESA dona — e o global sem nenhuma', async () => {
+      const daAcme = perfilDe(ACME, ['users.read']);
+      const global = perfilDe(null, ['users.read']);
+      repo.nomesDeEmpresas.set(ACME, 'ACME');
+
+      const listados = await perfis.listar(atorDoSistema(true));
+
+      expect(listados.find((p) => p.id === daAcme.id().value)).toMatchObject({
+        tenantId: ACME,
+        tenantName: 'ACME',
+      });
+      expect(listados.find((p) => p.id === global.id().value)).toMatchObject({
+        tenantId: null,
+        tenantName: null,
+      });
     });
   });
 

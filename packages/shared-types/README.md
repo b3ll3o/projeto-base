@@ -59,8 +59,8 @@ para `./src/index.ts` (sem build: o workspace consome o TypeScript direto).
 
 | Tipo | O que representa |
 |---|---|
-| `ProfileSummary` | Item de `GET /admin/profiles`: `id`, `slug`, `name`, `isAdmin`, `isSystem`, `description`, `permissionCount`. |
-| `ProfileDetail` | `ProfileSummary` + `permissions`, `createdAt`, `updatedAt`, `version`. |
+| `ProfileSummary` | Item de `GET /admin/profiles`: `id`, `slug`, `name`, `isAdmin`, `isSystem`, `description`, `permissionCount`, `tenantId`, `tenantName` (a empresa dona; `null` = perfil global). |
+| `ProfileDetail` | `ProfileSummary` **sem** `tenantId`/`tenantName` + `permissions`, `createdAt`, `updatedAt`, `version`. |
 | `MeProfileDto` | Resposta de `GET /me/profile`: `profileId`, `profileSlug`, `profileName`, `isAdmin`, `permissions`. Não existe `userId` nem objeto `profile` aninhado. |
 | `CreateProfileInputDto` | Entrada de `POST /admin/profiles`. **Sem** `isAdmin` — a API ignora o campo de propósito. |
 | `UpdateProfileInputDto` | Entrada de `PATCH /admin/profiles/:id`; `name` é obrigatório. |

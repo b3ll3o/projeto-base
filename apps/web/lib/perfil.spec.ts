@@ -16,6 +16,7 @@
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { ApiClient, ApiError, ApiTimeoutError } from './api-client';
+import type { ProfileSummary } from '@projeto/shared-types';
 
 const { clientMock, exigirSessaoMock, lerTenantMock, lerTokensMock } = vi.hoisted(() => ({
   clientMock: {
@@ -54,6 +55,7 @@ vi.mock('./sessao', () => ({
 }));
 
 const {
+  agruparPerfisPorEmpresa,
   atribuirPermissao,
   atribuirPerfil,
   atualizarPerfil,
@@ -573,3 +575,51 @@ async function chamarTodasQueFalamComApi(): Promise<void> {
   await revogarPermissao(ID, 'users.read');
   await atribuirPerfil('user-1', ID);
 }
+
+describe('agruparPerfisPorEmpresa — a lista do admin de SISTEMA', () => {
+  const ACME = '0190a8b6-0000-4000-8000-0000000000ac';
+  const GLOBEX = '0190a8b6-0000-4000-8000-0000000000ab';
+  function perfil(over: Partial<ProfileSummary>): ProfileSummary {
+    return {
+      id: ID,
+      slug: SLUG,
+      name: 'Gerente',
+      isAdmin: false,
+      isSystem: false,
+      description: null,
+      permissionCount: 0,
+      tenantId: null,
+      tenantName: null,
+      ...over,
+    };
+  }
+
+  // Toda empresa nasce com "Gerente", "Coordenador" e "Funcionário": a lista
+  // do admin de SISTEMA traz N vezes o mesmo perfil, e sem o grupo não dá
+  // para saber de quem é cada card.
+  it('junta os perfis de cada empresa sob o nome dela, e os globais sob "Sistema"', () => {
+    const grupos = agruparPerfisPorEmpresa([
+      perfil({ id: 'p1', tenantId: ACME, tenantName: 'ACME' }),
+      perfil({ id: 'p2', tenantId: GLOBEX, tenantName: 'Globex' }),
+      perfil({ id: 'p3', tenantId: ACME, tenantName: 'ACME', slug: 'coordenador' }),
+      perfil({ id: 'p4', slug: 'admin', name: 'Administrador' }),
+    ]);
+
+    expect(grupos.map((g) => g.titulo)).toEqual(['Sistema', 'ACME', 'Globex']);
+    expect(grupos.map((g) => g.perfis.map((p) => p.id))).toEqual([['p4'], ['p1', 'p3'], ['p2']]);
+  });
+
+  // O nome é rótulo, não chave: duas empresas chamadas "ACME" são duas
+  // empresas, e fundi-las esconderia os perfis de uma delas.
+  it('duas empresas de MESMO nome não se fundem', () => {
+    const grupos = agruparPerfisPorEmpresa([
+      perfil({ id: 'p1', tenantId: ACME, tenantName: 'ACME' }),
+      perfil({ id: 'p2', tenantId: GLOBEX, tenantName: 'ACME' }),
+    ]);
+
+    expect(grupos).toHaveLength(2);
+    // A ordem entre empresas de mesmo nome é desempate por id — o que o
+    // teste fixa é que cada uma ficou com o SEU perfil.
+    expect(grupos.flatMap((g) => g.perfis.map((p) => p.id)).sort()).toEqual(['p1', 'p2']);
+  });
+});

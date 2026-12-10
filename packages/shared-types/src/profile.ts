@@ -30,10 +30,14 @@ export type ProfileSummary = {
   isSystem: boolean;
   description: string | null;
   permissionCount: number;
+  /** A empresa dona — `null` = perfil de SISTEMA. */
+  tenantId: UUID | null;
+  /** O nome da empresa dona — é o que agrupa a lista do admin de SISTEMA. */
+  tenantName: string | null;
 };
 
 /** Item de `GET|POST|PATCH /api/v1/admin/profiles/:id` e das rotas de autorização. */
-export type ProfileDetail = ProfileSummary & {
+export type ProfileDetail = Omit<ProfileSummary, 'tenantId' | 'tenantName'> & {
   permissions: string[];
   createdAt: ISODateString;
   updatedAt: ISODateString;
