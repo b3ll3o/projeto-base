@@ -348,7 +348,12 @@ describe('leitura de perfis', () => {
       .mockResolvedValueOnce([{ id: ID, slug: SLUG }])
       .mockResolvedValueOnce({ id: ID });
 
-    await obterPerfilPorSlug(SLUG);
+    // E devolve a DONA junto: o item da lista que o resolveu, com a empresa —
+    // é o que a tela de detalhe mostra, sem ler a lista de novo.
+    await expect(obterPerfilPorSlug(SLUG)).resolves.toEqual({
+      profile: { id: ID },
+      dona: { id: ID, slug: SLUG },
+    });
 
     expect(callPaths('get')).toEqual([BASE, `${BASE}/${ID}`]);
     for (const p of callPaths('get')) expect(p).not.toContain(SLUG);
@@ -678,6 +683,30 @@ describe('agruparPerfisPorEmpresa — a lista do admin de SISTEMA', () => {
     expect(grupos.map((g) => g.titulo)).toEqual([
       `Empresa: ACME (${GLOBEX})`,
       `Empresa: ACME (${ACME})`,
+    ]);
+  });
+
+  // O sufixo do id pode CRIAR uma colisão: uma empresa chamada literalmente
+  // "ACME (<id>)" ficaria com o título idêntico ao da ACME sufixada.
+  it('o sufixo do id não cria dois títulos iguais', () => {
+    const grupos = agruparPerfisPorEmpresa([
+      perfil({ id: 'p1', tenantId: ACME, tenantName: 'ACME' }),
+      perfil({ id: 'p2', tenantId: GLOBEX, tenantName: 'ACME' }),
+      perfil({
+        id: 'p3',
+        tenantId: '0190a8b6-0000-4000-8000-0000000000ad',
+        tenantName: `ACME (${ACME})`,
+      }),
+    ]);
+
+    expect(new Set(grupos.map((g) => g.titulo)).size).toBe(3);
+    // Cada grupo é sufixado no máximo uma vez: a ACME não vira
+    // "ACME (id) (id)".
+    // A ordem é a do sort (título, depois id): GLOBEX (`…ab`) antes de ACME (`…ac`).
+    expect(grupos.map((g) => g.titulo)).toEqual([
+      `Empresa: ACME (${GLOBEX})`,
+      `Empresa: ACME (${ACME})`,
+      `Empresa: ACME (${ACME}) (0190a8b6-0000-4000-8000-0000000000ad)`,
     ]);
   });
 

@@ -75,11 +75,25 @@ function perfil(over: Partial<ProfileDetail> = {}): ProfileDetail {
   };
 }
 
-async function renderCom(p: ProfileDetail, lista: ProfileSummary[] = []) {
+/** A dona do perfil na lista da sessão — o que `obterPerfilPorSlug` devolve junto. */
+function donaDe(p: ProfileDetail): ProfileSummary {
+  return {
+    id: p.id,
+    slug: p.slug,
+    name: p.name,
+    isAdmin: p.isAdmin,
+    isSystem: p.isSystem,
+    description: p.description,
+    permissionCount: p.permissionCount,
+    tenantId: '0190a8b6-0000-4000-8000-0000000000ac',
+    tenantName: 'ACME',
+  };
+}
+
+async function renderCom(p: ProfileDetail) {
   vi.mocked(exigirAdmin).mockResolvedValue({ bloqueio: false, me: {} } as never);
-  vi.mocked(obterPerfilPorSlug).mockResolvedValue(p);
+  vi.mocked(obterPerfilPorSlug).mockResolvedValue({ profile: p, dona: donaDe(p) });
   vi.mocked(listarPermissoes).mockResolvedValue(['conteudo.editar']);
-  vi.mocked(listarPerfis).mockResolvedValue(lista);
   const r = render(await Page({ params: Promise.resolve({ slug: p.slug }) }));
   return r.container;
 }
@@ -145,6 +159,9 @@ describe('admin/profiles/[slug] — o segmento pode ser o ID do perfil', () => {
     expect(obterPerfil).toHaveBeenCalledWith(p.id);
     expect(obterPerfilPorSlug).not.toHaveBeenCalled();
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Perfil: Editor');
+    // A lista é lida UMA vez por render — o rótulo da dona não pode custar
+    // uma segunda leitura.
+    expect(listarPerfis).toHaveBeenCalledTimes(1);
   });
 
   // O VO do slug aceita `^[a-z0-9]+(?:-[a-z0-9]+)*$` até 40 chars, e um UUID
@@ -156,7 +173,7 @@ describe('admin/profiles/[slug] — o segmento pode ser o ID do perfil', () => {
     vi.mocked(obterPerfil).mockRejectedValue(
       new ApiError('Not Found', 'PROFILE_NOT_FOUND', 404, PROBLEMA),
     );
-    vi.mocked(obterPerfilPorSlug).mockResolvedValue(p);
+    vi.mocked(obterPerfilPorSlug).mockResolvedValue({ profile: p, dona: donaDe(p) });
     vi.mocked(listarPermissoes).mockResolvedValue([]);
     vi.mocked(listarPerfis).mockResolvedValue([]);
 
@@ -164,6 +181,9 @@ describe('admin/profiles/[slug] — o segmento pode ser o ID do perfil', () => {
 
     expect(obterPerfilPorSlug).toHaveBeenCalledWith(p.slug);
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Perfil: Editor');
+    // A dona veio da MESMA lista que resolveu o slug: o ramo do slug não lê
+    // a lista de novo.
+    expect(listarPerfis).not.toHaveBeenCalled();
   });
 
   it('um ID que não existe (e nenhum slug com ele) é 404 — e não "serviço indisponível"', async () => {
@@ -203,10 +223,10 @@ describe('admin/profiles/[slug] — o segmento pode ser o ID do perfil', () => {
   // Para a sessão de EMPRESA, um ID de perfil de outra empresa respondia 403 e
   // um ID inexistente 404: a diferença de status é um oráculo de existência. Os
   // dois passam a cair no slug, que só resolve o que a lista da sessão mostra.
-  it.each([400, 403])('um %i por ID cai no slug — e sem slug é 404', async (status) => {
+  it('um 403 por ID cai no slug — e sem slug é 404', async () => {
     vi.mocked(exigirAdmin).mockResolvedValue({ bloqueio: false, me: {} } as never);
     vi.mocked(obterPerfil).mockRejectedValue(
-      new ApiError('Erro', 'ERRO', status, { ...PROBLEMA, status, code: 'ERRO' }),
+      new ApiError('Erro', 'ERRO', 403, { ...PROBLEMA, status: 403, code: 'ERRO' }),
     );
     vi.mocked(obterPerfilPorSlug).mockResolvedValue(null);
     vi.mocked(listarPermissoes).mockResolvedValue([]);
@@ -229,16 +249,48 @@ describe('admin/profiles/[slug] — a dona do perfil', () => {
     tenantName: 'ACME',
   } as ProfileSummary;
 
-  it('o cabeçalho diz a empresa do perfil', async () => {
-    const container = await renderCom(perfil(), [daAcme]);
+  /** O ramo do ID, que é o que a lista aponta. */
+  async function renderPorId(lista: ProfileSummary[] | Error) {
+    vi.mocked(exigirAdmin).mockResolvedValue({ bloqueio: false, me: {} } as never);
+    vi.mocked(obterPerfil).mockResolvedValue(perfil());
+    vi.mocked(listarPermissoes).mockResolvedValue(['conteudo.editar']);
+    if (lista instanceof Error) vi.mocked(listarPerfis).mockRejectedValue(lista);
+    else vi.mocked(listarPerfis).mockResolvedValue(lista);
+    return render(await Page({ params: Promise.resolve({ slug: daAcme.id }) })).container;
+  }
+
+  it('pelo ID, o cabeçalho diz a empresa do perfil', async () => {
+    const container = await renderPorId([daAcme]);
 
     const titulo = screen.getByRole('heading', { level: 1, name: 'Perfil: Editor' });
     expect(titulo.parentElement?.querySelector('p')?.textContent).toContain('Empresa: ACME');
     expect(container.querySelector('input[name="name"]')).not.toBeNull();
   });
 
+  // A dona é rótulo: o perfil e as permissões são o que a tela promete, e uma
+  // falha da lista não pode trocar o perfil por "Serviço indisponível".
+  it('a falha da LISTA não troca o perfil por "Serviço indisponível"', async () => {
+    const container = await renderPorId(
+      new ApiError('Boom', 'ERRO', 500, {
+        type: 'about:blank',
+        title: 'erro',
+        status: 500,
+        detail: 'detalhe',
+        instance: '/admin/profiles',
+        code: 'ERRO',
+        traceId: 'trace-1',
+      }),
+    );
+
+    expect(screen.getByRole('heading', { level: 1, name: 'Perfil: Editor' })).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Serviço indisponível' })).not.toBeInTheDocument();
+    expect(container.querySelector('input[name="name"]')).not.toBeNull();
+    const titulo = screen.getByRole('heading', { level: 1, name: 'Perfil: Editor' });
+    expect(titulo.parentElement?.querySelector('p')?.textContent).not.toContain('Empresa:');
+  });
+
   it('sem a dona na lista, o cabeçalho não inventa empresa', async () => {
-    await renderCom(perfil(), [{ ...daAcme, id: 'e1f2a3b4-0000-4000-8000-0000000000ff' }]);
+    await renderPorId([{ ...daAcme, id: 'e1f2a3b4-0000-4000-8000-0000000000ff' }]);
 
     const titulo = screen.getByRole('heading', { level: 1, name: 'Perfil: Editor' });
     expect(titulo.parentElement?.querySelector('p')?.textContent).not.toContain('Empresa:');

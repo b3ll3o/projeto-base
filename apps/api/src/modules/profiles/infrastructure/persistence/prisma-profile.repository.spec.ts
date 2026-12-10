@@ -558,7 +558,7 @@ describe('PrismaProfileRepository', () => {
     );
     fake.empresas.set('t-acme', 'ACME');
 
-    await repo.list(null);
+    await repo.list('t-acme');
 
     expect(fake.ultimoFindMany?.include?.tenant).toEqual({ select: { name: true } });
   });
@@ -807,13 +807,23 @@ describe('PrismaProfileRepository', () => {
       expect(fake.escopos()).toEqual(['t-acme', 't-acme']);
     });
 
-    it('list do bucket de SISTEMA abre o escopo DE SISTEMA', async () => {
-      // O `list(null)` é a leitura central da lista agrupada: com o escopo da
-      // empresa, a policy devolve ZERO linhas e o admin de SISTEMA vê a lista
-      // vazia — sem erro e com a suíte verde.
-      fake.$queryRaw.mockClear();
+    it('list do bucket de SISTEMA abre o escopo na CREDENCIAL de sistema', async () => {
+      // O `list(null)` é a leitura central da lista agrupada, e o bucket de
+      // SISTEMA é concedido pela CREDENCIAL (`current_user = 'app_system'`),
+      // não pelo valor do GUC: uma sessão de RUNTIME com `'*'` vê ZERO linhas
+      // e o admin de SISTEMA vê a lista vazia, sem erro.
+      //
+      // ⚠️ Por isso o duplo do sistema é OUTRO objeto. Com o MESMO `fake` dos
+      // dois lados, `comEscopoDeEmpresa(prisma, null)` e
+      // `comEscopo(prisma, escopoDoTenant(null))` escrevem `'*'` no mesmo
+      // `$queryRaw`, e asseverar o valor do GUC não distinguiria os dois.
+      const doSistema = new FakePrisma();
+      sistema.cliente = doSistema as never;
+
       await repo.list(null);
-      expect(fake.escopos()).toEqual([ESCOPO_DE_SISTEMA]);
+
+      expect(doSistema.escopos()).toEqual([ESCOPO_DE_SISTEMA]);
+      expect(fake.escopos()).toEqual([]);
     });
 
     it('save (UPDATE) abre o escopo da DONA do agregado, não um escopo qualquer', async () => {

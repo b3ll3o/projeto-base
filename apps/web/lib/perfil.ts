@@ -255,23 +255,35 @@ export function agruparPerfisPorEmpresa(perfis: readonly ProfileSummary[]): Grup
     if (b.tenantId === null) return 1;
     return a.titulo.localeCompare(b.titulo, 'pt-BR') || a.tenantId.localeCompare(b.tenantId);
   });
-  const repetidos = new Set(
-    ordenados.map((g) => g.titulo).filter((t, i, todos) => todos.indexOf(t) !== i),
-  );
-  for (const grupo of ordenados) {
-    if (grupo.tenantId !== null && repetidos.has(grupo.titulo)) {
-      grupo.titulo = `${grupo.titulo} (${grupo.tenantId})`;
+  // O sufixo pode CRIAR uma colisão (uma empresa chamada literalmente
+  // "ACME (<id>)"), então ela é recalculada. Cada grupo é sufixado no máximo
+  // uma vez, e dois títulos que terminam no próprio id nunca são iguais: o
+  // laço acaba, e acaba sem título repetido.
+  const comSufixo = new Set<string>();
+  for (;;) {
+    const repetidos = new Set(
+      ordenados.map((g) => g.titulo).filter((t, i, todos) => todos.indexOf(t) !== i),
+    );
+    if (repetidos.size === 0) break;
+    for (const grupo of ordenados) {
+      if (
+        grupo.tenantId !== null &&
+        repetidos.has(grupo.titulo) &&
+        !comSufixo.has(grupo.tenantId)
+      ) {
+        grupo.titulo = `${grupo.titulo} (${grupo.tenantId})`;
+        comSufixo.add(grupo.tenantId);
+      }
     }
   }
   return ordenados;
 }
 
-/** A lista de perfis da sessão — memoizada por requisição: a tela de detalhe
- *  resolve o slug por ela E lê o rótulo da empresa nela. */
-export const listarPerfis = cache(async (): Promise<ProfileSummary[]> => {
+/** A lista de perfis da sessão. */
+export async function listarPerfis(): Promise<ProfileSummary[]> {
   const client = await getClient();
   return client.get<ProfileSummary[]>('/admin/profiles');
-});
+}
 
 /** Detalhe por UUID. `id` NÃO é slug — a API faz `findById`. */
 export async function obterPerfil(id: string): Promise<ProfileDetail> {
@@ -308,11 +320,21 @@ export function resolverPerfilNaLista(
  *
  * `null` também quando o slug é de MAIS de um perfil (o slug se repete entre
  * empresas): a página escolhe pelo ID.
+ *
+ * Devolve também a DONA — o item da lista que o resolveu, com `tenantId` e
+ * `tenantName`. O `ProfileDetail` não traz empresa, e a tela de detalhe diz
+ * de qual empresa é o perfil; a lista é lida UMA vez por render.
  */
-export async function obterPerfilPorSlug(slug: string): Promise<ProfileDetail | null> {
-  const perfil = resolverPerfilNaLista(await listarPerfis(), slug);
-  if (perfil === undefined) return null;
-  return obterPerfil(perfil.id);
+export async function obterPerfilPorSlug(slug: string): Promise<PerfilComDona | null> {
+  const dona = resolverPerfilNaLista(await listarPerfis(), slug);
+  if (dona === undefined) return null;
+  return { profile: await obterPerfil(dona.id), dona };
+}
+
+/** O perfil e a empresa dona dele. */
+export interface PerfilComDona {
+  profile: ProfileDetail;
+  dona: ProfileSummary;
 }
 
 /**

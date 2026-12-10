@@ -12,6 +12,7 @@
 // junto com a API) e as permissões atuais vêm do próprio `ProfileDetail`.
 
 import type * as React from 'react';
+import type { ProfileDetail, ProfileSummary } from '@projeto/shared-types';
 import { notFound } from 'next/navigation';
 import { revalidatePath } from 'next/cache';
 import { Botao } from '@/components/ui/botao';
@@ -53,12 +54,20 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
  * UUID (36) passa: um perfil pode ter slug em forma de UUID. Por isso o 404
  * do ID CAI NO SLUG — sem esse ramo, esse perfil seria inalcançável.
  */
-async function perfilDoSegmento(
-  segmento: string,
-): Promise<Awaited<ReturnType<typeof obterPerfilPorSlug>>> {
+/** O que o segmento da URL resolveu: o perfil, e a dona dele quando a lista a traz. */
+type PerfilDoSegmento = { profile: ProfileDetail; dona: ProfileSummary | undefined };
+
+async function perfilDoSegmento(segmento: string): Promise<PerfilDoSegmento | null> {
   if (!UUID.test(segmento)) return obterPerfilPorSlug(segmento);
   try {
-    return await obterPerfil(segmento);
+    const profile = await obterPerfil(segmento);
+    // A dona é RÓTULO, e a lista pode falhar: o perfil e as permissões são o
+    // que a tela promete, e uma falha da lista não pode trocar o perfil por
+    // "Serviço indisponível".
+    const dona = await listarPerfis()
+      .then((lista) => lista.find((p) => p.id === segmento))
+      .catch(() => undefined);
+    return { profile, dona };
   } catch (erro) {
     // Não é ID de ninguém: pode ser um slug em forma de UUID. `null` é o "não
     // existe" que a página transforma em `notFound()` — o mesmo contrato de
@@ -68,9 +77,7 @@ async function perfilDoSegmento(
     // de perfil de outra empresa respondia 403 e um ID inexistente 404 — a
     // diferença de status é um oráculo de existência. O slug só resolve o que
     // a lista da sessão já mostra, então os dois terminam em `notFound()`.
-    // O 400 também: o regex daqui é mais frouxo que o da API, e um segmento
-    // que passa aqui e falha lá é um slug, não um ID.
-    if (erro instanceof ApiError && [400, 403, 404].includes(erro.status)) {
+    if (erro instanceof ApiError && (erro.status === 403 || erro.status === 404)) {
       return obterPerfilPorSlug(segmento);
     }
     throw erro;
@@ -88,29 +95,26 @@ export default async function AdminProfileDetailPage({
 
   const { slug } = await params;
 
-  let profile: Awaited<ReturnType<typeof obterPerfilPorSlug>>;
+  let resolvido: PerfilDoSegmento | null;
   let catalogo: Awaited<ReturnType<typeof listarPermissoes>>;
-  let lista: Awaited<ReturnType<typeof listarPerfis>>;
   try {
-    [profile, catalogo, lista] = await Promise.all([
+    [resolvido, catalogo] = await Promise.all([
       // pt-BR: `null` = o slug não existe (a função só devolve isso nesse caso) e
       // vira `notFound()`. Token expirado, 500 e rede caída PROPAGAM — o antigo
       // `.catch(() => null)` transformava os três na mesma tela de "não encontrado",
       // um erro de servidor vestindo a roupa do 404.
       perfilDoSegmento(slug),
       listarPermissoes(),
-      // A dona do perfil: o `ProfileDetail` não traz empresa, e depois de um F5
-      // ou de um link colado nada na tela diria de qual empresa é este perfil.
-      // `listarPerfis` é memoizada por requisição — o ramo do slug já a leu.
-      listarPerfis(),
     ]);
   } catch (erro) {
     return telaDaFalhaDeLeitura(erro);
   }
-  if (profile === null) {
+  if (resolvido === null) {
     notFound();
   }
-  const dona = lista.find((p) => p.id === profile.id);
+  // A dona do perfil: o `ProfileDetail` não traz empresa, e depois de um F5 ou
+  // de um link colado nada na tela diria de qual empresa é este perfil.
+  const { profile, dona } = resolvido;
 
   const atribuidas = new Set(profile.permissions);
 
