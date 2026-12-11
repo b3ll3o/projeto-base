@@ -311,6 +311,64 @@ describe('admin/profiles — o drill-down do perfil', () => {
     expect(screen.getByText(/aponta para uma pessoa sem dizer o perfil dela/)).toBeInTheDocument();
   });
 
+  // `?perfil=` vazio (link truncado) é o MESMO que nenhum perfil: acusar "não
+  // identifica um perfil desta lista" com o valor VAZIO é um aviso que não diz
+  // nada.
+  it('um `?perfil=` VAZIO é o mesmo que nenhum — a grade não acusa um valor que não existe', async () => {
+    await renderCom({ perfil: '' });
+
+    expect(screen.getByRole('heading', { name: 'Perfis de acesso' })).toBeInTheDocument();
+    expect(screen.queryByText(/não identifica um perfil desta lista/)).not.toBeInTheDocument();
+  });
+
+  // O perfil FOI dito — só não está na lista. O aviso do `?usuario=` afirma
+  // que o perfil não foi dito, e isso mente quando o `?perfil=` veio junto.
+  it('com `?perfil=` fora da lista, o aviso do `?usuario=` NÃO mente', async () => {
+    await renderCom({ perfil: 'nao-existe', usuario: 'u1' });
+
+    expect(screen.getByText(/não identifica um perfil desta lista/)).toBeInTheDocument();
+    expect(
+      screen.queryByText(/aponta para uma pessoa sem dizer o perfil dela/),
+    ).not.toBeInTheDocument();
+  });
+
+  // `?perfil=%20` (ou `%09`, `%0A`) chega como `" "`, que é truthy: sem o
+  // `trim`, o aviso volta com um valor que ninguém lê.
+  it('um `?perfil=` só com ESPAÇO é o mesmo que nenhum', async () => {
+    await renderCom({ perfil: ' \t\n' });
+
+    expect(screen.getByRole('heading', { name: 'Perfis de acesso' })).toBeInTheDocument();
+    expect(screen.queryByText(/não identifica um perfil desta lista/)).not.toBeInTheDocument();
+  });
+
+  // O cruzamento das duas regras — o link truncado mais provável: o `?perfil=`
+  // vazio NÃO é "perfil dito", então o aviso da pessoa tem que aparecer.
+  it('com `?perfil=` VAZIO e `?usuario=` preenchido, o aviso da pessoa aparece', async () => {
+    await renderCom({ perfil: '', usuario: 'u1' });
+
+    expect(screen.getByText(/aponta para uma pessoa sem dizer o perfil dela/)).toBeInTheDocument();
+    expect(screen.queryByText(/não identifica um perfil desta lista/)).not.toBeInTheDocument();
+  });
+
+  // O `0` é a string que uma conversão numérica perderia (`Number('0')` é
+  // falsy) — e o `0` é um VALOR, não um vazio.
+  it('um `?perfil=0` é um valor — e a grade acusa que ele não identifica um perfil', async () => {
+    await renderCom({ perfil: '0' });
+
+    expect(screen.getByText(/não identifica um perfil desta lista/)).toBeInTheDocument();
+    expect(screen.getByText('0')).toBeInTheDocument();
+  });
+
+  // `?perfil=&perfil=<id>`: o parâmetro repetido traz o id na segunda posição,
+  // e o primeiro valor vazio não pode apagar o que a URL disse.
+  it('`?perfil=&perfil=<id>` abre o perfil do segundo valor', async () => {
+    await renderCom({ perfil: ['', PERFIL.id] });
+
+    expect(
+      screen.getByRole('heading', { level: 1, name: 'Pessoas com o perfil Editor' }),
+    ).toBeInTheDocument();
+  });
+
   it('a lista truncada é DECLARADA na tela', async () => {
     listarUsuarios.mockResolvedValue({
       usuarios: [usuario({ id: 'u1', nome: 'Ana', perfilEfetivoNoEscopo: PERFIL.id })],
@@ -360,6 +418,38 @@ describe('admin/profiles — o drill-down do perfil', () => {
     expect(screen.getByText(/não está com este perfil nesta lista/)).toBeInTheDocument();
     // E a ficha NÃO aparece — o id não resolveu para ninguém.
     expect(container.querySelector('dl')).toBeNull();
+  });
+
+  // Mesma classe do `?perfil=` vazio, no outro parâmetro: o aviso afirmaria que
+  // "ela trocou de perfil" sobre uma pessoa que o link não nomeia.
+  it('um `?usuario=` VAZIO é o mesmo que nenhum — a tela não acusa quem o link não nomeia', async () => {
+    listarUsuarios.mockResolvedValue({
+      usuarios: [usuario({ id: 'u1', nome: 'Ana', perfilEfetivoNoEscopo: PERFIL.id })],
+      truncada: false,
+      escopo: 'empresa',
+    });
+
+    await renderCom({ perfil: PERFIL.id, usuario: '' });
+
+    expect(
+      screen.getByRole('heading', { level: 1, name: 'Pessoas com o perfil Editor' }),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/não está com este perfil nesta lista/)).not.toBeInTheDocument();
+  });
+
+  it('um `?usuario=` só com ESPAÇO é o mesmo que nenhum', async () => {
+    listarUsuarios.mockResolvedValue({
+      usuarios: [usuario({ id: 'u1', nome: 'Ana', perfilEfetivoNoEscopo: PERFIL.id })],
+      truncada: false,
+      escopo: 'empresa',
+    });
+
+    await renderCom({ perfil: PERFIL.id, usuario: ' ' });
+
+    expect(
+      screen.getByRole('heading', { level: 1, name: 'Pessoas com o perfil Editor' }),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/não está com este perfil nesta lista/)).not.toBeInTheDocument();
   });
 
   it('o vazio oferece ATRIBUIR — a ação que resolve "ninguém tem este perfil"', async () => {

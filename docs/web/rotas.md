@@ -101,7 +101,7 @@ O guard de `/admin/*` é compartilhado e **distingue três causas** —
 > a grade de perfis (sem query), as **pessoas do perfil** (`?perfil=<id>`) e a
 > **ficha de uma pessoa** (`?perfil=<id>&usuario=<id>`). O `?perfil=` é o ID, e não o slug, porque o slug se repete entre empresas e o admin de SISTEMA vê a lista inteira; um link antigo com slug ainda abre o perfil quando o slug é de um só na lista. O id que não existe
 > volta para a grade — é um ESTADO, não um recurso inexistente — e a grade
-> **declara** que a URL não bateu (o `?usuario=` sem `?perfil=` também). O
+> **declara** que a URL não bateu (o `?usuario=` sem `?perfil=` também; com `?perfil=` fora da lista, só o do perfil). Vazio ou só espaço é o MESMO que ausente: `?perfil=` vazio não acusa, e com `?usuario=` preenchido acusa só a pessoa. O
 > drill-down **não é uma rota nova** (`/admin/profiles/[slug]` é a tela de
 > EDITAR o perfil). A lista tem UM dono (`apps/web/lib/usuarios.ts`), o mesmo
 > que `/admin/users` lê, e o filtro é pelo perfil **efetivo no escopo**; a
