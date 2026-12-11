@@ -108,9 +108,11 @@ export default async function AdminProfilesPage({
 
   const query = await searchParams;
   // `?perfil=` vazio (link truncado) é o MESMO que nenhum: acusar um valor vazio
-  // como "não identifica um perfil" seria um aviso que não diz nada.
+  // como "não identifica um perfil" seria um aviso que não diz nada. O mesmo
+  // vale para `?usuario=`: a tela acusaria "ela trocou de perfil" sobre uma
+  // pessoa que o link não nomeia.
   const idDoPerfil = primeiro(query.perfil) || undefined;
-  const idDoUsuario = primeiro(query.usuario);
+  const idDoUsuario = primeiro(query.usuario) || undefined;
 
   // ⚠️ A LEITURA DOS PERFIS TEM DONO DE FALHA: 401 é sessão expirada (login),
   // 403 é a API recusando o ator e o resto é serviço fora. Sem o `catch`, um
@@ -146,8 +148,8 @@ export default async function AdminProfilesPage({
         {/* ⚠️ A URL TROUXE O `?usuario=` SEM O `?perfil=` — e sem o perfil a
             ficha não tem a quem se ligar. A tela calava, e o link compartilhado
             parecia quebrado. O aviso diz o que falta. Com `?perfil=` que não
-            está na lista, o perfil FOI dito — o aviso de cima já explica, e este
-            afirmaria o que não é. */}
+            está na lista, o perfil FOI dito — o aviso do perfil já explica, e
+            este afirmaria o que não é. */}
         {idDoUsuario !== undefined && idDoPerfil === undefined ? (
           <p className="mt-4 text-sm text-muted-foreground">
             O link aponta para uma pessoa sem dizer o perfil dela — escolha um perfil abaixo para

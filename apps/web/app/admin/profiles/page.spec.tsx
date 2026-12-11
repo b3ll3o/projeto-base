@@ -383,6 +383,23 @@ describe('admin/profiles — o drill-down do perfil', () => {
     expect(container.querySelector('dl')).toBeNull();
   });
 
+  // Mesma classe do `?perfil=` vazio, no outro parâmetro: o aviso afirmaria que
+  // "ela trocou de perfil" sobre uma pessoa que o link não nomeia.
+  it('um `?usuario=` VAZIO é o mesmo que nenhum — a tela não acusa quem o link não nomeia', async () => {
+    listarUsuarios.mockResolvedValue({
+      usuarios: [usuario({ id: 'u1', nome: 'Ana', perfilEfetivoNoEscopo: PERFIL.id })],
+      truncada: false,
+      escopo: 'empresa',
+    });
+
+    await renderCom({ perfil: PERFIL.id, usuario: '' });
+
+    expect(
+      screen.getByRole('heading', { level: 1, name: 'Pessoas com o perfil Editor' }),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/não está com este perfil nesta lista/)).not.toBeInTheDocument();
+  });
+
   it('o vazio oferece ATRIBUIR — a ação que resolve "ninguém tem este perfil"', async () => {
     // ⚠️ O VAZIO É "ninguém tem ESTE perfil", e a ação que o resolve é
     // ATRIBUIR o perfil a alguém. Criar um perfil NOVO não põe ninguém nele
