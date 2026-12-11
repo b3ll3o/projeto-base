@@ -101,4 +101,12 @@ jobs:
             -o UserKnownHostsFile=~/.ssh/known_hosts \
             -o BatchMode=yes \
             -o ConnectTimeout=10 \
+            # MEDIDO 2026-12-11: `ssh: connect to host port 22: Connection
+            # timed out` numa run de deploy, na primeira tentativa. 3 × 10 s de
+            # pior caso; falha de autenticação NÃO é retentada. O
+            # ServerAlive* derruba a sessão se o sshd ficar 60 s sem responder
+            # — o job fica vermelho, mas o deploy remoto pode seguir rodando.
+            -o ConnectionAttempts=3 \
+            -o ServerAliveInterval=15 \
+            -o ServerAliveCountMax=4 \
             -- "${VPS_USER}@${VPS_HOST}" "${DEPLOY_SHA}"

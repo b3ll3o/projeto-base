@@ -1,0 +1,11 @@
+[Unit]
+Description=Religa a stack de homologação do projeto-base quando o health cai
+After=docker.service
+Requires=docker.service
+
+[Service]
+Type=oneshot
+# Pior caso do script: ~300 s esperando a api (75 × 4 s) + 180 s do `timeout` no
+# `up -d web` + ~60 s + ~120 s de espera/restart do web = ~660 s.
+TimeoutStartSec=900
+ExecStart=/usr/local/bin/garante-no-ar-projeto-base
