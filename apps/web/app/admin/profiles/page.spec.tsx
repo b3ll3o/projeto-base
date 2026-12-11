@@ -311,6 +311,27 @@ describe('admin/profiles — o drill-down do perfil', () => {
     expect(screen.getByText(/aponta para uma pessoa sem dizer o perfil dela/)).toBeInTheDocument();
   });
 
+  // `?perfil=` vazio (link truncado) é o MESMO que nenhum perfil: acusar "não
+  // identifica um perfil desta lista" com o valor VAZIO é um aviso que não diz
+  // nada.
+  it('um `?perfil=` VAZIO é o mesmo que nenhum — a grade não acusa um valor que não existe', async () => {
+    await renderCom({ perfil: '' });
+
+    expect(screen.getByRole('heading', { name: 'Perfis de acesso' })).toBeInTheDocument();
+    expect(screen.queryByText(/não identifica um perfil desta lista/)).not.toBeInTheDocument();
+  });
+
+  // O perfil FOI dito — só não está na lista. O aviso do `?usuario=` afirma
+  // que o perfil não foi dito, e isso mente quando o `?perfil=` veio junto.
+  it('com `?perfil=` fora da lista, o aviso do `?usuario=` NÃO mente', async () => {
+    await renderCom({ perfil: 'nao-existe', usuario: 'u1' });
+
+    expect(screen.getByText(/não identifica um perfil desta lista/)).toBeInTheDocument();
+    expect(
+      screen.queryByText(/aponta para uma pessoa sem dizer o perfil dela/),
+    ).not.toBeInTheDocument();
+  });
+
   it('a lista truncada é DECLARADA na tela', async () => {
     listarUsuarios.mockResolvedValue({
       usuarios: [usuario({ id: 'u1', nome: 'Ana', perfilEfetivoNoEscopo: PERFIL.id })],

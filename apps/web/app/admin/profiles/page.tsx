@@ -107,7 +107,9 @@ export default async function AdminProfilesPage({
   if (guarda.bloqueio) return guarda.tela;
 
   const query = await searchParams;
-  const idDoPerfil = primeiro(query.perfil);
+  // `?perfil=` vazio (link truncado) é o MESMO que nenhum: acusar um valor vazio
+  // como "não identifica um perfil" seria um aviso que não diz nada.
+  const idDoPerfil = primeiro(query.perfil) || undefined;
   const idDoUsuario = primeiro(query.usuario);
 
   // ⚠️ A LEITURA DOS PERFIS TEM DONO DE FALHA: 401 é sessão expirada (login),
@@ -143,8 +145,10 @@ export default async function AdminProfilesPage({
         <CabecalhoPagina titulo="Perfis de acesso" />
         {/* ⚠️ A URL TROUXE O `?usuario=` SEM O `?perfil=` — e sem o perfil a
             ficha não tem a quem se ligar. A tela calava, e o link compartilhado
-            parecia quebrado. O aviso diz o que falta. */}
-        {idDoUsuario !== undefined ? (
+            parecia quebrado. O aviso diz o que falta. Com `?perfil=` que não
+            está na lista, o perfil FOI dito — o aviso de cima já explica, e este
+            afirmaria o que não é. */}
+        {idDoUsuario !== undefined && idDoPerfil === undefined ? (
           <p className="mt-4 text-sm text-muted-foreground">
             O link aponta para uma pessoa sem dizer o perfil dela — escolha um perfil abaixo para
             abrir a ficha.
