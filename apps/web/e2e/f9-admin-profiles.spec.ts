@@ -101,6 +101,37 @@ test.describe('F9 — Listagem de perfis (admin)', () => {
     await expect(ficha).toContainText(pessoa.email);
   });
 
+  // ⚠️ O QUE SÓ O NAVEGADOR MEDE: os specs de unidade semeiam o `searchParams`
+  // na mão (`{ perfil: '' }`), e a regressão real é a URL — `/admin/profiles?perfil=`
+  // não pode virar aviso. O CONTROLE (`?perfil=nao-existe` acusa) é o que dá
+  // dente à ausência: sem ele, um regex errado ou uma tela que nunca
+  // renderiza o aviso deixariam o `toHaveCount(0)` verde sem nada medido.
+  test('um `?perfil=` VAZIO (ou só com espaço) na URL não vira aviso', async ({
+    comoAdmin,
+    irPara,
+    page,
+  }) => {
+    // Fixture sem valor: o que importa é o cookie de admin plantado.
+    void comoAdmin;
+    await semearPerfil('vazio', ['users.read']);
+
+    for (const query of ['?perfil=', '?perfil=%20']) {
+      await irPara(`/admin/profiles${query}`);
+
+      await expect(page.getByRole('heading', { name: 'Perfis de acesso' })).toBeVisible();
+      await expect(page.getByText(/não identifica um perfil desta lista/)).toHaveCount(0);
+      // E a grade é a de sempre — a tela não "sumiu" com o parâmetro.
+      await expect(
+        page.locator('main a[href*="perfil="]').filter({ hasText: 'vazio' }),
+      ).toHaveCount(1);
+    }
+
+    // O controle: com um valor de verdade a tela acusa — o aviso existe e é
+    // alcançável pela URL, então a ausência dos dois casos acima é medida.
+    await irPara('/admin/profiles?perfil=nao-existe');
+    await expect(page.getByText(/não identifica um perfil desta lista/)).toBeVisible();
+  });
+
   test('o admin da EMPRESA vê as pessoas do perfil — pelo vínculo da membership', async ({
     irPara,
     page,

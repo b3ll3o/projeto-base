@@ -50,6 +50,7 @@
 // no topo da janela; sem ele, ela fica acima da dobra.
 
 import type * as React from 'react';
+import { Alerta } from '@/components/ui/alerta';
 import { Botao } from '@/components/ui/botao';
 import { CabecalhoPagina } from '@/components/ui/cabecalho-pagina';
 import { CabecalhoSecao } from '@/components/ui/cabecalho-secao';
@@ -91,10 +92,23 @@ interface PageProps {
   searchParams: Promise<{ perfil?: string | string[]; usuario?: string | string[] }>;
 }
 
-/** O primeiro valor de um parâmetro de query — a repetição é um array. */
+/**
+ * O primeiro valor ÚTIL de um parâmetro de query — a repetição é um array.
+ *
+ * ⚠️ VAZIO É O MESMO QUE AUSENTE, e quem decide isso é este dono (os dois
+ * parâmetros não repetem a regra): `?perfil=` vazio (link truncado) acusaria
+ * "não identifica um perfil" com um valor que não diz nada, e `?usuario=`
+ * vazio acusaria "ela trocou de perfil" sobre uma pessoa que o link não
+ * nomeia. Só espaço é vazio também (`?perfil=%20` é `" "`, que é truthy), e
+ * um parâmetro repetido (`?perfil=&perfil=<id>`) não perde o id que veio
+ * depois do vazio.
+ */
 function primeiro(valor: string | string[] | undefined): string | undefined {
-  if (Array.isArray(valor)) return valor[0];
-  return valor;
+  for (const item of Array.isArray(valor) ? valor : [valor]) {
+    const util = item?.trim();
+    if (util) return util;
+  }
+  return undefined;
 }
 
 export default async function AdminProfilesPage({
@@ -107,12 +121,9 @@ export default async function AdminProfilesPage({
   if (guarda.bloqueio) return guarda.tela;
 
   const query = await searchParams;
-  // `?perfil=` vazio (link truncado) é o MESMO que nenhum: acusar um valor vazio
-  // como "não identifica um perfil" seria um aviso que não diz nada. O mesmo
-  // vale para `?usuario=`: a tela acusaria "ela trocou de perfil" sobre uma
-  // pessoa que o link não nomeia.
-  const idDoPerfil = primeiro(query.perfil) || undefined;
-  const idDoUsuario = primeiro(query.usuario) || undefined;
+  // O "vazio é ausente" é do `primeiro` — os dois parâmetros passam por ele.
+  const idDoPerfil = primeiro(query.perfil);
+  const idDoUsuario = primeiro(query.usuario);
 
   // ⚠️ A LEITURA DOS PERFIS TEM DONO DE FALHA: 401 é sessão expirada (login),
   // 403 é a API recusando o ator e o resto é serviço fora. Sem o `catch`, um
@@ -150,19 +161,24 @@ export default async function AdminProfilesPage({
             parecia quebrado. O aviso diz o que falta. Com `?perfil=` que não
             está na lista, o perfil FOI dito — o aviso do perfil já explica, e
             este afirmaria o que não é. */}
+        {/* ⚠️ `Alerta` (e não um `<p>` mudo): os dois são estado derivado de
+            FALHA — o link está quebrado — e um `<p>` de nota informativa dava
+            a eles o mesmo peso de "esta lista traz as primeiras 100 pessoas".
+            O terceiro aviso de link quebrado (o `?usuario=` que não está na
+            lista, no drill-down) usa o MESMO `Alerta`. */}
         {idDoUsuario !== undefined && idDoPerfil === undefined ? (
-          <p className="mt-4 text-sm text-muted-foreground">
+          <Alerta variante="erro" className="mt-4">
             O link aponta para uma pessoa sem dizer o perfil dela — escolha um perfil abaixo para
             abrir a ficha.
-          </p>
+          </Alerta>
         ) : null}
         {perfilDesconhecido ? (
           // ⚠️ `wrap-anywhere`: o valor vem da URL e pode ser uma palavra sem
           // espaço — a mesma razão do slug no card.
-          <p className="mt-4 wrap-anywhere text-sm text-muted-foreground">
+          <Alerta variante="erro" className="mt-4 wrap-anywhere">
             O link aponta para <code>{idDoPerfil}</code>, que não identifica um perfil desta lista —
             escolha um perfil abaixo.
-          </p>
+          </Alerta>
         ) : null}
         <div className="mt-4">
           <Botao href="/admin/profiles/new">+ Novo perfil</Botao>
@@ -326,13 +342,13 @@ export default async function AdminProfilesPage({
         // ⚠️ A URL APONTA PARA ALGUÉM QUE NÃO ESTÁ NESTA LISTA — e a tela
         // calava. O link pode ter sido compartilhado depois de a pessoa trocar
         // de perfil, ou o id pode estar além das primeiras N.
-        <p className="mt-4 text-sm text-muted-foreground">
+        <Alerta variante="erro" className="mt-4">
           A pessoa do link não está com este perfil nesta lista
           {truncada
             ? ` — ela trocou de perfil ou ficou fora das primeiras ${LIMITE_DE_USUARIOS}`
             : ' — ela trocou de perfil'}
           .
-        </p>
+        </Alerta>
       ) : null}
 
       {usuario !== undefined ? (
