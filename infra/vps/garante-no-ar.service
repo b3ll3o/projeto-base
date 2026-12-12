@@ -5,9 +5,10 @@ Requires=docker.service
 
 [Service]
 Type=oneshot
-# Pior caso do script: ~270 s de boot da api (`starting`) + ~300 s de espera da
-# api (75 × 4 s) + ~60 s + ~120 s de espera/restart do web = ~750 s.
-TimeoutStartSec=900
+# Pior caso do script: ~300 s do laço do boot (`starting`) + ~300 s de espera da
+# api (75 × 4 s) + 180 s do `timeout` no `up -d web` + ~60 s + ~120 s de
+# espera/restart do web = ~960 s.
+TimeoutStartSec=1200
 # O unit roda como root e mexe no compose do checkout: sem privilégio novo, sem
 # /tmp e sem $HOME próprios, e `/etc` + `/usr` somente leitura (`full`; o
 # `strict` deixaria o docker sem `/var/lib/docker`).

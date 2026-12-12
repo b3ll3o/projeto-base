@@ -46,6 +46,8 @@ interface Cenario {
   pgrepCasa?: boolean;
   /** O `flock` falha (o deploy segura o lock)? */
   flockFalha?: boolean;
+  /** O `timeout` do `up -d web` estoura (sai 124)? */
+  timeoutEstoura?: boolean;
   /** Só o marcador é passado: os outros defaults do script valem. */
   semEnv?: boolean;
 }
@@ -72,6 +74,7 @@ function rodar(c: Cenario = {}): number {
     DOCKER_FALHA: c.dockerFalha ?? '',
     PGPREP_CASA: c.pgrepCasa ? '1' : '',
     FLOCK_FALHA: c.flockFalha ? '1' : '',
+    TIMEOUT_ESTOURA: c.timeoutEstoura ? '1' : '',
     GARANTE_NO_AR_MARCADOR: join(raiz, 'marcador'),
   };
   if (!c.semEnv) {
@@ -123,7 +126,17 @@ beforeEach(() => {
   writeFileSync(join(raiz, 'override.yml'), 'services: {}\n');
   writeFileSync(chamadas, '');
   // `sleep` stub mantém a espera instantânea; sem ele o spec duraria minutos.
-  stub('sleep', 'exit 0');
+  stub('sleep', 'echo "sleep $*" >> "$CHAMADAS"\nexit 0');
+  // `timeout` stub repassa ao comando; `TIMEOUT_ESTOURA` simula o estouro (124).
+  stub(
+    'timeout',
+    [
+      'echo "timeout $*" >> "$CHAMADAS"',
+      '[ -n "$TIMEOUT_ESTOURA" ] && exit 124',
+      'shift',
+      'exec "$@"',
+    ].join('\n'),
+  );
   // `CURL_FALHA` vazio = tudo saudável. O `case` com string vazia casaria
   // QUALQUER argv (`*""*`) e o caso "saudável" seria um teste de falha disfarçado.
   // `CURL_FALHA_VEZES` vazio = falha sempre; N = falha as N primeiras.
@@ -206,17 +219,51 @@ describe('garante-no-ar.sh', () => {
     expect(comandosCompose()).toEqual(['up -d --no-deps web']);
     // `--remove-orphans` apagaria container descartável do operador.
     expect(linhasDocker().join('\n')).not.toContain('--remove-orphans');
+    // O `up -d web` tem teto próprio: sem ele, um pull de imagem ou um daemon
+    // lento estouraria o `TimeoutStartSec` do unit no meio da remediação.
+    expect(linhas('timeout')).toEqual([
+      `timeout 180 docker compose --env-file .env.production -f docker-compose.yml -f ${join(raiz, 'override.yml')} up -d --no-deps web`,
+    ]);
     expect(existsSync(marcador('web'))).toBe(false);
   });
 
   it('com a api em boot (`starting`), espera o health do Docker e não reinicia', () => {
     expect(rodar({ curlFalha: '8080', curlFalhaVezes: 5 })).toBe(0);
-    expect(rodar({ curlFalha: '8080', curlFalhaVezes: 5, startingAte: 3 })).toBe(0);
+    expect(
+      rodar({ curlFalha: '8080', curlFalhaVezes: 5, startingAte: 3, estadoApi: 'healthy' }),
+    ).toBe(0);
     expect(comandosCompose()).toEqual(['up -d --no-deps web']);
+    // 3 respostas `starting` no laço + a 4ª (já `healthy`, que quebra o laço) +
+    // a reavaliação antes de decidir.
     const inspecoes = linhasDocker().filter((l) => l.startsWith('docker inspect'));
-    expect(inspecoes).toHaveLength(4);
+    expect(inspecoes).toHaveLength(5);
     expect(inspecoes[0]).toContain('projeto-base-api');
     expect(existsSync(marcador('api'))).toBe(false);
+  });
+
+  it('quando o boot falha (o health vira `unhealthy`), reinicia a api', () => {
+    expect(rodar({ curlFalha: '8080', curlFalhaVezes: 5 })).toBe(0);
+    expect(rodar({ curlFalha: '8080', curlFalhaVezes: 5, startingAte: 2 })).toBe(0);
+    expect(comandosCompose()).toEqual(['restart api', 'up -d --no-deps web']);
+    expect(existsSync(marcador('api'))).toBe(false);
+  });
+
+  it('com a api em crash-loop (`starting` para sempre), o laço tem teto e não reinicia', () => {
+    // Cada restart do `restart: unless-stopped` devolve o health para
+    // `starting`: sem teto, o laço só terminaria quando o systemd matasse o
+    // unit em `TimeoutStartSec`.
+    rodar({ curlFalha: '8080' });
+    expect(rodar({ curlFalha: '8080', startingAte: 999 })).toBe(1);
+    expect(comandosCompose()).toEqual(['up -d --no-deps web']);
+    expect(linhas('sleep').filter((l) => l === 'sleep 5')).toHaveLength(60);
+    expect(existsSync(marcador('api'))).toBe(true);
+  });
+
+  it('se o `up -d web` estoura o tempo, sai com erro sem reiniciar o web', () => {
+    rodar({ curlFalha: '8081' });
+    expect(rodar({ curlFalha: '8081', timeoutEstoura: true })).toBe(1);
+    expect(comandosCompose()).toEqual([]);
+    expect(existsSync(marcador('web'))).toBe(true);
   });
 
   it('sem o container da api, sobe a api em vez de reiniciar', () => {
@@ -302,7 +349,7 @@ describe('units systemd', () => {
 
   it('o service aponta para o script instalado e dá tempo para o pior caso', () => {
     expect(service).toContain('ExecStart=/usr/local/bin/garante-no-ar-projeto-base');
-    expect(service).toContain('TimeoutStartSec=900');
+    expect(service).toContain('TimeoutStartSec=1200');
     expect(service).toContain('Type=oneshot');
   });
 

@@ -26,8 +26,9 @@ O que mudou desde então:
 
 - `start_period` do healthcheck da `api`: `20s` → **`240s`** (`docker-compose.yml`).
   O `up -d` agora espera até ~270 s. **Limite:** o boot cresce com o número de
-  migrations; se passar de ~270 s o deploy volta a falhar — o timer do §2
-  religa a stack.
+  migrations; se passar de ~270 s o deploy volta a falhar, e o timer do §2
+  também não resolve — o Docker marca a `api` `unhealthy` e o timer a reinicia,
+  sem nunca a ver saudável. O conserto é aumentar o `start_period`.
 - `worker` com `healthcheck: disable: true` — ele usa a imagem da `api` e
   herdava o probe HTTP dela; ficou `unhealthy` de 2026-12-04 a 2026-12-11
   (7 dias) sem servir HTTP.
@@ -55,7 +56,7 @@ O que ele faz, em ordem:
    marcadores e sai.
 2. Deploy em curso: sai sem agir (o health da `api` falha de propósito durante o
    boot). A defesa principal é o lock `/run/deploy-projeto-base.lock` (`flock`,
-   §5.2). A secundária é `pgrep -f '/deploy-projeto-base [0-9a-f]{40}$'` — o
+   §5.2) — enquanto o §5.2 não for aplicado, vale só a secundária: `pgrep -f '/deploy-projeto-base [0-9a-f]{40}$'` — o
    padrão exige o SHA em hex de 40 no fim da linha de comando, então um `vim` ou
    um `journalctl` no caminho do script não casam. **Limite:** um deploy TRAVADO
    mantém a recuperação desligada — o monitor externo (§3) ainda avisa.
@@ -68,20 +69,25 @@ O que ele faz, em ordem:
 4. Ação, se a `api` não responde — o que fazer depende do health do container
    `projeto-base-api` (`docker inspect -f '{{.State.Health.Status}}'`):
    - `starting` (boot em curso, ~155 s medidos): **só espera** o health do
-     Docker. Reiniciar aqui zera o relógio do boot e ela nunca chega ao ar.
-   - container ausente: `docker compose … up -d api`.
-   - qualquer outro estado (`unhealthy`): `docker compose … restart api` — `up -d`
-     não reinicia container unhealthy.
+     Docker, por até ~300 s (60 × 5 s). Reiniciar aqui zera o relógio do boot e
+     ela nunca chega ao ar. O teto existe porque em crash-loop o
+     `restart: unless-stopped` devolve o health para `starting` a cada restart,
+     e sem teto o systemd mataria o unit.
+   - depois do laço, reavalia: `healthy` ou ainda `starting` → não mexe;
+     container ausente → `docker compose … up -d api`; `unhealthy` (o boot
+     falhou) → `docker compose … restart api` — `up -d` não reinicia container
+     unhealthy.
 
    Depois espera a `api` responder por até ~300 s.
-5. `docker compose … up -d --no-deps web`. Sem `--no-deps` o `up` esperaria a
-   `api` saudável por até ~270 s e o systemd mataria o unit no meio, com o `web`
-   voltando a `Created`. Se o `web` não responde em ~60 s,
+5. `timeout 180 docker compose … up -d --no-deps web`. Sem `--no-deps` o `up`
+   esperaria a `api` saudável por até ~270 s e o systemd mataria o unit no meio,
+   com o `web` voltando a ficar em `Created`; o `timeout` é o teto do próprio
+   `up` (pull de imagem, daemon lento). Se o `web` não responde em ~60 s,
    `docker compose … restart web` e espera mais ~120 s.
 6. Sucesso = `web` **e** `api` respondendo: remove os marcadores e sai 0. Se a
    `api` não voltou, sai ≠ 0 e mantém os marcadores — o `/api/health` do web
    responde 200 sem consultar a `api`, então o `web` no ar não prova a stack no
-   ar. Pior caso ~750 s — por isso o `TimeoutStartSec=900` do unit.
+   ar. Pior caso ~960 s — por isso o `TimeoutStartSec=1200` do unit.
 
 Todo `docker compose` do script leva `--env-file .env.production -f
 docker-compose.yml -f /etc/projeto-base/docker-compose.vps.yml`, e nenhum usa

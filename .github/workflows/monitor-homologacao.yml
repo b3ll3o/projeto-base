@@ -54,7 +54,12 @@ jobs:
           # rejeitaria o formato.
           # `--retry`: uma amostra só abre incidente por um blip de 20 s
           # (reload do nginx, troca de container no meio de um deploy).
-          saida=$(curl -sSL --retry 2 --retry-delay 5 -m 20 -o /dev/null -w '%{http_code}' "$URL" 2>curl-erro.txt)
+          #
+          # ⚠️ `-o` num ARQUIVO, e não `/dev/null`: MEDIDO 2026-12-12 (curl
+          # 8.5.0) — com `-o /dev/null` e `--retry`, um 5xx sai com `rc=23` e
+          # `saida` vazia, sem retentar; com arquivo, retenta e imprime o
+          # código final.
+          saida=$(curl -sSL --retry 2 --retry-delay 5 -m 20 -o curl-corpo.txt -w '%{http_code}' "$URL" 2>curl-erro.txt)
           rc=$?
           {
             echo "rc=$rc"

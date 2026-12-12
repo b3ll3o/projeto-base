@@ -22,7 +22,7 @@ A família tem hoje **6** arquivos (medido 2026-12-12:
 | [`docker.md`](../../docs/runbooks/docker.md) | 2 e 3 — dev com hot reload, stack prod | 270 |
 | [`cloudflare-edge.md`](../../docs/runbooks/cloudflare-edge.md) | 7 — a borda Cloudflare | 223 |
 | [`deploy-vps.md`](../../docs/runbooks/deploy-vps.md) | 8 — a VPS de homologação, e o deploy do push em `main` | 295 |
-| [`deploy-vps-monitoramento.md`](../../docs/runbooks/deploy-vps-monitoramento.md) | 8 — manter a homologação no ar: timer, monitor e diagnóstico | 252 |
+| [`deploy-vps-monitoramento.md`](../../docs/runbooks/deploy-vps-monitoramento.md) | 8 — manter a homologação no ar: timer, monitor e diagnóstico | 258 |
 | [`observabilidade.md`](../../docs/runbooks/observabilidade.md) | 4 — Grafana, Tempo, Prometheus | 114 |
 | [`e2e-e-ci.md`](../../docs/runbooks/e2e-e-ci.md) | 5 e 6 — e2e local e CI | 88 |
 

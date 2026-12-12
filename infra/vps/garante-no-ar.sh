@@ -92,13 +92,18 @@ cd "$APP_DIR" || {
 }
 
 if [ "$agir_api" = 1 ]; then
+  # `starting`: a api está em boot (migrate + prepara-papeis, ~155 s medidos).
+  # Reiniciar aqui zera o relógio do boot e ela nunca chega ao ar. O laço tem
+  # teto (~300 s): em crash-loop (`restart: unless-stopped`) cada restart
+  # devolve o health para `starting`, e sem teto o systemd mataria o unit.
+  for i in $(seq 1 60); do
+    [ "$(estadoDaApi)" = starting ] || break
+    [ "$i" = 1 ] && echo "[garante-no-ar] api em boot — esperando o health do Docker"
+    sleep 5
+  done
   case "$(estadoDaApi)" in
-    # `starting`: a api está em boot (migrate + prepara-papeis, ~155 s medidos).
-    # Reiniciar aqui zera o relógio do boot e ela nunca chega ao ar.
-    starting)
-      echo "[garante-no-ar] api em boot — esperando o health do Docker"
-      while [ "$(estadoDaApi)" = starting ]; do sleep 5; done
-      ;;
+    # Ainda em boot depois do teto, ou no ar: não reinicia.
+    starting | healthy) ;;
     # Sem container: `restart` não sobe o que não existe.
     '') compose up -d api || falha "compose up -d api" ;;
     # `up -d` não reinicia container unhealthy; por isso o `restart` explícito.
@@ -109,7 +114,9 @@ fi
 
 # `--no-deps`: sem ele o `up -d web` espera a `api` ficar saudável (até ~270 s)
 # e o systemd mata o unit no meio — o `web` voltaria a ficar em `Created`.
-compose up -d --no-deps web || falha "compose up -d web"
+# `timeout`: o compose é chamado direto (o `timeout` não chama função de shell).
+timeout 180 docker compose --env-file .env.production -f docker-compose.yml -f "$OVERRIDE" up -d --no-deps web ||
+  falha "compose up -d web"
 espera "$WEB_URL" 15 || compose restart web || falha "compose restart web"
 # Sucesso é a stack inteira no ar: o `/api/health` do web responde 200 sem a api.
 if espera "$WEB_URL" 30 && saude "$API_URL"; then
