@@ -394,7 +394,7 @@ services:
         condition: service_healthy
     # pt-BR (2026-12-11): o worker usa a imagem da `api` e HERDAVA o probe
     # HTTP dela; não serve HTTP e ficava `unhealthy` para sempre (MEDIDO na
-    # VPS: 6 dias). Sem healthcheck, um worker travado sem sair do processo
+    # VPS: 7 dias, de 2026-12-04 a 2026-12-11). Sem healthcheck, um worker travado sem sair do processo
     # fica invisível — o `restart: unless-stopped` só cobre EXIT.
     healthcheck:
       disable: true

@@ -4,7 +4,8 @@
 > aplicação; este arquivo é o que a mantém no ar e o que avisa quando ela cai.
 
 Legenda: **✅ medido** = executado, com saída observada · **📖 lido do código** =
-derivado do YAML/script, não executado.
+derivado do YAML/script, não executado · **⏳ pendente** = ainda não aplicado na
+VPS; o runbook descreve o que fazer, não o que já está lá.
 
 ---
 
@@ -28,10 +29,10 @@ O que mudou desde então:
   migrations; se passar de ~270 s o deploy volta a falhar — o timer do §2
   religa a stack.
 - `worker` com `healthcheck: disable: true` — ele usa a imagem da `api` e
-  herdava o probe HTTP dela; ficou `unhealthy` de 2026-12-04 a 2026-12-11 (7 dias)
-sem servir HTTP.
+  herdava o probe HTTP dela; ficou `unhealthy` de 2026-12-04 a 2026-12-11
+  (7 dias) sem servir HTTP.
   **Limite:** sem healthcheck, um worker travado sem sair do processo fica
-  invisível.
+  invisível — pendência com dono no §5.3.
 - Retry de SSH no `deploy.yml` (`ConnectionAttempts=3`, `ServerAliveInterval=15`,
   `ServerAliveCountMax=4`). Falha de autenticação **não** é retentada; com a VPS
   fora, o pior caso é ~30 s.
@@ -40,31 +41,61 @@ sem servir HTTP.
 
 ## §2. Auto-recuperação — o timer `garante-no-ar` ✅ medido (spec com stubs), 📖 (units)
 
+> **⏳ PENDENTE na VPS.** Os units só passam a existir depois de instalados à mão
+> (§2.1). Até lá `systemctl status garante-no-ar.service` responde
+> `Unit … could not be found` e **nada religa a stack sozinho**.
+
 `infra/vps/garante-no-ar.sh` roda a cada minuto pelo `garante-no-ar.timer`. Ele
 **religa a stack**; não é um alerta.
 
 O que ele faz, em ordem:
 
 1. `curl` em `http://127.0.0.1:8081/api/health` (web) e
-   `http://127.0.0.1:8080/api/v1/health` (api). Os dois passando: remove o
-   marcador e sai.
-2. `pgrep -f deploy-projeto-base` casou: há deploy em curso — sai sem agir (o
-   health da `api` falha de propósito durante o boot).
-3. Primeira falha: grava `/run/garante-no-ar-projeto-base.falha` e sai. **A
-   segunda falha consecutiva** age.
-4. Ação: se a `api` não responde, `docker compose … restart api` e espera até
-   ~300 s; depois `timeout 180 docker compose … up -d web`; se o `web` não
-   responde em ~60 s, `docker compose … restart web` e espera mais ~120 s. Sai
-   ≠ 0 se o `web` não voltou. Pior caso ~660 s — por isso o
-   `TimeoutStartSec=900` do unit.
+   `http://127.0.0.1:8080/api/v1/health` (api). Os dois passando: remove os
+   marcadores e sai.
+2. Deploy em curso: sai sem agir (o health da `api` falha de propósito durante o
+   boot). A defesa principal é o lock `/run/deploy-projeto-base.lock` (`flock`,
+   §5.2). A secundária é `pgrep -f '/deploy-projeto-base [0-9a-f]{40}$'` — o
+   padrão exige o SHA em hex de 40 no fim da linha de comando, então um `vim` ou
+   um `journalctl` no caminho do script não casam. **Limite:** um deploy TRAVADO
+   mantém a recuperação desligada — o monitor externo (§3) ainda avisa.
+3. Primeira falha de um serviço: grava
+   `/run/garante-no-ar-projeto-base.falha.<web|api>` e sai. **A segunda falha
+   consecutiva do mesmo serviço** age. Os marcadores são por serviço (uma falha
+   do web seguida de uma da api não são consecutivas) e só saem no caminho de
+   sucesso: se a remediação falhar, a próxima execução age de novo. O `/run` some
+   no reboot: a 1ª falha pós-reboot só marca (~1 min de atraso).
+4. Ação, se a `api` não responde — o que fazer depende do health do container
+   `projeto-base-api` (`docker inspect -f '{{.State.Health.Status}}'`):
+   - `starting` (boot em curso, ~155 s medidos): **só espera** o health do
+     Docker. Reiniciar aqui zera o relógio do boot e ela nunca chega ao ar.
+   - container ausente: `docker compose … up -d api`.
+   - qualquer outro estado (`unhealthy`): `docker compose … restart api` — `up -d`
+     não reinicia container unhealthy.
 
-Sem `--remove-orphans` (não apaga container descartável do operador) e sem
-`--wait` (a ordem é do script). O `timeout 180` do `up -d web` é o que impede o
-systemd de matar o unit no meio — e o `web` voltar a ficar em `Created`.
+   Depois espera a `api` responder por até ~300 s.
+5. `docker compose … up -d --no-deps web`. Sem `--no-deps` o `up` esperaria a
+   `api` saudável por até ~270 s e o systemd mataria o unit no meio, com o `web`
+   voltando a `Created`. Se o `web` não responde em ~60 s,
+   `docker compose … restart web` e espera mais ~120 s.
+6. Sucesso = `web` **e** `api` respondendo: remove os marcadores e sai 0. Se a
+   `api` não voltou, sai ≠ 0 e mantém os marcadores — o `/api/health` do web
+   responde 200 sem consultar a `api`, então o `web` no ar não prova a stack no
+   ar. Pior caso ~750 s — por isso o `TimeoutStartSec=900` do unit.
+
+Todo `docker compose` do script leva `--env-file .env.production -f
+docker-compose.yml -f /etc/projeto-base/docker-compose.vps.yml`, e nenhum usa
+`--remove-orphans` (não apaga container descartável do operador).
+
+O unit roda como root e executa o compose do checkout em `/srv/projeto-base` a
+cada minuto. `NoNewPrivileges`, `PrivateTmp`, `ProtectHome` e
+`ProtectSystem=full` limitam o estrago, mas **não edite esse diretório à mão**:
+o que estiver lá é o que o root executa.
 
 ### §2.1 Instalação (root, na VPS)
 
 ```bash
+cd /srv/projeto-base && git fetch origin && git checkout --detach <sha>
 install -m 755 infra/vps/garante-no-ar.sh /usr/local/bin/garante-no-ar-projeto-base
 install -m 644 infra/vps/garante-no-ar.service infra/vps/garante-no-ar.timer /etc/systemd/system/
 systemctl daemon-reload && systemctl enable --now garante-no-ar.timer
@@ -97,8 +128,9 @@ fora** e abre, atualiza ou fecha uma issue com a label `monitoramento`.
 |---|---|
 | O que verifica | `GET https://base.andreazzi.tech/login` → 200 |
 | O que **não** verifica | a `api` — ela não é exposta, e o `/api/health` público é um handler do Next que responde 200 **sem consultar a `api`** |
-| Na falha | cria a label (se falta), procura issue aberta com a label, comenta nela ou cria uma nova |
-| Na recuperação | fecha a issue aberta com um comentário |
+| Na falha | cria a label (se falta) e, se não há issue **do monitor** aberta, cria uma nova — issue aberta já é o estado, comentar a cada tick é ruído |
+| Na recuperação | fecha as issues do monitor abertas, com um comentário |
+| O que **não** faz | não mexe em issue de outra pessoa: só lista as de `github-actions[bot]` com a label |
 | Silenciar | variável de repositório `MONITOR_HOMOLOGACAO_ATIVO=false` |
 | Verificação manual | `gh workflow run monitor-homologacao.yml` |
 
@@ -109,7 +141,7 @@ desativa após 60 dias de repo inativo. O monitor **não** substitui o timer do
 Como reagir a uma issue `Homologação fora do ar`:
 
 ```bash
-ssh vps 'systemctl status garante-no-ar.service; docker ps --filter name=projeto-base'
+ssh deployer@vps 'systemctl status garante-no-ar.service; docker ps --filter name=projeto-base'
 gh run list --workflow=monitor-homologacao.yml --limit 5
 ```
 
@@ -119,26 +151,46 @@ gh run list --workflow=monitor-homologacao.yml --limit 5
 
 | Sintoma | Causa | O que fazer |
 |---|---|---|
-| 502 no site, `projeto-base-web` em `Created` | o `up -d` abortou antes de iniciar o `web` (dependência da `api` não saudável) | `docker compose … up -d web`; ver o log da `api` |
+| 502 no site, `projeto-base-web` em `Created` | o `up -d` abortou antes de iniciar o `web` (dependência da `api` não saudável) | `cd /srv/projeto-base && docker compose --env-file .env.production -f docker-compose.yml -f /etc/projeto-base/docker-compose.vps.yml up -d --no-deps web`; ver o log da `api` |
 | `dependency failed to start: container projeto-base-api is unhealthy` | o boot da `api` passou do `start_period` (240 s) | `docker logs projeto-base-api --tail 40`; o timer do §2 religa |
-| Job verde, app fora do ar | o health do container delay — o job mede o health **de dentro** do container | `docker logs projeto-base-api --tail 40` |
+| Job verde, app fora do ar | o health é medido **de dentro** do container: o nginx devolve 502 com o container `healthy` (porta não publicada, `web` em `Created`) | `docker ps --filter name=projeto-base`; `docker logs projeto-base-web --tail 40` |
 | `Bootstrap falhou: ALLOWED_ORIGINS` | o compose rodou **sem** `--env-file` | §1.4 de [`deploy-vps.md`](./deploy-vps.md) |
 | `Permission denied (publickey)` | a chave do secret não é a de `ci-deploy-projeto-base` | `ssh-keygen -lf ~/.ssh/ci_deploy_vps.pub` e compare com o `authorized_keys` |
 | `Host key verification failed` | a linha do `known_hosts` está sem o prefixo de host, ou o host foi recriado | §1.1 de [`deploy-vps.md`](./deploy-vps.md) |
-| `ssh: connect to host port 22: Connection timed out` | a VPS não respondeu em 3 × 10 s | `ssh vps 'uptime'`; re-disparar com `gh workflow run deploy.yml` |
+| `ssh: connect to host port 22: Connection timed out` | a VPS não respondeu em 3 × 10 s | `ssh deployer@vps 'uptime'`; re-disparar com `gh workflow run deploy.yml` **só depois do merge em `main`** — o dispatch instala o SHA de `main`, não o da branch |
 | `deploy: commit <sha> nao encontrado` | o SHA não está no `origin` baixado | o workflow passa `github.sha` do push — se a branch foi reescrita, o SHA sumiu |
 | `sudo: a password is required` | o `sudoers` não tem a linha, ou o script mudou de caminho | `/etc/sudoers.d/deploy-projeto-base` — o caminho tem que bater com o do `command=` |
 | `sh: 1: ./node_modules/.bin/prisma: not found` | o seed subiu com `-v`, que substitui o `node_modules` da imagem | §4.2 de [`deploy-vps.md`](./deploy-vps.md) |
-| `worker` com `ECONNREFUSED 127.0.0.1:6379` | falta `REDIS_URL` no `.env.production` da VPS | acrescentar `REDIS_URL=redis://redis:6379` e recriar; ver §5 |
+| `worker` com `ECONNREFUSED 127.0.0.1:6379` | falta `REDIS_URL` no `.env.production` da VPS | acrescentar `REDIS_URL=redis://redis:6379` e recriar; ver §5.1 |
+| `worker` com `ECONNREFUSED 127.0.0.1:1025` | `SMTP_HOST`/`SMTP_PORT` no valor de exemplo (mailpit) | trocar por um SMTP de provedor; ver §5.1 |
 
 ---
 
-## §5. `REDIS_URL` na VPS
+## §5. Pendências na VPS ⏳
 
-O `.env.production` da VPS precisa de `REDIS_URL=redis://redis:6379` (o mesmo
-valor de `.env.production.example`) — sem ela o `worker` tenta
-`127.0.0.1:6379` e a fila de email não é consumida. ✅ MEDIDO 2026-12-11: a
-chave faltava e o `worker` estava `unhealthy` desde 2026-12-04.
+São mudanças na máquina, não deste repositório: o `.env.production` e o script
+de deploy vivem fora do repo, e nenhum gate acusa o que falta neles.
+
+### §5.1 `.env.production` da VPS — `REDIS_URL` ✅, `SMTP_*` ⏳
+
+O `.env.production` da VPS é `root:root 600` e vive fora do repo: o sintoma do
+que falta nele só aparece no log do `worker`.
+
+- `REDIS_URL=redis://redis:6379` ✅ **aplicada em 2026-12-11** (medido: o
+  `worker` parou de tentar `127.0.0.1:6379`; sem ela a fila de email não era
+  consumida desde 2026-12-04). Backup do env antes da edição:
+  `/root/.env.production.bak-20261211`.
+- `SMTP_HOST`/`SMTP_PORT` ⏳ **PENDENTE na VPS**: ainda no valor de exemplo
+  (`127.0.0.1:1025`, o mailpit). O `worker` consome a fila e falha com
+  `connect ECONNREFUSED 127.0.0.1:1025` — nenhum email sai. Trocar por um SMTP
+  de provedor (`SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`,
+  `SMTP_FROM`).
+
+Antes de culpar o código do email em homologação:
+
+```bash
+docker logs projeto-base-worker --tail 20
+```
 
 ⚠️ Recriar a `api` **exige** um checkout com `start_period: 240s` em
 `/srv/projeto-base` — conferir com `grep -n 'start_period: 240s'
@@ -147,13 +199,50 @@ queda (o `web` fica em `Created`).
 
 ```bash
 cd /srv/projeto-base && git fetch origin && git checkout --detach <sha>
-# acrescentar REDIS_URL=redis://redis:6379 ao .env.production
+# editar o .env.production
 systemctl stop garante-no-ar.timer     # a api fica ~155 s fora; não deixar o timer agir
 docker compose --env-file .env.production -f docker-compose.yml \
   -f /etc/projeto-base/docker-compose.vps.yml up -d redis worker api
 systemctl start garante-no-ar.timer
 docker logs projeto-base-worker --tail 20   # sem ECONNREFUSED
 ```
+
+### §5.2 Lock do deploy (`flock`)
+
+> **⏳ PENDENTE na VPS.** Enquanto o script de deploy não segurar o lock, vale só
+> o `pgrep` do §2.
+
+O `/usr/local/bin/deploy-projeto-base` vive fora deste repo. Para o timer parar
+de depender de um regex de argv, o deploy passa a segurar o mesmo lock que o
+timer testa — o corpo do script vira `deploy-projeto-base.real` e o caminho
+original vira um invólucro (o `sudoers` e o `command=` da chave continuam
+apontando para o mesmo caminho):
+
+```bash
+command -v flock                      # util-linux; sem ele, não faça
+mv /usr/local/bin/deploy-projeto-base /usr/local/bin/deploy-projeto-base.real
+cat >/usr/local/bin/deploy-projeto-base <<'SH'
+#!/bin/sh
+exec 9>/run/deploy-projeto-base.lock
+flock 9
+exec /usr/local/bin/deploy-projeto-base.real "$@"
+SH
+chmod 755 /usr/local/bin/deploy-projeto-base
+```
+
+O `flock` solta sozinho quando o processo morre: não há lock órfão. O timer já
+faz a parte dele — só age com o lock livre, e segura o lock enquanto remedia;
+um deploy que chegar nesse meio-tempo espera.
+
+### §5.3 `worker` sem healthcheck
+
+> **⏳ PENDENTE.** Dono: quem mantém a VPS.
+
+Sem healthcheck, um `worker` travado sem sair do processo fica invisível:
+`restart: unless-stopped` só cobre EXIT, o timer olha web e api, e o monitor
+externo só vê `/login`. A fila de email entupida (redefinição de senha inclusa)
+não gera alerta. O conserto é um probe de liveness próprio do worker, ou um
+alerta de profundidade da fila.
 
 ---
 

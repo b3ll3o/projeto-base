@@ -1,5 +1,5 @@
 # Monitor externo da homologação: a cada 5 min, confere se o site público
-# responde — e abre, atualiza ou fecha uma issue quando não.
+# responde — e abre ou fecha uma issue quando não.
 #
 # ⚠️ Como o resto dos workflows deste repo, não usa action de terceiro: só
 # `run:` e o `gh` que já vem no runner. O gate `check-ci-action-pinning` casa
@@ -25,8 +25,9 @@ permissions:
   contents: read
   issues: write
 
-# `cancel-in-progress: false`: cancelar a run que está criando ou comentando a
-# issue perderia o alerta.
+# `cancel-in-progress: false`: cancelar a run que está criando a issue perderia
+# o alerta. Limite: o GitHub mantém no máximo um run pendente por grupo — um
+# tick agendado que chega com um `workflow_dispatch` pendente cancela o pendente.
 concurrency:
   group: monitor-homologacao
   cancel-in-progress: false
@@ -47,10 +48,13 @@ jobs:
         continue-on-error: true
         run: |
           set +e
-          # Sem `2>&1`: o stderr do curl vai para o log, e `saida` fica só com o
-          # código HTTP — com o merge, um timeout escreveria duas linhas em
-          # `$GITHUB_OUTPUT` e o runner rejeitaria o formato.
-          saida=$(curl -sSL -m 20 -o /dev/null -w '%{http_code}' "$URL" 2>/dev/null)
+          # Sem `2>&1`: o stderr do curl vai para `curl-erro.txt` (e para o
+          # corpo da issue), e `saida` fica só com o código HTTP — com o merge,
+          # um timeout escreveria duas linhas em `$GITHUB_OUTPUT` e o runner
+          # rejeitaria o formato.
+          # `--retry`: uma amostra só abre incidente por um blip de 20 s
+          # (reload do nginx, troca de container no meio de um deploy).
+          saida=$(curl -sSL --retry 2 --retry-delay 5 -m 20 -o /dev/null -w '%{http_code}' "$URL" 2>curl-erro.txt)
           rc=$?
           {
             echo "rc=$rc"
@@ -59,7 +63,7 @@ jobs:
           echo "rc=$rc saida=$saida"
           [ "$rc" -eq 0 ] && [ "$saida" = 200 ]
 
-      - name: Abre ou atualiza a issue
+      - name: Abre a issue
         if: steps.check.outcome == 'failure'
         # A saída do curl vem por env, nunca interpolada no `run:` — ela é
         # derivada da rede.
@@ -76,14 +80,14 @@ jobs:
             echo "- Horário (UTC): $(date -u +%FT%TZ)"
             echo "- curl: $CHECK_RC"
             echo "- resposta: $CHECK_SAIDA"
+            echo "- erro: $(tr '\n' ' ' < curl-erro.txt)"
           } > corpo.md
+          # Só issues do próprio monitor (`--author`): quem aplicar a label
+          # `monitoramento` numa issue sua não quer que ela seja fechada.
           numeros=$(gh issue list --label monitoramento --state open \
-            --json number --limit 100 --jq '.[].number')
-          if [ -n "$numeros" ]; then
-            for numero in $numeros; do
-              gh issue comment "$numero" --body-file corpo.md
-            done
-          else
+            --author "github-actions[bot]" --json number --limit 100 --jq '.[].number')
+          # Issue aberta já é o estado: comentar a cada tick é ruído.
+          if [ -z "$numeros" ]; then
             gh issue create --title "Homologação fora do ar" \
               --label monitoramento --body-file corpo.md
           fi
@@ -92,7 +96,7 @@ jobs:
         if: steps.check.outcome == 'success'
         run: |
           numeros=$(gh issue list --label monitoramento --state open \
-            --json number --limit 100 --jq '.[].number')
+            --author "github-actions[bot]" --json number --limit 100 --jq '.[].number')
           for numero in $numeros; do
             gh issue close "$numero" --comment "Voltou ao ar às $(date -u +%FT%TZ)."
           done

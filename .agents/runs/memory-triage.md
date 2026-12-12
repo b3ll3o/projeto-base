@@ -135,6 +135,7 @@ entre "somei do disco" e "decidi que ela vai embora" precisa registrar.
 
 | memória | disposição | alvo | âncora |
 | `ci-boot-exige-postgres-local-com-porta-publicada` | `citada` | `docs/como-rodar.md` | `docker start projeto-base-pg-local` |
+| `vps-homologacao-env-gaps` | `citada` | `docs/runbooks/deploy-vps-monitoramento.md` | `docker logs projeto-base-worker --tail 20` |
 | `db-generate-pode-ser-pulado-pelo-cache-do-turbo` | `citada` | `docs/como-rodar.md` | `pnpm turbo run db:generate --filter=@projeto/api --force` |
 |---|---|---|---|
 `env_reset` e **descarta** `SSH_ORIGINAL_COMMAND`` |

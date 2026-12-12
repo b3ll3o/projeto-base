@@ -8,7 +8,9 @@
 //
 // Três invariantes, medidas no render de `docker compose config`:
 //
-//   1. `start_period` do healthcheck da `api` ≥ 240 s.
+//   1. `start_period` do healthcheck da `api` = 240 s. O valor é fixo, e não um
+//      piso: se o boot medido crescer, o novo valor tem que ser escrito aqui
+//      junto com a medição — um `>= 240` aceitaria `1h` sem ninguém decidir.
 //   2. healthcheck do `worker` DESABILITADO — ele usa a imagem da `api` e
 //      herdava o probe HTTP dela; não serve HTTP e ficava `unhealthy` para
 //      sempre.
@@ -108,7 +110,7 @@ describe('compose da homologação — regressão do incidente de 2026-12-09', (
     const bloco = blocoDoServico(cfg, 'api');
     const m = /^\s+start_period:\s*(\S+)\s*$/m.exec(bloco);
     expect(m, 'bloco da api sem start_period').not.toBeNull();
-    expect(segundos(m![1]!)).toBeGreaterThanOrEqual(240);
+    expect(segundos(m![1]!)).toBe(240);
   });
 
   it('o worker não herda o probe HTTP da imagem da api', () => {
@@ -117,7 +119,17 @@ describe('compose da homologação — regressão do incidente de 2026-12-09', (
   });
 
   it('o web sobe depois da api saudável', () => {
+    // A dependência é procurada dentro do `depends_on` inteiro: exigir `api`
+    // como primeira chave deixaria o teste vermelho quando outra dependência
+    // fosse declarada antes, sem mudança de comportamento.
     const bloco = blocoDoServico(cfg, 'web');
-    expect(bloco).toMatch(/depends_on:\s*\n\s+api:\s*\n\s+condition:\s*service_healthy/);
+    const inicio = bloco.search(/^\s+depends_on:\s*$/m);
+    expect(inicio, 'bloco do web sem depends_on').toBeGreaterThanOrEqual(0);
+    const indentacao = /^ +/.exec(bloco.slice(inicio))?.[0].length ?? 0;
+    const resto = bloco.slice(bloco.indexOf('\n', inicio) + 1);
+    // O `depends_on` acaba na primeira linha com indentação ≤ à da chave.
+    const fim = resto.search(new RegExp(`^ {0,${indentacao}}\\S`, 'm'));
+    const depende = fim < 0 ? resto : resto.slice(0, fim);
+    expect(depende).toMatch(/^\s+api:\s*\n\s+condition:\s*service_healthy$/m);
   });
 });

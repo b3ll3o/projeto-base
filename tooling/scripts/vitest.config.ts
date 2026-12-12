@@ -13,5 +13,11 @@ export default defineConfig({
     include: ['*.spec.ts', 'lib/*.spec.ts'],
     exclude: ['node_modules', 'dist'],
     environment: 'node',
+    // Os specs de compose criam e apagam o MESMO `.env.production` na raiz do
+    // repo: em paralelo, um apaga o arquivo enquanto o outro está no
+    // `docker compose config`, e o compose falha com "env file not found" —
+    // vermelho intermitente, mascarado na máquina de dev (onde o arquivo
+    // existe). MEDIDO 2026-12-12 na revisão do PR #221.
+    fileParallelism: false,
   },
 });
