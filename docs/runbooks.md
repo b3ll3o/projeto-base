@@ -16,7 +16,8 @@
 | [`observabilidade.md`](./runbooks/observabilidade.md) | 4 — observabilidade (Grafana, Tempo, Prometheus, OTel Collector) | ver traces e métricas |
 | [`e2e-e-ci.md`](./runbooks/e2e-e-ci.md) | 5 e 6 — e2e local (Playwright) e CI (GitHub Actions) | rodar a suíte de navegador e saber o que o CI roda, job por job |
 | [`cloudflare-edge.md`](./runbooks/cloudflare-edge.md) | 7 — borda Cloudflare da publicação | verificar e corrigir TLS, WAF, rate limiting, DNSSEC, MFA e tokens da conta |
-| [`deploy-vps.md`](./runbooks/deploy-vps.md) | 8 — VPS de homologação | deployar a aplicação a partir do push em `main`, e diagnosticar o deploy |
+| [`deploy-vps.md`](./runbooks/deploy-vps.md) | 8 — VPS de homologação | deployar a aplicação a partir do push em `main` |
+| [`deploy-vps-monitoramento.md`](./runbooks/deploy-vps-monitoramento.md) | 8 — VPS de homologação | manter a homologação no ar: timer que religa a stack, monitor agendado e diagnóstico |
 
 > **O gate mede a família:** `check-doc-kit` exige que cada arquivo de
 > `docs/runbooks/` tenha a âncora `## §1.` e que **este índice cite cada um

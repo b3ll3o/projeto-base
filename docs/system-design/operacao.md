@@ -274,7 +274,7 @@ Oito ambientes, e **cada um tem um dono**:
 | 5 | **E2E local (Playwright)** | `pnpm test:e2e` | [`docs/runbooks/e2e-e-ci.md` §1](../runbooks/e2e-e-ci.md) |
 | 6 | **CI (GitHub Actions)** | push/PR | [`docs/runbooks/e2e-e-ci.md` §2](../runbooks/e2e-e-ci.md) |
 | 7 | **Conta Cloudflare (verificação)** | manual, **fora** do caminho da requisição | [`docs/runbooks/cloudflare-edge.md`](../runbooks/cloudflare-edge.md) |
-| 8 | **VPS de homologação** | push em `main` → workflow `deploy.yml` | [`docs/runbooks/deploy-vps.md`](../runbooks/deploy-vps.md) |
+| 8 | **VPS de homologação** | push em `main` → workflow `deploy.yml` | [`docs/runbooks/deploy-vps.md`](../runbooks/deploy-vps.md); manter no ar e monitorar → [`docs/runbooks/deploy-vps-monitoramento.md`](../runbooks/deploy-vps-monitoramento.md) |
 
 > **O ambiente 7 não é parte da arquitetura por padrão** — o runbook entrega
 > o **contrato de verificação** da conta Cloudflare (TLS, HSTS, MFA, DNSSEC),

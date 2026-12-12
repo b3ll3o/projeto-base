@@ -1,0 +1,12 @@
+[Unit]
+Description=Checa o health da homologação do projeto-base a cada minuto
+
+[Timer]
+# OnCalendar (e não OnUnitActiveSec): com o unit em `failed` o timer não rearma,
+# e `Persistent` só vale para OnCalendar.
+OnCalendar=*-*-* *:*:00
+Persistent=true
+AccuracySec=1s
+
+[Install]
+WantedBy=timers.target

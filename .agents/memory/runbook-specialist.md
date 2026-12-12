@@ -9,6 +9,25 @@ description: Memória acumulada do agent runbook-specialist — a fronteira com 
 
 ## Decisões Tomadas
 
+### 2026-12-12 — A tabela de contagem da família envelhece em silêncio; ela é re-medida
+
+**Contexto:** o `deploy-vps-monitoramento.md` entrou na família (6 arquivos), e a
+tabela do `runbook-specialist.md` continuou dizendo **5** arquivos com as linhas
+de 2026-11-30 — `docker.md` já estava em 270 (a tabela dizia 254) e `e2e-e-ci.md`
+em 88 (dizia 87). Nenhum gate mede essa tabela: `check-doc-kit` confere a âncora
+`## §1.` e o índice, não a contagem.
+
+**Decisão:** a tabela é re-medida com `ls docs/runbooks/*.md | wc -l` e
+`wc -l docs/runbooks/*.md` **no mesmo PR** que entra ou sai um runbook da
+família, e a data da medição vai ao lado do comando.
+
+**Consequências:** o `deploy-vps-monitoramento.md` é um runbook de **sintoma**
+do ambiente 8 (o que fazer quando a homologação cai), no formato de 5 partes —
+o `deploy-vps.md` continua sendo o de ambiente. Os dois mapas por ambiente
+(`docs/como-rodar.md` §0 e `docs/system-design/operacao.md`) precisam apontar
+para os dois: um runbook que só o índice `docs/runbooks.md` alcança é um runbook
+que ninguém encontra.
+
 ### 2026-11-30 — Um runbook de ambiente nomeia o ambiente que ele serve
 
 **Contexto:** o `deploy-vps.md` entrou na família como o **ambiente 8** — a VPS

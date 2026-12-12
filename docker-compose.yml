@@ -328,7 +328,14 @@ services:
         ]
       interval: 10s
       timeout: 3s
-      start_period: 20s
+      # pt-BR (2026-12-11): era `20s`. MEDIDO na VPS: do start do container ao
+      # Nest no ar a api leva ~155 s (`prisma migrate deploy` + `prepara-papeis.sh`),
+      # e o `web` depende dela com `condition: service_healthy` — com 20 s o
+      # `compose up -d` abortava em ~43 s, o `web` ficava em `Created` e o nginx
+      # devolvia 502. O `up -d` agora espera até ~270 s antes de falhar.
+      # Se o boot passar disso (cresce com o número de migrations), o deploy
+      # volta a falhar — o `infra/vps/garante-no-ar.sh` religa a stack.
+      start_period: 240s
       retries: 3
     depends_on:
       postgres:
@@ -385,6 +392,12 @@ services:
         condition: service_healthy
       redis:
         condition: service_healthy
+    # pt-BR (2026-12-11): o worker usa a imagem da `api` e HERDAVA o probe
+    # HTTP dela; não serve HTTP e ficava `unhealthy` para sempre (MEDIDO na
+    # VPS: 7 dias, de 2026-12-04 a 2026-12-11). Sem healthcheck, um worker travado sem sair do processo
+    # fica invisível — o `restart: unless-stopped` só cobre EXIT.
+    healthcheck:
+      disable: true
     # pt-BR (#83/#92): o mesmo endurecimento dos outros serviços — FS
     # read-only, sem caps e sem privilégios novos.
     read_only: true

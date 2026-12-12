@@ -164,17 +164,12 @@ O `certbot` reescreve o vhost: acrescenta o `listen 443 ssl`, o
 
 ---
 
-## §3. Diagnóstico
+## §3. Diagnóstico, monitor e auto-recuperação
 
-| Sintoma | Causa | O que fazer |
-|---|---|---|
-| Job verde, app fora do ar | o health do container delay — o job mede o health **de dentro** do container | `docker logs projeto-base-api --tail 40` |
-| `Bootstrap falhou: ALLOWED_ORIGINS` | o compose rodou **sem** `--env-file` | ver §1.4 |
-| `Permission denied (publickey)` | a chave do secret não é a de `ci-deploy-projeto-base` | `ssh-keygen -lf ~/.ssh/ci_deploy_vps.pub` e compare com o `authorized_keys` |
-| `Host key verification failed` | a linha do `known_hosts` está sem o prefixo de host, ou o host foi recriado | ver §1.1 |
-| `deploy: commit <sha> nao encontrado` | o SHA não está no `origin` baixado | o workflow passa `github.sha` do push — se a branch foi reescrita, o SHA sumiu |
-| `sudo: a password is required` | o `sudoers` não tem a linha, ou o script mudou de caminho | `/etc/sudoers.d/deploy-projeto-base` — o caminho tem que bater com o do `command=` |
-| `sh: 1: ./node_modules/.bin/prisma: not found` | o seed subiu com `-v`, que substitui o `node_modules` da imagem | ver §4.2 |
+A tabela de diagnóstico, o monitor agendado
+(`.github/workflows/monitor-homologacao.yml`) e o timer que religa a stack
+(`infra/vps/garante-no-ar.sh`) estão em
+[`deploy-vps-monitoramento.md`](./deploy-vps-monitoramento.md).
 
 ---
 

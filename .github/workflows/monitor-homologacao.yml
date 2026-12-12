@@ -1,0 +1,107 @@
+# Monitor externo da homologação: a cada 5 min, confere se o site público
+# responde — e abre ou fecha uma issue quando não.
+#
+# ⚠️ Como o resto dos workflows deste repo, não usa action de terceiro: só
+# `run:` e o `gh` que já vem no runner. O gate `check-ci-action-pinning` casa
+# a palavra `uses` com dois-pontos em QUALQUER linha, comentário inclusive.
+#
+# O que ele verifica: `GET /login` → 200, o caminho público do usuário, atrás
+# do nginx. O `/api/health` público é um handler do Next
+# (`apps/web/app/api/health/route.ts`) que responde 200 SEM consultar a api.
+# A api não é exposta: quem a cobre é o timer da VPS
+# (`infra/vps/garante-no-ar.sh`, ver docs/runbooks/deploy-vps-monitoramento.md).
+#
+# O GitHub atrasa e enfileira agendados (10–30 min é comum) e os desativa
+# após 60 dias de repo inativo. Este monitor não substitui o timer da VPS.
+
+name: monitor-homologacao
+
+on:
+  schedule:
+    - cron: '*/5 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+# `cancel-in-progress: false`: cancelar a run que está criando a issue perderia
+# o alerta. Limite: o GitHub mantém no máximo um run pendente por grupo — um
+# tick agendado que chega com um `workflow_dispatch` pendente cancela o pendente.
+concurrency:
+  group: monitor-homologacao
+  cancel-in-progress: false
+
+jobs:
+  monitor:
+    # Silenciar: criar a variável de repositório MONITOR_HOMOLOGACAO_ATIVO=false.
+    if: vars.MONITOR_HOMOLOGACAO_ATIVO != 'false'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      URL: https://base.andreazzi.tech/login
+    steps:
+      - name: Confere o site
+        id: check
+        continue-on-error: true
+        run: |
+          set +e
+          # Sem `2>&1`: o stderr do curl vai para `curl-erro.txt` (e para o
+          # corpo da issue), e `saida` fica só com o código HTTP — com o merge,
+          # um timeout escreveria duas linhas em `$GITHUB_OUTPUT` e o runner
+          # rejeitaria o formato.
+          # `--retry`: uma amostra só abre incidente por um blip de 20 s
+          # (reload do nginx, troca de container no meio de um deploy).
+          #
+          # ⚠️ `-o` num ARQUIVO, e não `/dev/null`: MEDIDO 2026-12-12 (curl
+          # 8.5.0) — com `-o /dev/null` e `--retry`, um 5xx sai com `rc=23` e
+          # `saida` vazia, sem retentar; com arquivo, retenta e imprime o
+          # código final.
+          saida=$(curl -sSL --retry 2 --retry-delay 5 -m 20 -o curl-corpo.txt -w '%{http_code}' "$URL" 2>curl-erro.txt)
+          rc=$?
+          {
+            echo "rc=$rc"
+            echo "saida=$saida"
+          } >> "$GITHUB_OUTPUT"
+          echo "rc=$rc saida=$saida"
+          [ "$rc" -eq 0 ] && [ "$saida" = 200 ]
+
+      - name: Abre a issue
+        if: steps.check.outcome == 'failure'
+        # A saída do curl vem por env, nunca interpolada no `run:` — ela é
+        # derivada da rede.
+        env:
+          CHECK_RC: ${{ steps.check.outputs.rc }}
+          CHECK_SAIDA: ${{ steps.check.outputs.saida }}
+        run: |
+          gh label create monitoramento --force --color B60205 \
+            --description "Monitor da homologação: site fora do ar"
+          {
+            echo "O site de homologação não respondeu."
+            echo
+            echo "- URL: $URL"
+            echo "- Horário (UTC): $(date -u +%FT%TZ)"
+            echo "- curl: $CHECK_RC"
+            echo "- resposta: $CHECK_SAIDA"
+            echo "- erro: $(tr '\n' ' ' < curl-erro.txt)"
+          } > corpo.md
+          # Só issues do próprio monitor (`--author`): quem aplicar a label
+          # `monitoramento` numa issue sua não quer que ela seja fechada.
+          numeros=$(gh issue list --label monitoramento --state open \
+            --author "github-actions[bot]" --json number --limit 100 --jq '.[].number')
+          # Issue aberta já é o estado: comentar a cada tick é ruído.
+          if [ -z "$numeros" ]; then
+            gh issue create --title "Homologação fora do ar" \
+              --label monitoramento --body-file corpo.md
+          fi
+
+      - name: Fecha a issue quando voltou
+        if: steps.check.outcome == 'success'
+        run: |
+          numeros=$(gh issue list --label monitoramento --state open \
+            --author "github-actions[bot]" --json number --limit 100 --jq '.[].number')
+          for numero in $numeros; do
+            gh issue close "$numero" --comment "Voltou ao ar às $(date -u +%FT%TZ)."
+          done

@@ -716,6 +716,16 @@ export const PREFLIGHT_CHECKS: CheckSpec[] = [
     id: 'check-pr-review-wired',
   },
   {
+    // O `ssh` do `deploy.yml` rodava sem destino: cinco linhas de comentário
+    // no meio de um comando com continuação por `\` — o shell remove
+    // `\`+newline antes de tokenizar, e o `#` engole o resto do comando.
+    // `bash -n` devolve `rc=0`; o CI do PR fica verde e o deploy quebra no
+    // merge em `main`. Este gate é o instrumento da classe.
+    name: 'comentário dentro de continuação por `\\` em bloco `run:` de workflow',
+    file: '.tooling/scripts/ci/check-workflow-run-continuation.ts',
+    id: 'check-workflow-run-continuation',
+  },
+  {
     // A IDENTIDADE VISUAL do email é a do app — e o email não roda
     // Tailwind (o cliente de email não lê `@theme` nem folha de estilo
     // externa), então o valor inline é uma transcrição manual. Transcrição

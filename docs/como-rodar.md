@@ -21,7 +21,7 @@ com pnpm nativo) ficam aqui; os outros sete são irmãos.
 | 5 | E2E local (Playwright) | [`docs/runbooks/e2e-e-ci.md`](./runbooks/e2e-e-ci.md) | rodar a suíte de navegador |
 | 6 | CI (GitHub Actions) | [`docs/runbooks/e2e-e-ci.md`](./runbooks/e2e-e-ci.md) | o que o CI roda, job por job |
 | 7 | Borda Cloudflare da publicação | [`docs/runbooks/cloudflare-edge.md`](./runbooks/cloudflare-edge.md) | verificar e corrigir TLS, WAF, rate limiting, DNSSEC, MFA e tokens da conta |
-| 8 | VPS de homologação (deploy) | [`docs/runbooks/deploy-vps.md`](./runbooks/deploy-vps.md) | deployar a aplicação a partir do push em `main` |
+| 8 | VPS de homologação (deploy) | [`docs/runbooks/deploy-vps.md`](./runbooks/deploy-vps.md) | deployar a aplicação a partir do push em `main`; manter no ar e saber quando cai → [`docs/runbooks/deploy-vps-monitoramento.md`](./runbooks/deploy-vps-monitoramento.md) |
 
 O **runbook canônico** é este arquivo: §2 (variáveis) e §3 (scripts `pnpm`) moram aqui, e é o que o gate
 [`check-runbook-drift`](../.tooling/scripts/ci/check-runbook-drift.ts) mede — os irmãos não são lidos por ele.
