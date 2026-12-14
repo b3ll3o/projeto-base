@@ -256,9 +256,9 @@ model Tenant {
 // pt-BR (Fase 4 — tenancy, 2026-10-16): `profileId` é o elo que faltava na
 // D4 — QUAL perfil este usuário veste NESTA empresa. Sem ele, "perfil
 // diferente por empresa" não é representável, porque a única leitura possível
-// era `users.profile_id`, que é global. `null` = membership sem perfil
-// atribuído (convite aceito, aguardando o admin da empresa), e resolve para
-// zero permissões — não para perfil de sistema.
+// era `users.profile_id`, que é global. Desde 2026-12-14 é NOT NULL: a
+// membership nasce com o perfil `funcionario` da empresa (resolvido por
+// `criar_membership`), e dentro da empresa ninguém fica sem perfil.
 model TenantMembership {
   id        String   @id @default(uuid()) @db.Uuid
   userId    String   @map("user_id") @db.Uuid

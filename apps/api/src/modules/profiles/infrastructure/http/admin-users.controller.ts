@@ -4,7 +4,7 @@
 // user. Montado em /api/v1/admin/users/:id/profile.
 
 import { Body, Controller, Inject, Param, Put, Req, UseGuards } from '@nestjs/common';
-import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
+import { ApiBearerAuth, ApiOperation, ApiResponse, ApiTags } from '@nestjs/swagger';
 import { JwtAuthGuard } from '../../../auth/infrastructure/http/jwt-auth.guard.js';
 import { PermissionsGuard } from './guards/permissions.guard.js';
 import { RequirePermission } from './decorators/require-permission.decorator.js';
@@ -39,6 +39,13 @@ export class AdminUsersController {
 
   @Put(':id/profile')
   @ApiOperation({ summary: 'Vestir um perfil em um usuário' })
+  // ⚠️ O 200 vem EXPLÍCITO junto do 400: declarar só uma resposta de erro
+  // substitui a default do NestJS e a resposta de sucesso some do documento.
+  @ApiResponse({ status: 200, description: 'Perfil atribuído' })
+  @ApiResponse({
+    status: 400,
+    description: 'Payload inválido, ou `profileId` ausente dentro da empresa',
+  })
   @RequirePermission('admin.manage-users')
   async atribuirProfile(
     @Param('id') userId: string,

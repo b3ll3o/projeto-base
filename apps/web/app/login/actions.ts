@@ -93,9 +93,9 @@ function estadoDeErro(erro: ApiError, valores: LoginState['valores']): LoginStat
  * Para onde a pessoa vai depois de entrar, e em que empresa a sessão age.
  *
  * pt-BR (onboarding de empresa, 2026-10-21): o login deixou de ser "sempre
- * `/users`" porque TODA conta pertence a uma empresa — exceto o administrador
- * de SISTEMA, que administra a plataforma e não pertence a empresa nenhuma.
- * A tela que essa regra produz é a de criação de empresa.
+ * `/users`" porque TODA conta pertence a uma empresa — e o administrador de
+ * SISTEMA, que administra a plataforma, é gerente da empresa que administra o
+ * sistema. A tela que essa regra produz é a de criação de empresa.
  *
  * A ordem das perguntas é a que não erra:
  *
@@ -110,10 +110,11 @@ function estadoDeErro(erro: ApiError, valores: LoginState['valores']): LoginStat
  *     em `ehAdministradorDeSistema` (`tenantId === null && isAdmin`).
  *
  * ⚠️ Por que o perfil GLOBAL e não o da empresa: quem não tem empresa não
- * tem perfil de empresa — e quem tem empresa pode não ter perfil NELA (a
- * membership criada por convite deixa `profile_id` NULL). O sinal "pertence
- * a alguma empresa" é o memberships, e o sinal "é admin de sistema" é o
- * bucket global. Misturar os dois daria o resultado errado nos dois lados.
+ * tem perfil de empresa — e quem tem empresa pode ter um perfil NELA que a
+ * sessão global não alcança (a membership criada por convite já nasce com o
+ * `funcionario` da empresa). O sinal "pertence a alguma empresa" é o
+ * memberships, e o sinal "é admin de sistema" é o bucket global. Misturar os
+ * dois daria o resultado errado nos dois lados.
  *
  * ⚠️ A PRIMEIRA empresa é a escolhida quando há várias. Não há tela de
  * escolha de empresa no produto, e nenhuma foi pedida — o que existe hoje é
@@ -143,9 +144,10 @@ async function destinoAposLogin(
   // admin perde o bucket de sistema até o próximo login.
   const perfil = await obterMeuPerfilGlobal(accessToken).catch(() => null);
   if (perfil?.isAdmin === true) {
-    // Administrador de SISTEMA: administra a plataforma, não pertence a
-    // empresa nenhuma — é a exceção da invariante, e por isso não é levou a
-    // criar uma empresa que ele não vai usar.
+    // Administrador de SISTEMA: administra a plataforma, e a SESSÃO dele segue
+    // sem empresa — é a exceção da invariante, e por isso não é levado a criar
+    // uma empresa que ele não vai usar. A membership na empresa administradora
+    // não muda este destino: o `isAdmin` global é conferido antes da lista.
     return { rota: '/users', tenantId: null };
   }
 

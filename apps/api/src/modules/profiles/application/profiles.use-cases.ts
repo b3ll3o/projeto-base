@@ -10,7 +10,7 @@
 // Authorizations DENTRO do aggregate (DDD-puro) — o repo apenas carrega
 // a lista do DB e o `Profile` aggregate valida invariantes.
 
-import { Inject, Injectable, Logger } from '@nestjs/common';
+import { BadRequestException, Inject, Injectable, Logger } from '@nestjs/common';
 import { Profile } from '../domain/profile.aggregate.js';
 import { profileId } from '../domain/value-objects/profile-id.vo.js';
 import { profileSlug } from '../domain/value-objects/profile-slug.vo.js';
@@ -798,6 +798,18 @@ export class UserProfileUseCases {
     // que é o que faltava para "perfil diferente em cada empresa" ter efeito.
     // Sem header, o bucket global (`users.profile_id`) é o de sempre.
     if (ator.tenantId !== null) {
+      // pt-BR (2026-12-14): dentro da empresa não existe "sem perfil" — a
+      // membership nasce com o `funcionario` e a coluna é NOT NULL. A guarda
+      // mora NESTE ramo, e não no topo: é ela que estreita `profileIdStr` para
+      // `string` na escrita abaixo. Sem header (bucket global) `null` continua
+      // válido: `users.profile_id` NULL é o estado normal de quem tem perfil
+      // só por empresa.
+      if (profileIdStr === null) {
+        throw new BadRequestException({
+          code: 'VALIDATION_ERROR',
+          detail: 'toda pessoa da empresa tem um perfil: informe profileId',
+        });
+      }
       // pt-BR: R4 é o lockout de B4 no bucket CERTO. A leitura abaixo é o
       // perfil do alvo NA EMPRESA; ler `user.profileId()` protegeria a coluna
       // que esta rota não altera, e devolveria 403 por um motivo que o

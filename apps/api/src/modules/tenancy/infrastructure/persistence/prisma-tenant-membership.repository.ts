@@ -72,13 +72,6 @@ export class PrismaTenantMembershipRepository implements TenantMembershipReposit
         where: {
           userId,
           tenantId,
-          // Membership sem perfil atribuído (convite aceito) NÃO pode resolver
-          // perfil nenhum. O efeito vem do `?? null` lá embaixo — o `not: null`
-          // é redundante hoje e está aqui para o próximo que mexer no `?? null`
-          // não abrir essa porta sem perceber. Um teste que afirme que ESTE
-          // filtro é o que segura a propriedade mente: com ele removido o
-          // resultado é o mesmo.
-          profileId: { not: null },
           profile: { OR: [{ tenantId: null }, { tenantId }] },
           // Mesma razão do `deletedAt` do ramo global: a membership sobrevive ao
           // soft-delete do usuário, e sem este filtro uma conta apagada com token
@@ -116,11 +109,7 @@ export class PrismaTenantMembershipRepository implements TenantMembershipReposit
    * query pelo mesmo motivo: um filtro que ninguém pode esquecer porque está
    * no `where`.
    */
-  async atribuirPerfil(
-    userId: string,
-    tenantId: string,
-    profileId: string | null,
-  ): Promise<boolean> {
+  async atribuirPerfil(userId: string, tenantId: string, profileId: string): Promise<boolean> {
     // ⚠️ POR QUE A DONA DO PERFIL É VERIFICADA FORA DO `where` — e é o que o
     // spec de integração mediu. Duas mecanicas do Prisma empurram para cá:
     //
@@ -149,14 +138,12 @@ export class PrismaTenantMembershipRepository implements TenantMembershipReposit
     // e a escrita estão no mesmo escopo, e portanto que `count === 0` significa
     // "fora do meu escopo" e não "outra sessão".
     return comEscopoDeEmpresa(this.prisma, tenantId, async (tx) => {
-      if (profileId !== null) {
-        const dona = await tx.profile.findFirst({
-          where: { id: profileId, OR: [{ tenantId: null }, { tenantId }] },
-          select: { id: true },
-        });
-        if (dona === null) {
-          return false;
-        }
+      const dona = await tx.profile.findFirst({
+        where: { id: profileId, OR: [{ tenantId: null }, { tenantId }] },
+        select: { id: true },
+      });
+      if (dona === null) {
+        return false;
       }
       const r = await tx.tenantMembership.updateMany({
         where: {
