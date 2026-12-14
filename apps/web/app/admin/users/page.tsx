@@ -2,13 +2,22 @@
 //
 // pt-BR (#93.1 — RBAC, 2026-10-16): lista de users com select para
 // atribuir/trocar profile. Server Component + form com Server Action.
+//
+// pt-BR (2026-12-14): a lista passou de TABELA para o padrão de CARDS do
+// sistema (`components/ui/card.tsx`), e a opção "— sem perfil —" deixou de
+// existir no escopo da EMPRESA: todo membro tem perfil (o banco resolve o
+// `funcionario` quando a membership nasce sem um) e a API responde 400 a
+// `profileId: null` com `X-Tenant-Id`. Sem header (bucket global) a opção
+// continua: `users.profile_id` NULL é o estado normal de quem tem perfil só
+// por empresa.
 
 import type * as React from 'react';
 import { revalidatePath } from 'next/cache';
 import { Botao } from '@/components/ui/botao';
 import { CabecalhoPagina } from '@/components/ui/cabecalho-pagina';
+import { Card } from '@/components/ui/card';
 import { Container } from '@/components/ui/container';
-import { CabecalhoTabela, CelulaTabela, Tabela } from '@/components/ui/tabela';
+import { EstadoVazio } from '@/components/ui/estado-vazio';
 import { listarPerfis, atribuirPerfil, decidirAtribuicaoPerfil } from '../../../lib/perfil';
 import { exigirAdmin, telaDaFalhaDeLeitura } from '../guard-admin';
 import { listarUsuarios, LIMITE_DE_USUARIOS } from '../../../lib/usuarios';
@@ -52,7 +61,8 @@ export default async function AdminUsersPage(): Promise<React.JSX.Element> {
     // pt-BR (#97, M3): a decisão é fail-safe. A opção vazia limpa o perfil com
     // o MESMO PUT e `profileId: null` (não existe DELETE para isso) — mas só
     // quando havia perfil. Sem isso, `Salvar` sem tocar em nada removia o
-    // perfil de quem já estava sem perfil.
+    // perfil de quem já estava sem perfil. No escopo da empresa a opção vazia
+    // não existe (a API responderia 400), então este ramo é só do global.
     if (userId) {
       const decisao = decidirAtribuicaoPerfil({ selecionado, atual });
       if (decisao.tipo === 'atribuir') {
@@ -80,16 +90,22 @@ export default async function AdminUsersPage(): Promise<React.JSX.Element> {
         </p>
       ) : null}
 
-      <Tabela legenda="Pessoas e o perfil atribuído a cada uma">
-        <thead>
-          <tr>
-            <CabecalhoTabela>Nome</CabecalhoTabela>
-            <CabecalhoTabela>Email</CabecalhoTabela>
-            <CabecalhoTabela>Perfil atual</CabecalhoTabela>
-            <CabecalhoTabela>Atribuir</CabecalhoTabela>
-          </tr>
-        </thead>
-        <tbody>
+      {users.length === 0 ? (
+        <div className="mt-6">
+          <EstadoVazio
+            titulo="Nenhuma pessoa nesta lista"
+            descricao={
+              escopo === 'empresa'
+                ? 'Esta empresa ainda não tem membros.'
+                : 'Não há contas cadastradas.'
+            }
+          />
+        </div>
+      ) : (
+        <ul
+          aria-label="Pessoas e o perfil atribuído a cada uma"
+          className="mt-6 grid gap-3 sm:grid-cols-2"
+        >
           {users.map((u) => {
             // pt-BR (#106): o perfil exibido é o EFETIVO no escopo, não o global.
             // `profileId` (users.profile_id) é null para toda conta criada pelo
@@ -110,8 +126,7 @@ export default async function AdminUsersPage(): Promise<React.JSX.Element> {
             // `GET /admin/profiles` devolveu. Se `perfilEfetivoNoEscopo` aponta
             // para um perfil GLOBAL (aceito pelo `findProfileId` via
             // `OR: [{ tenantId: null }, { tenantId }]`, mas filtrado por
-            // `tenantId` na lista), `atual` é `undefined` e o dropdown mostra
-            // "— sem perfil —".
+            // `tenantId` na lista), `atual` é `undefined`.
             //
             // A versão anterior passava o id do membership no hidden
             // `profileIdAtual` e o `''` do dropdown no select: as DUAS fontes
@@ -128,15 +143,22 @@ export default async function AdminUsersPage(): Promise<React.JSX.Element> {
             // atribuição não parecer, e não um perfil sumir sem ação nenhuma.
             const atual = profiles.find((p) => p.id === perfilIdNoEscopo);
             const perfilIdExibido = atual?.id ?? '';
+            // No escopo da empresa não existe "sem perfil": a opção vazia só
+            // aparece para ROTULAR um perfil que a lista não traz (global), e
+            // o `value=""` é o que a mantém um no-op.
+            const rotuloDaOpcaoVazia =
+              escopo === 'sistema' || perfilIdNoEscopo === null || perfilIdNoEscopo === undefined
+                ? '— sem perfil —'
+                : '— perfil global —';
             return (
-              <tr key={u.id}>
-                <CelulaTabela>{u.nome}</CelulaTabela>
-                <CelulaTabela>{u.email}</CelulaTabela>
-                <CelulaTabela>
-                  {atual ? <code>{atual.slug}</code> : <em>sem perfil</em>}
-                </CelulaTabela>
-                <CelulaTabela>
-                  <form action={atribuir} className="flex items-center gap-2">
+              <li key={u.id} className="min-w-0">
+                <Card titulo={u.nome}>
+                  <div className="wrap-anywhere text-xs text-muted-foreground">{u.email}</div>
+                  <div className="mt-2 wrap-anywhere text-xs text-muted-foreground">
+                    Perfil atual:{' '}
+                    {atual ? <code>{atual.slug}</code> : <em>{rotuloDaOpcaoVazia.slice(2, -2)}</em>}
+                  </div>
+                  <form action={atribuir} className="mt-3 flex flex-wrap items-center gap-2">
                     <input type="hidden" name="userId" value={u.id} />
                     <input type="hidden" name="profileIdAtual" value={perfilIdExibido} />
                     {/* pt-BR: sem nome acessível o leitor de tela anuncia um
@@ -148,11 +170,16 @@ export default async function AdminUsersPage(): Promise<React.JSX.Element> {
                     <select
                       id={`perfil-de-${u.id}`}
                       aria-label={`Perfil de ${u.email}`}
-                      className={CLASSE_CONTROLE_COMPACTO}
+                      // `max-w-full`: o select tem a largura intrínseca do maior
+                      // option (slug + "(admin)"), e num card de meia coluna ele
+                      // transbordaria a 320px.
+                      className={`${CLASSE_CONTROLE_COMPACTO} max-w-full`}
                       defaultValue={perfilIdExibido}
                       name="profileId"
                     >
-                      <option value="">— sem perfil —</option>
+                      {atual === undefined || escopo === 'sistema' ? (
+                        <option value="">{rotuloDaOpcaoVazia}</option>
+                      ) : null}
                       {profiles.map((p) => (
                         <option key={p.id} value={p.id}>
                           {p.slug} {p.isAdmin ? '(admin)' : ''}
@@ -164,20 +191,20 @@ export default async function AdminUsersPage(): Promise<React.JSX.Element> {
                       variante="secundario"
                       tamanho="sm"
                       // ⚠️ O nome acessível diz DE QUAL linha (WCAG 2.4.6): o
-                      // botão é "Salvar" em N linhas da mesma tabela, e quem
+                      // botão é "Salvar" em N cards da mesma lista, e quem
                       // navega por leitor de tela ouve N "Salvar" idênticos.
-                      // O select da MESMA linha já se nomeia.
+                      // O select do MESMO card já se nomeia.
                       aria-label={`Salvar perfil de ${u.email}`}
                     >
                       Salvar
                     </Botao>
                   </form>
-                </CelulaTabela>
-              </tr>
+                </Card>
+              </li>
             );
           })}
-        </tbody>
-      </Tabela>
+        </ul>
+      )}
     </Container>
   );
 }
