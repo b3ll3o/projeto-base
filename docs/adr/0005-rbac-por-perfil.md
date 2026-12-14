@@ -112,6 +112,11 @@ no `where`".
 perfil de sistema. Membership sem perfil atribuído é estado legítimo
 (convite aceito, aguardando o admin da empresa).
 
+⚠️ **Substituído em 2026-12-14 pelo [ADR-0015](./0015-toda-pessoa-em-empresa-com-perfil.md):**
+a membership sem perfil deixou de existir — `tenant_memberships.profile_id` é
+`NOT NULL` e o convite entra com o `funcionario` da empresa. A frase acima fica
+como registro da decisão de 2026-10-16.
+
 ### 6. `PermissionsGuard` hidrata; `JwtAuthGuard` só lê
 
 O `JwtAuthGuard` publica `req.user.isAdmin` e `req.user.permissions` a partir

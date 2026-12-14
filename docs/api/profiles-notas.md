@@ -27,8 +27,9 @@ Modelos Prisma do BC (`apps/api/prisma/schema.prisma`):
 
 ⚠️ **As duas colunas de vínculo do perfil.** `users.profile_id` é o bucket GLOBAL (o
 perfil de sistema do seed); `tenant_memberships.profile_id` é o perfil **daquela
-empresa** — é o que a Fase 4 passou a ler. O hard-delete é protegido pela contagem
-de usos (§6).
+empresa** — é o que a Fase 4 passou a ler, e é `NOT NULL` desde 2026-12-14 (quem
+entra por convite recebe o `funcionario` da empresa). O hard-delete é protegido
+pela contagem de usos (§6).
 
 ⚠️ **O que a RLS implica.** `profiles` tem `ENABLE ROW LEVEL SECURITY` e as
 policies comparam `tenant_id` com o escopo da sessão (`no_escopo_atual(...)`,
@@ -65,8 +66,8 @@ rota que devolva `gerente` a ninguém. Fora da empresa (`X-Tenant-Id` ausente) a
 regra não se aplica.
 
 ⚠️ **`PUT /admin/users/{id}/profile` escreve em coluna diferente conforme o
-header.** Com `X-Tenant-Id`, grava `tenant_memberships.profile_id`; sem header,
-grava `users.profile_id`. Sem header, um ator não-admin com
+header.** Com `X-Tenant-Id`, grava `tenant_memberships.profile_id` (e recusa
+`null` com `400`); sem header, grava `users.profile_id`. Sem header, um ator não-admin com
 `admin.manage-users` desligava o perfil `isAdmin` do root — hoje o `403` sai
 antes. E **o motivo da escalada não vai para o corpo**: a
 `ProfilePrivilegeEscalationException` o carrega no campo `motivo`, que é o que

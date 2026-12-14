@@ -210,6 +210,7 @@ overlay `docker-compose.dev.yml`), então o procedimento completo — inclusive 
 
 Credencial de DEV, no mesmo espírito da senha `projeto:projeto` do compose. Para
 ambiente real, crie o admin pelo `POST /api/v1/users` e promova o perfil pela UI.
+A ordem é `prisma migrate deploy` **antes** do seed: a migration de dados cria a empresa que administra o sistema, e o admin é vinculado a ela como `gerente`.
 
 ### §1.8 A etapa `ci:boot` — subir a aplicação local e derrubá-la
 

@@ -80,7 +80,7 @@ O guard de `/admin/*` é compartilhado e **distingue três causas** —
 
 | Rota | Arquivo | Server ou Client | O que faz | Guard |
 |---|---|---|---|---|
-| `/admin/users` | `apps/web/app/admin/users/page.tsx` | Server Component | Atribui ou troca o perfil de cada usuário (um `select` + "Salvar" por linha). | `exigirSessao()` + `exigirAdmin()` — `isAdmin` **da empresa**. |
+| `/admin/users` | `apps/web/app/admin/users/page.tsx` | Server Component | Atribui ou troca o perfil de cada usuário, em **cards** (um `select` + "Salvar" por card); no escopo da empresa não há a opção "sem perfil". | `exigirSessao()` + `exigirAdmin()` — `isAdmin` **da empresa**. |
 | `/admin/profiles` | `apps/web/app/admin/profiles/page.tsx` | Server Component | Perfis como **cards clicáveis** (nome, slug, admin, sistema, nº de permissões), **agrupados por empresa** (na sessão de SISTEMA, sem empresa no cookie, o admin vê os perfis de todas; os globais ficam em "Sistema (global)"). O clique no card abre as **pessoas do perfil** (`?perfil=<id>`), e o clique na pessoa abre a **ficha dela** (`?usuario=`). | `exigirAdmin()` — `isAdmin` **da empresa**. |
 | `/admin/profiles/new` | `apps/web/app/admin/profiles/new/page.tsx` | Server Component | Cria um perfil: slug, nome, descrição e permissões iniciais. | `exigirAdmin()` — `isAdmin` **da empresa**. |
 | `/admin/profiles/[slug]` | `apps/web/app/admin/profiles/[slug]/page.tsx` | Server Component | Detalhe do perfil: flags, metadados e permissões. O segmento é o **slug** (o que o admin digita) ou o **ID** (o que a lista aponta — o slug se repete entre empresas). O slug só resolve quando é de UM perfil só na lista; ambíguo, é 404. O cabeçalho diz a empresa do perfil. | `exigirAdmin()` — `isAdmin` **da empresa**. |
