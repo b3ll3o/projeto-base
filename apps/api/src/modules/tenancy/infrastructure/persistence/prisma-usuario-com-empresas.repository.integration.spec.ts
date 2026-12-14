@@ -87,7 +87,7 @@ describe('PrismaUsuarioComEmpresasRepository — o detalhe de UMA pessoa, no esc
     userId: string,
     tenantId: string,
     role: string,
-    profileId: string | null,
+    profileId: string,
   ): Promise<void> {
     await ctx.prisma.tenantMembership.create({ data: { userId, tenantId, role, profileId } });
   }

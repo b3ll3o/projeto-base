@@ -246,7 +246,12 @@ describe('E2E 11 — isolamento entre empresas', () => {
     const membership = await e2e.ctx.prisma.tenantMembership.findUniqueOrThrow({
       where: { userId_tenantId: { userId: alvo.id, tenantId: acme.empresa.id } },
     });
-    expect(membership.profileId).toBeNull();
+    // (2026-12-14) A escrita não acontece: o perfil continua o `funcionario`
+    // que o convite deu — e não o da GLOBEX.
+    const funcionario = await e2e.ctx.prisma.profile.findFirstOrThrow({
+      where: { tenantId: acme.empresa.id, slug: 'funcionario' },
+    });
+    expect(membership.profileId).toBe(funcionario.id);
   });
 
   it('dono da GLOBEX não escreve em membership de quem só é membro da ACME', async () => {
@@ -268,7 +273,11 @@ describe('E2E 11 — isolamento entre empresas', () => {
     const membership = await e2e.ctx.prisma.tenantMembership.findUniqueOrThrow({
       where: { userId_tenantId: { userId: alvo.id, tenantId: acme.empresa.id } },
     });
-    expect(membership.profileId).toBeNull();
+    // (2026-12-14) Nada foi escrito: o perfil continua o `funcionario` da ACME.
+    const funcionario = await e2e.ctx.prisma.profile.findFirstOrThrow({
+      where: { tenantId: acme.empresa.id, slug: 'funcionario' },
+    });
+    expect(membership.profileId).toBe(funcionario.id);
     expect(
       await e2e.ctx.prisma.tenantMembership.count({
         where: { userId: alvo.id, tenantId: globex.empresa.id },
@@ -569,8 +578,9 @@ describe('E2E 11 — isolamento entre empresas', () => {
     });
     expect(criada.statusCode).toBe(201);
 
-    // DEPOIS ela é convidada na ACME: essa membership nasce SEM perfil
-    // (permissões zero até o dono atribuir um) — e é a MAIS RECENTE.
+    // DEPOIS ela é convidada na ACME: essa membership nasce com o
+    // `funcionario` (2026-12-14: ninguém entra sem perfil) — e é a MAIS
+    // RECENTE.
     const convite = await e2e.injetar({
       method: 'POST',
       url: `/api/v1/tenants/${acme.empresa.id}/invitations`,
@@ -595,19 +605,16 @@ describe('E2E 11 — isolamento entre empresas', () => {
     expect(lista.statusCode).toBe(200);
     const slugs = (JSON.parse(lista.body) as { slug: string }[]).map((e) => e.slug);
 
-    // A PRIMEIRA é a empresa onde ela MANDA.
+    // (2026-12-14) As DUAS empresas têm perfil efetivo — a própria com o
+    // `gerente`, a ACME com o `funcionario` que o convite dá —, então a ordem
+    // é a data: a mais recente primeiro.
     //
-    // ⚠️ A ordem dos FATOS é o que dá dente a este caso: a membership COM
-    // perfil é a MAIS ANTIGA. Ordenando só por data (`createdAt desc`), a
-    // membership mais RECENTE — a da ACME, onde ela não tem perfil nenhum —
-    // viraria a primeira, e o funil do login a levaria para lá: a tela
-    // principal responderia 403 sem dizer por quê.
-    //
-    // MEDIDO 2026-10-21: com o cenário na ordem inversa (convidada ANTES de
-    // criar a empresa própria), este teste passava com `createdAt desc` — a
-    // mutação era invisível. Trocar a ordem dos fatos foi o que deixou a
-    // ordem do repositório observável.
-    expect(slugs).toEqual(['acme-dora', 'acme']);
+    // ⚠️ O caso que este teste media antes — "a membership SEM perfil vai
+    // para o fim, mesmo sendo a mais recente" — deixou de existir no produto:
+    // a coluna é NOT NULL. O ramo da ordem que sobrou (perfil de OUTRA
+    // empresa, que não é efetivo) é medido na integração, em
+    // `prisma-tenant-membership.repository.integration.spec.ts`.
+    expect(slugs).toEqual(['acme', 'acme-dora']);
   });
 
   // ───────────── o gerente da empresa NÃO é o administrador do SISTEMA ─────────────

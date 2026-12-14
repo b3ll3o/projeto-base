@@ -156,7 +156,12 @@ describe('E2E 12 — entrada na empresa (D5)', () => {
       },
     });
     expect(membership.role).toBe('member');
-    expect(membership.profileId).toBeNull();
+    // (2026-12-14) Quem entra por convite não fica sem perfil: o
+    // `criar_membership` resolve o `funcionario` da empresa.
+    const funcionario = await e2e.ctx.prisma.profile.findFirstOrThrow({
+      where: { tenantId: empresa.id, slug: 'funcionario' },
+    });
+    expect(membership.profileId).toBe(funcionario.id);
   });
 
   it('quem não é owner da empresa recebe 403 e nenhum convite é criado', async () => {
@@ -202,7 +207,10 @@ describe('E2E 12 — entrada na empresa (D5)', () => {
     expect((JSON.parse(repetido.body) as { code: string }).code).toBe('EMPRESA_JA_EXISTE');
     // A empresa original não foi tocada: o rollback não pode ter deixado
     // uma segunda empresa pelo mesmo slug.
-    expect(await e2e.ctx.prisma.tenant.count()).toBe(1);
+    // (2026-12-14) Fora a administradora do sistema, que é parte do schema.
+    expect(await e2e.ctx.prisma.tenant.count({ where: { administradoraDoSistema: false } })).toBe(
+      1,
+    );
   });
 
   it('convidar a mesma pessoa duas vezes é 409 CONVITE_JA_EMITIDO — e não 500', async () => {
@@ -287,7 +295,13 @@ describe('E2E 12 — entrada na empresa (D5)', () => {
     });
 
     expect(aceite.statusCode).toBe(404);
-    expect(await e2e.ctx.prisma.tenantMembership.count()).toBe(0);
+    // (2026-12-14) Fora a administradora do sistema, cujo `gerente` é a conta
+    // de sessão do e2e (o trigger de `users` a vincula).
+    expect(
+      await e2e.ctx.prisma.tenantMembership.count({
+        where: { tenant: { administradoraDoSistema: false } },
+      }),
+    ).toBe(0);
   });
 
   it('o token de outra pessoa é recusado — e o motivo NÃO diz qual dos dois falhou', async () => {
@@ -348,8 +362,15 @@ describe('E2E 12 — entrada na empresa (D5)', () => {
     });
 
     expect(cadastro.statusCode).toBe(201);
-    expect(await e2e.ctx.prisma.tenant.count()).toBe(0);
-    expect(await e2e.ctx.prisma.tenantMembership.count()).toBe(0);
+    // (2026-12-14) Fora a administradora do sistema, que é parte do schema.
+    expect(await e2e.ctx.prisma.tenant.count({ where: { administradoraDoSistema: false } })).toBe(
+      0,
+    );
+    expect(
+      await e2e.ctx.prisma.tenantMembership.count({
+        where: { tenant: { administradoraDoSistema: false } },
+      }),
+    ).toBe(0);
   });
 
   // ─────────────── atribuir perfil DENTRO da empresa (Fase 6) ───────────────
@@ -400,7 +421,10 @@ describe('E2E 12 — entrada na empresa (D5)', () => {
   it('o gerente da empresa dá perfil ao convidado, e a PRÓXIMA requisição já vê', async () => {
     const { headers, empresa } = await abrirEmpresa('acme');
     const convidado = await convidarEAceitar(empresa.id, headers, 'ana+perfil@acme.dev');
-    const operador = await perfilDaEmpresa(empresa.id, 'operador-acme', 'users.read');
+    // `users.write` (e não `users.read`): o `funcionario` que o convite dá já
+    // tem `users.read`, e o antes/depois precisa DIFFERIR para o teste medir a
+    // invalidação do cache.
+    const operador = await perfilDaEmpresa(empresa.id, 'operador-acme', 'users.write');
 
     // ⚠️ O `x-tenant-id` é ADDICIONADO aqui, e não herdado do helper:
     // `criarUsuarioAutenticado` devolve só o `authorization`. Sem o header as
@@ -408,13 +432,13 @@ describe('E2E 12 — entrada na empresa (D5)', () => {
     // e o teste passaria inteiro sem nunca tocar a membership da empresa.
     const naEmpresa = { ...convidado.headers, 'x-tenant-id': empresa.id };
 
-    // Antes: o convidado entrou com zero permissões.
+    // Antes: o convidado entrou com o `funcionario` da empresa (2026-12-14).
     const antes = await e2e.injetar({
       method: 'GET',
       url: '/api/v1/me/profile',
       headers: naEmpresa,
     });
-    expect(JSON.parse(antes.body).permissions).toEqual([]);
+    expect(JSON.parse(antes.body).permissions).toEqual(['users.read']);
 
     const atribuicao = await e2e.injetar({
       method: 'PUT',
@@ -435,7 +459,7 @@ describe('E2E 12 — entrada na empresa (D5)', () => {
     expect(depois.statusCode).toBe(200);
     const lido = JSON.parse(depois.body) as { profileId: string; permissions: string[] };
     expect(lido.profileId).toBe(operador.id);
-    expect(lido.permissions).toEqual(['users.read']);
+    expect(lido.permissions).toEqual(['users.write']);
 
     // O `header` é o que decide o bucket: a MESMA conta, sem header, continua
     // sem permissão nenhuma.
@@ -474,7 +498,11 @@ describe('E2E 12 — entrada na empresa (D5)', () => {
     const membership = await e2e.ctx.prisma.tenantMembership.findUniqueOrThrow({
       where: { userId_tenantId: { userId: convidado.id, tenantId: empresa.id } },
     });
-    expect(membership.profileId).toBeNull();
+    // (2026-12-14) Nada foi gravado: o perfil continua o `funcionario`.
+    const funcionario = await e2e.ctx.prisma.profile.findFirstOrThrow({
+      where: { tenantId: empresa.id, slug: 'funcionario' },
+    });
+    expect(membership.profileId).toBe(funcionario.id);
   });
 
   // ─────────────── a flag que o admin do sistema desliga (Fase 4) ───────────────

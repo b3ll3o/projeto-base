@@ -189,7 +189,7 @@ describe('E2E 14: inventário de tenancy (admin do sistema)', () => {
     expect(dona?.empresas[0]?.nome).toBe('ACME');
   });
 
-  it('a conta do admin do sistema aparece — ela não pertence a empresa nenhuma', async () => {
+  it('a conta do admin do sistema aparece — ela pertence à empresa que administra o sistema', async () => {
     await criarEmpresaComDono('acme');
 
     const res = await e2e.injetar({ method: 'GET', url: ROTA_INVENTARIO });
@@ -197,11 +197,12 @@ describe('E2E 14: inventário de tenancy (admin do sistema)', () => {
     expect(res.statusCode).toBe(200);
     const corpo = JSON.parse(res.body) as InventarioWire;
 
-    // ⚠️ E o INVERSO: a conta do admin do sistema não pertence a empresa
-    // nenhuma, e mesmo assim é "todos os usuários" — uma lista montada pelas
-    // empresas a esqueceria.
+    // ⚠️ (2026-12-14) O admin do sistema pertence à empresa que administra o
+    // sistema: o trigger de `users` o vincula como `gerente` quando o perfil
+    // global dele é `is_admin`.
     const admin = corpo.usuarios.find((u) => u.email === 'conta-de-sessao-e2e@projeto.test');
-    expect(admin?.empresas).toEqual([]);
+    expect(admin?.empresas.map((e) => e.slug)).toEqual(['sistema']);
+    expect(admin?.empresas[0]?.role).toBe('gerente');
   });
 
   // ─────────── o portão D2, medido na fronteira HTTP ───────────

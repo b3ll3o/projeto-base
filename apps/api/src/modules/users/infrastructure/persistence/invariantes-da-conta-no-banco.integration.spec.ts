@@ -839,8 +839,11 @@ describe('As invariantes da conta no BANCO (users.id e users.password_hash)', ()
       const empresa = await ctx.prisma.tenant.create({
         data: { name: 'Acme', slug: 'acme-do-rekey' },
       });
+      const perfil = await ctx.prisma.profile.create({
+        data: { slug: 'funcionario', name: 'Funcionário', tenantId: empresa.id },
+      });
       await ctx.prisma.tenantMembership.create({
-        data: { userId: idV4, tenantId: empresa.id },
+        data: { userId: idV4, tenantId: empresa.id, profileId: perfil.id },
       });
       await ctx.prisma.refreshToken.create({
         data: {
