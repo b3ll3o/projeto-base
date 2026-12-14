@@ -3,7 +3,7 @@ name: plano-usuario-sempre-em-empresa
 description: "Plano para que toda pessoa pertença a uma empresa e tenha perfil nela: a empresa que administra o sistema, o perfil `funcionario` como padrão de toda membership, a recusa de 'sem perfil' na empresa e a tela `/admin/users` no padrão de cards. Medido em 2026-12-14: cobertura agregada api 85,34% e web 97,89%. Revisado por 5 especialistas; v1.1.0 incorpora os 2 P0 e os 21 P1."
 version: 1.1.0
 updated: 2026-12-14
-status: aprovado
+status: executado
 state_snapshot: .agents/runs/state-snapshot-20261214T134929Z-usuario-sempre-em-empresa.md
 ---
 

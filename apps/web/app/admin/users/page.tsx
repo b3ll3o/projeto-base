@@ -146,17 +146,20 @@ export default async function AdminUsersPage(): Promise<React.JSX.Element> {
             // No escopo da empresa não existe "sem perfil": a opção vazia só
             // aparece para ROTULAR um perfil que a lista não traz (global), e
             // o `value=""` é o que a mantém um no-op.
-            const rotuloDaOpcaoVazia =
-              escopo === 'sistema' || perfilIdNoEscopo === null || perfilIdNoEscopo === undefined
-                ? '— sem perfil —'
-                : '— perfil global —';
+            const semPerfilNoEscopo =
+              escopo === 'sistema' || perfilIdNoEscopo === null || perfilIdNoEscopo === undefined;
+            const rotuloDaOpcaoVazia = semPerfilNoEscopo ? '— sem perfil —' : '— perfil global —';
             return (
               <li key={u.id} className="min-w-0">
                 <Card titulo={u.nome}>
                   <div className="wrap-anywhere text-xs text-muted-foreground">{u.email}</div>
                   <div className="mt-2 wrap-anywhere text-xs text-muted-foreground">
                     Perfil atual:{' '}
-                    {atual ? <code>{atual.slug}</code> : <em>{rotuloDaOpcaoVazia.slice(2, -2)}</em>}
+                    {atual ? (
+                      <code>{atual.slug}</code>
+                    ) : (
+                      <em>{semPerfilNoEscopo ? 'sem perfil' : 'perfil global'}</em>
+                    )}
                   </div>
                   <form action={atribuir} className="mt-3 flex flex-wrap items-center gap-2">
                     <input type="hidden" name="userId" value={u.id} />
