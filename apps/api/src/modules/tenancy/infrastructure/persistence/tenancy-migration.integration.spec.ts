@@ -21,7 +21,7 @@
 //      independentes (é a razão de existirem dois índices e não um).
 
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
-import { createHash } from 'node:crypto';
+import { createHash, createHmac } from 'node:crypto';
 
 /** O HASH do token — é o que a linha do convite carrega (T11). */
 const hash = (token: string): string => createHash('sha256').update(token).digest('hex');
@@ -37,6 +37,7 @@ import {
 import { PrismaTenantMembershipRepository } from './prisma-tenant-membership.repository.js';
 import { HASH_REAL } from '../../../../../test/fakes/fake-password-hasher.js';
 import { UserId } from '../../../users/domain/value-objects/user-id.vo.js';
+import { corpoDaAssinatura } from '../../../../shared/infrastructure/prisma/assinatura-de-membership.js';
 
 // pt-BR: o caminho do arquivo de migration, resolvido a partir do próprio spec
 // (não de `process.cwd()`) — o mesmo motivo de `apps/api/src/main.ts.spec.ts`:
@@ -88,12 +89,18 @@ describe('Migration de tenancy (Fase 2)', () => {
       const user = await criarUser('multi@acme.dev');
       const t1 = await criarTenant('acme');
       const t2 = await criarTenant('globex');
+      const p1 = await ctx.prisma.profile.create({
+        data: { slug: 'funcionario', name: 'Funcionário', tenantId: t1 },
+      });
+      const p2 = await ctx.prisma.profile.create({
+        data: { slug: 'funcionario', name: 'Funcionário', tenantId: t2 },
+      });
 
       await ctx.prisma.tenantMembership.create({
-        data: { userId: user.id, tenantId: t1, role: 'gerente' },
+        data: { userId: user.id, tenantId: t1, role: 'gerente', profileId: p1.id },
       });
       await ctx.prisma.tenantMembership.create({
-        data: { userId: user.id, tenantId: t2, role: 'member' },
+        data: { userId: user.id, tenantId: t2, role: 'member', profileId: p2.id },
       });
 
       const membresias = await ctx.prisma.tenantMembership.findMany({
@@ -107,9 +114,12 @@ describe('Migration de tenancy (Fase 2)', () => {
       await cleanDatabase(ctx.prisma);
       const user = await criarUser('dup@acme.dev');
       const t = await criarTenant('acme');
+      const perfil = await ctx.prisma.profile.create({
+        data: { slug: 'funcionario', name: 'Funcionário', tenantId: t },
+      });
 
       await ctx.prisma.tenantMembership.create({
-        data: { userId: user.id, tenantId: t, role: 'gerente' },
+        data: { userId: user.id, tenantId: t, role: 'gerente', profileId: perfil.id },
       });
       // A constraint é o que a Fase 4 vai consultar para responder "já sou membro?"
       // sem distinguir "não existe" de "já existe" por consulta.
@@ -120,7 +130,7 @@ describe('Migration de tenancy (Fase 2)', () => {
       // ficaria verde sem a constraint nunca ter sido exercida.
       await expect(
         ctx.prisma.tenantMembership.create({
-          data: { userId: user.id, tenantId: t, role: 'member' },
+          data: { userId: user.id, tenantId: t, role: 'member', profileId: perfil.id },
         }),
       ).rejects.toMatchObject({ code: 'P2002' });
     });
@@ -400,16 +410,26 @@ describe('Perfil por empresa na membership (Fase 4 — D4)', () => {
     await expect(repo.findProfileId(user.id, acme.id)).resolves.toBe(daAcme.id);
   });
 
-  it('membership sem perfil (convite aceito) resolve null, não o perfil de sistema', async () => {
+  // ⚠️ (2026-12-14) Esta medição mudou de nome porque a premissa morreu:
+  // `tenant_memberships.profile_id` é `NOT NULL` (migration
+  // `20261214000002`), então "membership sem perfil" não existe mais. O que
+  // ela passa a medir é o fail-closed da AUSÊNCIA: quem não é membro da
+  // empresa resolve `null`, e o controle positivo (a mesma pessoa membro de
+  // OUTRA empresa, com perfil) é o que separa "não é membro" de "a leitura
+  // não acontece".
+  it('quem não é membro da empresa resolve null, não o perfil de sistema', async () => {
     await cleanDatabase(ctx.prisma);
     const user = await criarUser('convite@acme.dev');
     const acme = await ctx.prisma.tenant.create({ data: { name: 'Acme', slug: 'acme' } });
+    const globex = await ctx.prisma.tenant.create({ data: { name: 'Globex', slug: 'globex' } });
+    const daGlobex = await criarPerfil('funcionario', globex.id);
 
     await ctx.prisma.tenantMembership.create({
-      data: { userId: user.id, tenantId: acme.id, role: 'member' },
+      data: { userId: user.id, tenantId: globex.id, role: 'member', profileId: daGlobex.id },
     });
 
     await expect(repo.findProfileId(user.id, acme.id)).resolves.toBeNull();
+    await expect(repo.findProfileId(user.id, globex.id)).resolves.toBe(daGlobex.id);
   });
 
   it('conta soft-deleted resolve null nos DOIS buckets (fail-closed imediato)', async () => {
@@ -511,10 +531,13 @@ describe('O rename do papel e o backfill (2026-10-22)', () => {
       },
     });
     const acme = await ctx.prisma.tenant.create({ data: { name: 'Acme', slug: 'acme' } });
+    const perfil = await ctx.prisma.profile.create({
+      data: { slug: 'funcionario', name: 'Funcionário', tenantId: acme.id },
+    });
 
     // A linha LEGADA, como o `provisionarEmpresaPropria` de `main` gravava.
     await ctx.prisma.tenantMembership.create({
-      data: { userId: user.id, tenantId: acme.id, role: 'owner' },
+      data: { userId: user.id, tenantId: acme.id, role: 'owner', profileId: perfil.id },
     });
 
     // A PREMISSA, medida: a linha existe e tem o papel VELHO. Sem esta
@@ -544,8 +567,11 @@ describe('O rename do papel e o backfill (2026-10-22)', () => {
       },
     });
     const acme = await ctx.prisma.tenant.create({ data: { name: 'Acme', slug: 'acme' } });
+    const perfil = await ctx.prisma.profile.create({
+      data: { slug: 'funcionario', name: 'Funcionário', tenantId: acme.id },
+    });
     await ctx.prisma.tenantMembership.create({
-      data: { userId: user.id, tenantId: acme.id, role: 'member' },
+      data: { userId: user.id, tenantId: acme.id, role: 'member', profileId: perfil.id },
     });
 
     const sql = await readFile(CAMINHO_DA_MIGRATION, 'utf8');
@@ -555,5 +581,430 @@ describe('O rename do papel e o backfill (2026-10-22)', () => {
     // entrou por convite, continua `member`.
     expect(afetadas).toBe(0);
     await expect(memberships.findRole(user.id, acme.id)).resolves.toBe('member');
+  });
+});
+
+/**
+ * pt-BR (2026-12-14, plano `usuario-sempre-em-empresa`): a empresa que
+ * administra o sistema e a regra "nenhuma membership nasce sem perfil".
+ *
+ * As duas regras são invariantes de DADO, e por isso moram no banco: a
+ * aplicação tem caminho demais para contornar (convite, seed, rota de perfil
+ * sem header). O que se mede aqui é o EFEITO no Postgres de verdade — a
+ * função `criar_membership`, a coluna `NOT NULL`, o trigger de `users` e o
+ * arquivo de backfill lido do disco.
+ */
+describe('A empresa administradora e o perfil obrigatório (2026-12-14)', () => {
+  let ctx: TestContext;
+
+  const CAMINHO_DO_BACKFILL = resolve(
+    specDir,
+    '../../../../../prisma/migrations/20261214000001_empresa_administradora_do_sistema_backfill/migration.sql',
+  );
+
+  beforeAll(async () => {
+    ctx = await setupTestDatabase();
+  });
+
+  afterAll(async () => {
+    await ctx.stop();
+  });
+
+  async function criarUser(
+    email: string,
+    dados: { profileId?: string; deletedAt?: Date } = {},
+  ): Promise<{ id: string }> {
+    return ctx.prisma.user.create({
+      data: { id: UserId.create().value, email, name: 'Alguém', passwordHash: HASH_REAL, ...dados },
+    });
+  }
+
+  /** Empresa com o trio de perfis, como o produto cria. */
+  async function criarEmpresa(slug: string): Promise<string> {
+    const t = await ctx.prisma.tenant.create({ data: { name: `Empresa ${slug}`, slug } });
+    for (const [slugDoPerfil, nome, isAdmin] of [
+      ['gerente', 'Gerente', true],
+      ['coordenador', 'Coordenador', false],
+      ['funcionario', 'Funcionário', false],
+    ] as const) {
+      await ctx.prisma.profile.create({
+        data: { slug: slugDoPerfil, name: nome, tenantId: t.id, isAdmin, isSystem: true },
+      });
+    }
+    return t.id;
+  }
+
+  /**
+   * A administradora. Ela nasce na migration de dados e sobrevive ao
+   * `cleanDatabase`; o ramo de criação só roda depois do caso que a apaga.
+   */
+  async function garantirAdministradora(): Promise<string> {
+    const existente = await ctx.prisma.tenant.findFirst({
+      where: { administradoraDoSistema: true },
+    });
+    if (existente) return existente.id;
+
+    const t = await ctx.prisma.tenant.create({
+      data: { name: 'Administração do Sistema', slug: 'sistema', administradoraDoSistema: true },
+    });
+    const perfis = [
+      {
+        slug: 'gerente',
+        isAdmin: true,
+        chaves: [
+          'users.read',
+          'users.write',
+          'users.delete',
+          'admin.manage-profiles',
+          'admin.manage-authorizations',
+          'admin.manage-users',
+          'admin.manage-feature-flags',
+          'audits.read',
+        ],
+      },
+      { slug: 'coordenador', isAdmin: false, chaves: ['users.read', 'users.write', 'audits.read'] },
+      { slug: 'funcionario', isAdmin: false, chaves: ['users.read'] },
+    ];
+    for (const p of perfis) {
+      const criado = await ctx.prisma.profile.create({
+        data: { slug: p.slug, name: p.slug, tenantId: t.id, isAdmin: p.isAdmin, isSystem: true },
+      });
+      await ctx.prisma.authorization.createMany({
+        data: p.chaves.map((permissionKey) => ({ profileId: criado.id, permissionKey })),
+      });
+    }
+    return t.id;
+  }
+
+  async function perfilDa(empresaId: string, slug: string): Promise<string> {
+    const p = await ctx.prisma.profile.findFirstOrThrow({ where: { tenantId: empresaId, slug } });
+    return p.id;
+  }
+
+  /** A assinatura que a aplicação produz — o MESMO corpo do SQL. */
+  async function assinar(
+    userId: string,
+    tenantId: string,
+    role: string,
+    profileId: string | null,
+  ): Promise<string> {
+    const [linha] = await ctx.prisma.$queryRaw<Array<{ segredo: Buffer }>>`
+      SELECT segredo FROM chaves_de_assinatura WHERE nome = 'membership'
+    `;
+    return createHmac('sha256', linha!.segredo)
+      .update(corpoDaAssinatura(userId, tenantId, role, profileId), 'utf8')
+      .digest('hex');
+  }
+
+  async function criarMembership(
+    userId: string,
+    tenantId: string,
+    role: string,
+    profileId: string | null,
+  ): Promise<void> {
+    const assinatura = await assinar(userId, tenantId, role, profileId);
+    await ctx.prisma.$queryRaw`
+      SELECT criar_membership(${userId}::uuid, ${tenantId}::uuid, ${role}::text, ${profileId}::uuid, ${assinatura}::text)
+    `;
+  }
+
+  async function detalheDoErro(fn: () => Promise<unknown>): Promise<string> {
+    try {
+      await fn();
+      return 'SUBIU';
+    } catch (e: unknown) {
+      return `${(e as { code?: string }).code ?? ''} ${(e as Error).message}`;
+    }
+  }
+
+  it('1. criar_membership com profile_id NULL grava o funcionario DAQUELA empresa', async () => {
+    await cleanDatabase(ctx.prisma);
+    const acme = await criarEmpresa('acme');
+    const globex = await criarEmpresa('globex');
+    const user = await criarUser('sem-perfil@acme.dev');
+
+    await criarMembership(user.id, acme, 'member', null);
+
+    const m = await ctx.prisma.tenantMembership.findFirstOrThrow({
+      where: { userId: user.id, tenantId: acme },
+    });
+    expect(m.profileId).toBe(await perfilDa(acme, 'funcionario'));
+    expect(m.profileId).not.toBe(await perfilDa(globex, 'funcionario'));
+  });
+
+  it('2. INSERT cru sem profile_id é recusado (23502)', async () => {
+    await cleanDatabase(ctx.prisma);
+    const acme = await criarEmpresa('acme');
+    const user = await criarUser('cru@acme.dev');
+
+    const detalhe = await detalheDoErro(() =>
+      ctx.prisma.$executeRawUnsafe(
+        `INSERT INTO tenant_memberships (id, user_id, tenant_id, role, created_at, updated_at, version)
+         VALUES (gen_random_uuid(), '${user.id}'::uuid, '${acme}'::uuid, 'member', now(), now(), 1)`,
+      ),
+    );
+    expect(detalhe).toMatch(/23502/);
+  });
+
+  it('3. UPDATE que apaga o profile_id é recusado (23502)', async () => {
+    await cleanDatabase(ctx.prisma);
+    const acme = await criarEmpresa('acme');
+    const user = await criarUser('nulo@acme.dev');
+    await criarMembership(user.id, acme, 'member', await perfilDa(acme, 'funcionario'));
+
+    const detalhe = await detalheDoErro(() =>
+      ctx.prisma.$executeRawUnsafe(
+        `UPDATE tenant_memberships SET profile_id = NULL WHERE user_id = '${user.id}'::uuid`,
+      ),
+    );
+    expect(detalhe).toMatch(/23502/);
+  });
+
+  it('4. empresa sem perfil funcionario: criar_membership com NULL falha com mensagem nomeada', async () => {
+    await cleanDatabase(ctx.prisma);
+    const semTrio = await ctx.prisma.tenant.create({
+      data: { name: 'Sem trio', slug: 'sem-trio' },
+    });
+    const user = await criarUser('sem-trio@acme.dev');
+
+    const detalhe = await detalheDoErro(() => criarMembership(user.id, semTrio.id, 'member', null));
+    expect(detalhe).toMatch(/empresa sem perfil funcionario/);
+    expect(detalhe).toMatch(/23514/);
+  });
+
+  it('5. promover a admin global vincula gerente na administradora, sem duplicar', async () => {
+    await cleanDatabase(ctx.prisma);
+    const administradora = await garantirAdministradora();
+    const acme = await criarEmpresa('acme');
+    const adminGlobal = await ctx.prisma.profile.create({
+      data: { slug: 'admin', name: 'Administrador', isAdmin: true },
+    });
+    const gerenteDaAdministradora = await perfilDa(administradora, 'gerente');
+
+    const solto = await criarUser('solto@acme.dev');
+    const jaMembro = await criarUser('ja-membro@acme.dev');
+    await criarMembership(jaMembro.id, acme, 'member', await perfilDa(acme, 'coordenador'));
+    const jaGerente = await criarUser('ja-gerente@acme.dev');
+    await criarMembership(jaGerente.id, administradora, 'gerente', gerenteDaAdministradora);
+    const antes = await ctx.prisma.tenantMembership.findFirstOrThrow({
+      where: { userId: jaGerente.id, tenantId: administradora },
+    });
+
+    for (const u of [solto, jaMembro, jaGerente]) {
+      await ctx.prisma.user.update({ where: { id: u.id }, data: { profileId: adminGlobal.id } });
+    }
+    // Repetir não duplica.
+    await ctx.prisma.user.update({
+      where: { id: solto.id },
+      data: { profileId: adminGlobal.id },
+    });
+
+    for (const u of [solto, jaMembro, jaGerente]) {
+      const m = await ctx.prisma.tenantMembership.findMany({
+        where: { userId: u.id, tenantId: administradora },
+      });
+      expect(m).toHaveLength(1);
+      expect(m[0]!.role).toBe('gerente');
+      expect(m[0]!.profileId).toBe(gerenteDaAdministradora);
+    }
+    // Quem já era gerente não muda — nem o `updated_at`.
+    const depois = await ctx.prisma.tenantMembership.findFirstOrThrow({
+      where: { userId: jaGerente.id, tenantId: administradora },
+    });
+    expect(depois.updatedAt.getTime()).toBe(antes.updatedAt.getTime());
+    expect(depois.id).toBe(antes.id);
+  });
+
+  it('6. perfil global sem is_admin e perfil de EMPRESA com is_admin não vinculam', async () => {
+    await cleanDatabase(ctx.prisma);
+    const administradora = await garantirAdministradora();
+    const acme = await criarEmpresa('acme');
+    const viewerGlobal = await ctx.prisma.profile.create({
+      data: { slug: 'viewer', name: 'Leitor' },
+    });
+    const gerenteDaAcme = await perfilDa(acme, 'gerente');
+
+    const a = await criarUser('viewer@acme.dev');
+    const b = await criarUser('gerente-da-acme@acme.dev');
+    await ctx.prisma.user.update({ where: { id: a.id }, data: { profileId: viewerGlobal.id } });
+    await ctx.prisma.user.update({ where: { id: b.id }, data: { profileId: gerenteDaAcme } });
+
+    await expect(
+      ctx.prisma.tenantMembership.count({ where: { tenantId: administradora } }),
+    ).resolves.toBe(0);
+  });
+
+  it('7. conta soft-deleted não é vinculada; save que só troca o nome não falha', async () => {
+    await cleanDatabase(ctx.prisma);
+    const administradora = await garantirAdministradora();
+    const adminGlobal = await ctx.prisma.profile.create({
+      data: { slug: 'admin', name: 'Administrador', isAdmin: true },
+    });
+
+    const apagado = await criarUser('apagado@acme.dev', { deletedAt: new Date() });
+    await ctx.prisma.user.update({
+      where: { id: apagado.id },
+      data: { profileId: adminGlobal.id },
+    });
+    await expect(
+      ctx.prisma.tenantMembership.count({ where: { userId: apagado.id } }),
+    ).resolves.toBe(0);
+
+    // O `save` lista `profile_id` em TODA escrita de usuário: o trigger dispara
+    // e não pode levantar exceção.
+    const vivo = await criarUser('vivo@acme.dev', { profileId: adminGlobal.id });
+    await expect(
+      ctx.prisma.user.update({
+        where: { id: vivo.id },
+        data: { name: 'Renomeado', profileId: adminGlobal.id },
+      }),
+    ).resolves.toMatchObject({ name: 'Renomeado' });
+    await expect(
+      ctx.prisma.tenantMembership.count({ where: { userId: vivo.id, tenantId: administradora } }),
+    ).resolves.toBe(1);
+  });
+
+  it('8. sem empresa administradora, promover a admin global não vincula e não falha', async () => {
+    await cleanDatabase(ctx.prisma);
+    const administradora = await garantirAdministradora();
+    await ctx.prisma.tenant.delete({ where: { id: administradora } });
+    const adminGlobal = await ctx.prisma.profile.create({
+      data: { slug: 'admin', name: 'Administrador', isAdmin: true },
+    });
+    const user = await criarUser('sem-administradora@acme.dev');
+
+    await expect(
+      ctx.prisma.user.update({ where: { id: user.id }, data: { profileId: adminGlobal.id } }),
+    ).resolves.toMatchObject({ id: user.id });
+    await expect(ctx.prisma.tenantMembership.count()).resolves.toBe(0);
+  });
+
+  it('9. a administradora é única: o segundo INSERT true viola o índice', async () => {
+    await cleanDatabase(ctx.prisma);
+    await garantirAdministradora();
+
+    await expect(
+      ctx.prisma.tenant.create({
+        data: { name: 'Outra administradora', slug: 'outra', administradoraDoSistema: true },
+      }),
+    ).rejects.toMatchObject({ code: 'P2002' });
+  });
+
+  it('10. o backfill (arquivo da migration) corrige o dado e é idempotente', async () => {
+    await cleanDatabase(ctx.prisma);
+    const administradora = await garantirAdministradora();
+    const acme = await criarEmpresa('acme');
+    const legada = await ctx.prisma.tenant.create({ data: { name: 'Legada', slug: 'legada' } });
+    await ctx.prisma.profile.create({
+      data: { slug: 'admin', name: 'Admin legado', tenantId: legada.id, isAdmin: true },
+    });
+    const adminGlobal = await ctx.prisma.profile.create({
+      data: { slug: 'admin-global', name: 'Administrador', isAdmin: true },
+    });
+
+    // O estado ANTIGO: o trigger e o `NOT NULL` são do DEPOIS, então são
+    // desligados para plantar o que a migration 3 já não deixa existir.
+    await ctx.prisma.$executeRawUnsafe(
+      'ALTER TABLE users DISABLE TRIGGER users_vincula_administrador_do_sistema',
+    );
+    await ctx.prisma.$executeRawUnsafe(
+      'ALTER TABLE "tenant_memberships" ALTER COLUMN "profile_id" DROP NOT NULL',
+    );
+    try {
+      const solto = await criarUser('backfill-solto@acme.dev');
+      const adminDeOutra = await criarUser('backfill-admin@acme.dev', {
+        profileId: adminGlobal.id,
+      });
+      await criarMembership(adminDeOutra.id, acme, 'member', await perfilDa(acme, 'coordenador'));
+      const semPerfil = await criarUser('backfill-sem-perfil@acme.dev');
+      await ctx.prisma.$executeRawUnsafe(
+        `INSERT INTO tenant_memberships (id, user_id, tenant_id, role, created_at, updated_at, version)
+         VALUES (gen_random_uuid(), '${semPerfil.id}'::uuid, '${acme}'::uuid, 'member', now(), now(), 1)`,
+      );
+      const apagado = await criarUser('backfill-apagado@acme.dev', { deletedAt: new Date() });
+
+      const sql = await readFile(CAMINHO_DO_BACKFILL, 'utf8');
+      await ctx.prisma.$executeRawUnsafe(sql);
+
+      const doSolto = await ctx.prisma.tenantMembership.findFirstOrThrow({
+        where: { userId: solto.id, tenantId: administradora },
+      });
+      expect(doSolto.role).toBe('member');
+      expect(doSolto.profileId).toBe(await perfilDa(administradora, 'funcionario'));
+
+      const doAdmin = await ctx.prisma.tenantMembership.findFirstOrThrow({
+        where: { userId: adminDeOutra.id, tenantId: administradora },
+      });
+      expect(doAdmin.role).toBe('gerente');
+      expect(doAdmin.profileId).toBe(await perfilDa(administradora, 'gerente'));
+
+      const semPerfilDepois = await ctx.prisma.tenantMembership.findFirstOrThrow({
+        where: { userId: semPerfil.id, tenantId: acme },
+      });
+      expect(semPerfilDepois.profileId).toBe(await perfilDa(acme, 'funcionario'));
+
+      // A empresa legada ganhou o trio, com as autorizações do catálogo.
+      const perfisDaLegada = await ctx.prisma.profile.findMany({ where: { tenantId: legada.id } });
+      expect(perfisDaLegada.map((p) => p.slug).sort()).toEqual([
+        'admin',
+        'coordenador',
+        'funcionario',
+        'gerente',
+      ]);
+      await expect(
+        ctx.prisma.authorization.count({
+          where: { profile: { tenantId: legada.id, slug: 'gerente' } },
+        }),
+      ).resolves.toBe(8);
+
+      await expect(
+        ctx.prisma.tenantMembership.count({ where: { userId: apagado.id } }),
+      ).resolves.toBe(0);
+
+      const antes = {
+        memberships: await ctx.prisma.tenantMembership.count(),
+        perfis: await ctx.prisma.profile.count(),
+        autorizacoes: await ctx.prisma.authorization.count(),
+      };
+      await ctx.prisma.$executeRawUnsafe(sql);
+      expect({
+        memberships: await ctx.prisma.tenantMembership.count(),
+        perfis: await ctx.prisma.profile.count(),
+        autorizacoes: await ctx.prisma.authorization.count(),
+      }).toEqual(antes);
+    } finally {
+      await ctx.prisma.$executeRawUnsafe(
+        'ALTER TABLE "tenant_memberships" ALTER COLUMN "profile_id" SET NOT NULL',
+      );
+      await ctx.prisma.$executeRawUnsafe(
+        'ALTER TABLE users ENABLE TRIGGER users_vincula_administrador_do_sistema',
+      );
+    }
+  });
+
+  it('11. cleanDatabase preserva a administradora e o trio, e apaga todo o resto', async () => {
+    await cleanDatabase(ctx.prisma);
+    const administradora = await garantirAdministradora();
+    const acme = await criarEmpresa('acme');
+    const user = await criarUser('limpeza@acme.dev');
+    await criarMembership(user.id, acme, 'member', await perfilDa(acme, 'funcionario'));
+
+    await cleanDatabase(ctx.prisma);
+
+    const preservada = await ctx.prisma.tenant.findFirstOrThrow({
+      where: { administradoraDoSistema: true },
+    });
+    expect(preservada.id).toBe(administradora);
+    await expect(ctx.prisma.profile.count({ where: { tenantId: administradora } })).resolves.toBe(
+      3,
+    );
+    await expect(
+      ctx.prisma.tenant.count({ where: { administradoraDoSistema: false } }),
+    ).resolves.toBe(0);
+    await expect(
+      ctx.prisma.profile.count({ where: { NOT: { tenant: { administradoraDoSistema: true } } } }),
+    ).resolves.toBe(0);
+    await expect(ctx.prisma.tenantMembership.count()).resolves.toBe(0);
+    await expect(ctx.prisma.user.count()).resolves.toBe(0);
   });
 });

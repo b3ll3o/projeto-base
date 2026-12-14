@@ -227,6 +227,13 @@ model Tenant {
   id        String   @id @default(uuid()) @db.Uuid
   name      String
   slug      String   @unique
+  // A empresa que administra o sistema — é nela que o admin do sistema é
+  // gerente. Só UMA pode ser `true`: o índice único PARCIAL
+  // `tenants_administradora_do_sistema_unica` (migration
+  // `20261214000000`) não é expressável no Prisma, então a regra mora no
+  // banco. A coluna também é imune à aplicação: a mesma migration revoga o
+  // `UPDATE` de tabela e concede só as colunas que já existiam.
+  administradoraDoSistema Boolean @default(false) @map("administradora_do_sistema")
   createdAt DateTime @default(now()) @map("created_at")
   updatedAt DateTime @updatedAt @map("updated_at")
   version   Int      @default(1)
@@ -257,7 +264,7 @@ model TenantMembership {
   userId    String   @map("user_id") @db.Uuid
   tenantId  String   @map("tenant_id") @db.Uuid
   role      String   @default("member")
-  profileId String?  @map("profile_id") @db.Uuid
+  profileId String  @map("profile_id") @db.Uuid
   createdAt DateTime @default(now()) @map("created_at")
   updatedAt DateTime @updatedAt @map("updated_at")
   version   Int      @default(1)
@@ -265,7 +272,7 @@ model TenantMembership {
   user    User     @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: Cascade)
   tenant  Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade, onUpdate: Cascade)
   // `Restrict` como `users.profileId`: o admin reatribui antes de deletar.
-  profile Profile? @relation(fields: [profileId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  profile Profile  @relation(fields: [profileId], references: [id], onDelete: Restrict, onUpdate: Cascade)
 
   // A D4 inteira: uma conta pode estar em N empresas, mas só UMA vez em cada.
   @@unique([userId, tenantId])
