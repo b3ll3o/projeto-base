@@ -87,12 +87,12 @@ test.describe('F17 — Inventário de empresas e usuários (admin)', () => {
     await expect(usuario).toContainText(emailDono);
     await expect(usuario).toContainText('Empresa Do Inventario');
 
-    // E o caso que a lista de empresas não alcança: a conta do ADMINISTRADOR
-    // DO SISTEMA não pertence a empresa nenhuma, e mesmo assim é "todos os
-    // usuários" — uma lista montada pelas empresas a esqueceria.
+    // E a conta do ADMINISTRADOR DO SISTEMA: (2026-12-14) ela pertence à
+    // empresa que administra o sistema — o trigger de `users` a vincula como
+    // `gerente` quando o perfil global dela é `is_admin`.
     const admin = linhaDoUsuario(page, 'Admin E2E');
     await expect(admin).toHaveCount(1);
-    await expect(admin).toContainText('sem empresa');
+    await expect(admin).toContainText('Administração do Sistema');
   });
 
   test('quem não é admin do sistema vê "Acesso restrito" e não vê o nome do membro', async ({
