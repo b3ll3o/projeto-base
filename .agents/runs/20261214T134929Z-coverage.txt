@@ -1,0 +1,725 @@
+
+> projeto-base@0.1.0 test:coverage /home/leo/Documentos/projetos/base
+> turbo run test:coverage
+
+
+   • turbo 2.11.10
+   • Packages in scope: @projeto/api, @projeto/eslint-config, @projeto/shared-types, @projeto/tsconfig, @projeto/web, @repo/review-router-tooling
+   • Running test:coverage in 6 packages
+   • Remote caching disabled
+
+@projeto/web:test:coverage: cache miss, executing 73b972115e142630
+@projeto/api:test:coverage: cache hit, replaying logs d4cd0356485d9d98
+@projeto/api:test:coverage: 
+@projeto/api:test:coverage: > @projeto/api@0.0.1 test:coverage /home/leo/Documentos/projetos/base/apps/api
+@projeto/api:test:coverage: > vitest run --project unit --coverage
+@projeto/api:test:coverage: 
+@projeto/api:test:coverage: 
+@projeto/api:test:coverage:  RUN  v2.1.9 /home/leo/Documentos/projetos/base/apps/api
+@projeto/api:test:coverage:       Coverage enabled with v8
+@projeto/api:test:coverage: 
+@projeto/api:test:coverage:  ✓ |unit| src/modules/profiles/infrastructure/persistence/prisma-profile.repository.spec.ts (30 tests) 152ms
+@projeto/api:test:coverage: [32m[Nest] 157325  - [39m19/10/2026, 09:00:00 [32m    LOG[39m [38;5;3m[AdminTenancyInventory] [39m[32minventário lido: 1 empresa(s), 1 usuário(s) — ator 01a1486a-5992-73be-a0e5-08c8e5753f62[39m
+@projeto/api:test:coverage:  ✓ |unit| src/modules/tenancy/application/tenancy.use-cases.spec.ts (33 tests) 250ms
+@projeto/api:test:coverage: [33m[Nest] 157310  - [39m11/12/2026, 10:29:13 [33m   WARN[39m [38;5;3m[ProfilePrivilegeEscalation] [39m[33mum ator sem isAdmin não altera as permissões do próprio profile[39m
+@projeto/api:test:coverage: [33m[Nest] 157310  - [39m11/12/2026, 10:29:13 [33m   WARN[39m [38;5;3m[ProfilePrivilegeEscalation] [39m[33mo ator não resolve no banco; a operação é negada por não se poder provar quem ele é[39m
+@projeto/api:test:coverage: [33m[Nest] 157310  - [39m11/12/2026, 10:29:13 [33m   WARN[39m [38;5;3m[ProfilePrivilegeEscalation] [39m[33mo ator não resolve no banco; a operação é negada por não se poder provar quem ele é[39m
+@projeto/api:test:coverage: [33m[Nest] 157310  - [39m11/12/2026, 10:29:13 [33m   WARN[39m [38;5;3m[ProfilePrivilegeEscalation] [39m[33mum ator sem isAdmin não concede a nenhum profile uma permissão que ele não tem[39m
+@projeto/api:test:coverage: [33m[Nest] 157310  - [39m11/12/2026, 10:29:13 [33m   WARN[39m [38;5;3m[ProfilePrivilegeEscalation] [39m[33mum ator sem isAdmin não concede a nenhum profile uma permissão que ele não tem[39m
+@projeto/api:test:coverage: [33m[Nest] 157310  - [39m11/12/2026, 10:29:13 [33m   WARN[39m [38;5;3m[ProfilePrivilegeEscalation] [39m[33msó um ator com isAdmin pode atribuir um profile admin[39m
+@projeto/api:test:coverage: [33m[Nest] 157310  - [39m11/12/2026, 10:29:13 [33m   WARN[39m [38;5;3m[ProfilePrivilegeEscalation] [39m[33msó um ator com isAdmin pode atribuir um profile admin[39m
+@projeto/api:test:coverage: [33m[Nest] 157310  - [39m11/12/2026, 10:29:13 [33m   WARN[39m [38;5;3m[ProfilePrivilegeEscalation] [39m[33mum ator sem isAdmin não atribui a ninguém um profile com permissões que ele não tem[39m
+@projeto/api:test:coverage: [33m[Nest] 157310  - [39m11/12/2026, 10:29:13 [33m   WARN[39m [38;5;3m[ProfilePrivilegeEscalation] [39m[33mum ator sem isAdmin não atribui a ninguém um profile com permissões que ele não tem[39m
+@projeto/api:test:coverage: [33m[Nest] 157310  - [39m11/12/2026, 10:29:13 [33m   WARN[39m [38;5;3m[ProfilePrivilegeEscalation] [39m[33mum ator sem isAdmin não atribui a ninguém um profile com permissões que ele não tem[39m
+@projeto/api:test:coverage: [33m[Nest] 157310  - [39m11/12/2026, 10:29:13 [33m   WARN[39m [38;5;3m[ProfilePrivilegeEscalation] [39m[33msó um ator com isAdmin retira de um usuário o profile admin[39m
+@projeto/api:test:coverage: [33m[Nest] 157310  - [39m11/12/2026, 10:29:13 [33m   WARN[39m [38;5;3m[ProfilePrivilegeEscalation] [39m[33mum ator sem isAdmin não cria um profile com uma permissão que ele não tem[39m
+@projeto/api:test:coverage: [33m[Nest] 157310  - [39m11/12/2026, 10:29:13 [33m   WARN[39m [38;5;3m[ProfilePrivilegeEscalation] [39m[33mum ator sem isAdmin não cria um profile com uma permissão que ele não tem[39m
+@projeto/api:test:coverage: [33m[Nest] 157310  - [39m11/12/2026, 10:29:13 [33m   WARN[39m [38;5;3m[ProfilePrivilegeEscalation] [39m[33mum ator administra os perfis do próprio bucket; o de SISTEMA exige isAdmin[39m
+@projeto/api:test:coverage: [33m[Nest] 157310  - [39m11/12/2026, 10:29:13 [33m   WARN[39m [38;5;3m[ProfilePrivilegeEscalation] [39m[33mum ator sem isAdmin não cria um profile com uma permissão que ele não tem[39m
+@projeto/api:test:coverage: [33m[Nest] 157310  - [39m11/12/2026, 10:29:13 [33m   WARN[39m [38;5;3m[ProfilePrivilegeEscalation] [39m[33mum ator sem isAdmin não atribui a ninguém um profile com permissões que ele não tem[39m
+@projeto/api:test:coverage: [33m[Nest] 157310  - [39m11/12/2026, 10:29:13 [33m   WARN[39m [38;5;3m[ProfilePrivilegeEscalation] [39m[33mum perfil de outra empresa não é vestível aqui[39m
+@projeto/api:test:coverage: [33m[Nest] 157310  - [39m11/12/2026, 10:29:13 [33m   WARN[39m [38;5;3m[ProfilePrivilegeEscalation] [39m[33msó se veste perfil admin o da própria empresa[39m
+@projeto/api:test:coverage: [33m[Nest] 157310  - [39m11/12/2026, 10:29:13 [33m   WARN[39m [38;5;3m[ProfilePrivilegeEscalation] [39m[33mum ator sem isAdmin não atribui a ninguém um profile com permissões que ele não tem[39m
+@projeto/api:test:coverage: [33m[Nest] 157310  - [39m11/12/2026, 10:29:13 [33m   WARN[39m [38;5;3m[ProfilePrivilegeEscalation] [39m[33msó um ator com isAdmin retira de um membro o profile admin da empresa[39m
+@projeto/api:test:coverage: [33m[Nest] 157310  - [39m11/12/2026, 10:29:13 [33m   WARN[39m [38;5;3m[ProfilePrivilegeEscalation] [39m[33mninguém altera o próprio perfil dentro da empresa[39m
+@projeto/api:test:coverage: [33m[Nest] 157310  - [39m11/12/2026, 10:29:13 [33m   WARN[39m [38;5;3m[ProfilePrivilegeEscalation] [39m[33mninguém altera o próprio perfil dentro da empresa[39m
+@projeto/api:test:coverage: [33m[Nest] 157310  - [39m11/12/2026, 10:29:13 [33m   WARN[39m [38;5;3m[ProfilePrivilegeEscalation] [39m[33mninguém altera o próprio perfil dentro da empresa[39m
+@projeto/api:test:coverage: [33m[Nest] 157310  - [39m11/12/2026, 10:29:13 [33m   WARN[39m [38;5;3m[ProfilePrivilegeEscalation] [39m[33msó um ator com isAdmin retira de um membro o profile admin da empresa[39m
+@projeto/api:test:coverage: [33m[Nest] 157310  - [39m11/12/2026, 10:29:13 [33m   WARN[39m [38;5;3m[ProfilePrivilegeEscalation] [39m[33ma atribuição sai da empresa e por isso é recusada[39m
+@projeto/api:test:coverage: [33m[Nest] 157310  - [39m11/12/2026, 10:29:13 [33m   WARN[39m [38;5;3m[ProfilePrivilegeEscalation] [39m[33mum ator administra os perfis do próprio bucket; o de SISTEMA exige isAdmin[39m
+@projeto/api:test:coverage: [33m[Nest] 157310  - [39m11/12/2026, 10:29:13 [33m   WARN[39m [38;5;3m[ProfilePrivilegeEscalation] [39m[33mum ator administra os perfis do próprio bucket; o de SISTEMA exige isAdmin[39m
+@projeto/api:test:coverage: [33m[Nest] 157310  - [39m11/12/2026, 10:29:13 [33m   WARN[39m [38;5;3m[ProfilePrivilegeEscalation] [39m[33mum ator administra os perfis do próprio bucket; o de SISTEMA exige isAdmin[39m
+@projeto/api:test:coverage: [33m[Nest] 157310  - [39m11/12/2026, 10:29:13 [33m   WARN[39m [38;5;3m[ProfilePrivilegeEscalation] [39m[33mum ator administra os perfis do próprio bucket; o de SISTEMA exige isAdmin[39m
+@projeto/api:test:coverage: [33m[Nest] 157310  - [39m11/12/2026, 10:29:13 [33m   WARN[39m [38;5;3m[ProfilePrivilegeEscalation] [39m[33mum ator administra os perfis do próprio bucket; o de SISTEMA exige isAdmin[39m
+@projeto/api:test:coverage: [33m[Nest] 157310  - [39m11/12/2026, 10:29:13 [33m   WARN[39m [38;5;3m[ProfilePrivilegeEscalation] [39m[33mum perfil de outra empresa não é vestível aqui[39m
+@projeto/api:test:coverage:  ✓ |unit| src/modules/profiles/application/profiles.use-cases.spec.ts (88 tests) 310ms
+@projeto/api:test:coverage: [33m[Nest] 157312  - [39m11/12/2026, 10:29:13 [33m   WARN[39m [38;5;3m[AdminUserHistory] [39m[33mleitura recusada: o ator gerente-1 (escopo 0190a8b6-1c2d-7e3f-8a4b-5c6d7e8f9a0b) tentou ler o histórico da pessoa 01a2654b-2727-768e-863c-46b8add9eb6a[39m
+@projeto/api:test:coverage: [33m[Nest] 157312  - [39m11/12/2026, 10:29:13 [33m   WARN[39m [38;5;3m[AdminUserHistory] [39m[33mleitura recusada: o ator comum-1 (escopo sistema) tentou ler o histórico da pessoa 01a2654b-2735-756d-a0ad-1a59706ed344[39m
+@projeto/api:test:coverage: [32m[Nest] 157312  - [39m11/12/2026, 10:29:13 [32m    LOG[39m [38;5;3m[AdminUserHistory] [39m[32mhistórico lido: 1 entrada(s) da pessoa 01a2654b-2737-76fe-85c3-6b5f8fdcb202 — ator admin-1 (escopo sistema)[39m
+@projeto/api:test:coverage: [32m[Nest] 157312  - [39m11/12/2026, 10:29:13 [32m    LOG[39m [38;5;3m[AdminUserHistory] [39m[32mhistórico lido: 2 entrada(s) da pessoa 01a2654b-273e-7b5a-9d9c-863ba8213760 — ator admin-1 (escopo sistema)[39m
+@projeto/api:test:coverage: [32m[Nest] 157312  - [39m11/12/2026, 10:29:13 [32m    LOG[39m [38;5;3m[AdminUserHistory] [39m[32mhistórico lido: 1 entrada(s) da pessoa 01a2654b-273f-774b-8bda-9df6616ca454 — ator admin-1 (escopo sistema)[39m
+@projeto/api:test:coverage: [32m[Nest] 157312  - [39m11/12/2026, 10:29:13 [32m    LOG[39m [38;5;3m[AdminUserHistory] [39m[32mhistórico lido: 1 entrada(s) da pessoa 01a2654b-273f-774b-8bda-9df6616ca454 — ator admin-1 (escopo sistema)[39m
+@projeto/api:test:coverage: [32m[Nest] 157312  - [39m11/12/2026, 10:29:13 [32m    LOG[39m [38;5;3m[AdminUserHistory] [39m[32mhistórico lido: 2 entrada(s) da pessoa 01a2654b-2747-7979-93eb-22ea2c27726b — ator admin-1 (escopo sistema)[39m
+@projeto/api:test:coverage:  ✓ |unit| src/modules/users/application/user-use-cases.spec.ts (41 tests) 204ms
+@projeto/api:test:coverage: [33m[Nest] 157311  - [39m11/12/2026, 10:29:14 [33m   WARN[39m [38;5;3m[FeatureFlagBloqueio] [39mObject(5) {
+@projeto/api:test:coverage:   featureFlag: [32m'tenancy.invites'[39m,
+@projeto/api:test:coverage:   metodo: [32m'?'[39m,
+@projeto/api:test:coverage:   rota: [32m'?'[39m,
+@projeto/api:test:coverage:   ator: [32m'anônimo'[39m,
+@projeto/api:test:coverage:   traceId: [32m'664b42fd-a38c-4ea2-b4d9-ce8952b8a251'[39m
+@projeto/api:test:coverage: }
+@projeto/api:test:coverage: [33m[Nest] 157311  - [39m11/12/2026, 10:29:14 [33m   WARN[39m [38;5;3m[FeatureFlagBloqueio] [39m[33mfeature flag desligada — recurso respondeu 404[39m
+@projeto/api:test:coverage:  ✓ |unit| src/modules/users/infrastructure/http/users.controller.spec.ts (84 tests) 286ms
+@projeto/api:test:coverage:  ✓ |unit| src/shared/infrastructure/prisma/papel-de-runtime.spec.ts (32 tests) 1545ms
+@projeto/api:test:coverage:    ✓ papel de runtime — a migration e o TypeScript sao o mesmo papel > o filtro do `prepara-papeis.sh`, RODADO > recusa a senha CURTA de um papel gerenciado (#133) 630ms
+@projeto/api:test:coverage:    ✓ papel de runtime — a migration e o TypeScript sao o mesmo papel > o filtro do `prepara-papeis.sh`, RODADO > a MEDIDA e em BYTES — as duas camadas medem a mesma coisa (#133) 408ms
+@projeto/api:test:coverage:  ✓ |unit| src/shared/infrastructure/http/domain-exception-to-http.spec.ts (62 tests) 74ms
+@projeto/api:test:coverage:  ✓ |unit| src/modules/auth/application/auth-use-cases.spec.ts (26 tests) 155ms
+@projeto/api:test:coverage:  ✓ |unit| src/modules/users/domain/user.aggregate.spec.ts (37 tests) 110ms
+@projeto/api:test:coverage:  ✓ |unit| src/modules/auth/infrastructure/http/jwt-auth.guard.spec.ts (26 tests) 114ms
+@projeto/api:test:coverage:  ✓ |unit| src/modules/users/infrastructure/persistence/user.prisma-mapper.spec.ts (21 tests) 67ms
+@projeto/api:test:coverage:  ✓ |unit| src/modules/users/domain/value-objects/password-hash.vo.spec.ts (38 tests) 58ms
+@projeto/api:test:coverage:  ✓ |unit| src/modules/users/infrastructure/http/users.controller.auth.spec.ts (20 tests) 1403ms
+@projeto/api:test:coverage:    ✓ UsersController — fronteira HTTP de autenticação > POST /users responde 201 SEM token (cadastro aberto) 516ms
+@projeto/api:test:coverage:  ✓ |unit| src/modules/auth/infrastructure/security/jwt-token.service.spec.ts (34 tests) 186ms
+@projeto/api:test:coverage: [31m[Nest] 158033  - [39m11/12/2026, 10:29:19 [31m  ERROR[39m [38;5;3m[GlobalExceptionFilter] [39m[31m[trace-1] GET /api/v1/users/u-1 -> SERVICE_UNAVAILABLE: falha generica[39m
+@projeto/api:test:coverage: HttpException: falha generica
+@projeto/api:test:coverage:     at /home/leo/Documentos/projetos/base/apps/api/src/shared/infrastructure/http/global-exception.filter.spec.ts:184:17
+@projeto/api:test:coverage:     at file:///home/leo/Documentos/projetos/base/node_modules/.pnpm/@vitest+runner@2.1.9/node_modules/@vitest/runner/dist/index.js:146:14
+@projeto/api:test:coverage:     at file:///home/leo/Documentos/projetos/base/node_modules/.pnpm/@vitest+runner@2.1.9/node_modules/@vitest/runner/dist/index.js:533:11
+@projeto/api:test:coverage:     at runWithTimeout (file:///home/leo/Documentos/projetos/base/node_modules/.pnpm/@vitest+runner@2.1.9/node_modules/@vitest/runner/dist/index.js:39:7)
+@projeto/api:test:coverage:     at runTest (file:///home/leo/Documentos/projetos/base/node_modules/.pnpm/@vitest+runner@2.1.9/node_modules/@vitest/runner/dist/index.js:1056:17)
+@projeto/api:test:coverage:     at processTicksAndRejections (node:internal/process/task_queues:104:5)
+@projeto/api:test:coverage:     at runSuite (file:///home/leo/Documentos/projetos/base/node_modules/.pnpm/@vitest+runner@2.1.9/node_modules/@vitest/runner/dist/index.js:1205:15)
+@projeto/api:test:coverage:     at runSuite (file:///home/leo/Documentos/projetos/base/node_modules/.pnpm/@vitest+runner@2.1.9/node_modules/@vitest/runner/dist/index.js:1205:15)
+@projeto/api:test:coverage:     at runFiles (file:///home/leo/Documentos/projetos/base/node_modules/.pnpm/@vitest+runner@2.1.9/node_modules/@vitest/runner/dist/index.js:1262:5)
+@projeto/api:test:coverage:     at startTests (file:///home/leo/Documentos/projetos/base/node_modules/.pnpm/@vitest+runner@2.1.9/node_modules/@vitest/runner/dist/index.js:1271:3)
+@projeto/api:test:coverage: [31m[Nest] 158033  - [39m11/12/2026, 10:29:19 [31m  ERROR[39m [38;5;3m[GlobalExceptionFilter] [39m[31m[trace-1] GET /api/v1/users/u-1 -> INTERNAL_SERVER_ERROR: Http Exception[39m
+@projeto/api:test:coverage: HttpException: Http Exception
+@projeto/api:test:coverage:     at /home/leo/Documentos/projetos/base/apps/api/src/shared/infrastructure/http/global-exception.filter.spec.ts:199:17
+@projeto/api:test:coverage:     at file:///home/leo/Documentos/projetos/base/node_modules/.pnpm/@vitest+runner@2.1.9/node_modules/@vitest/runner/dist/index.js:146:14
+@projeto/api:test:coverage:     at file:///home/leo/Documentos/projetos/base/node_modules/.pnpm/@vitest+runner@2.1.9/node_modules/@vitest/runner/dist/index.js:533:11
+@projeto/api:test:coverage:     at runWithTimeout (file:///home/leo/Documentos/projetos/base/node_modules/.pnpm/@vitest+runner@2.1.9/node_modules/@vitest/runner/dist/index.js:39:7)
+@projeto/api:test:coverage:     at runTest (file:///home/leo/Documentos/projetos/base/node_modules/.pnpm/@vitest+runner@2.1.9/node_modules/@vitest/runner/dist/index.js:1056:17)
+@projeto/api:test:coverage:     at processTicksAndRejections (node:internal/process/task_queues:104:5)
+@projeto/api:test:coverage:     at runSuite (file:///home/leo/Documentos/projetos/base/node_modules/.pnpm/@vitest+runner@2.1.9/node_modules/@vitest/runner/dist/index.js:1205:15)
+@projeto/api:test:coverage:     at runSuite (file:///home/leo/Documentos/projetos/base/node_modules/.pnpm/@vitest+runner@2.1.9/node_modules/@vitest/runner/dist/index.js:1205:15)
+@projeto/api:test:coverage:     at runFiles (file:///home/leo/Documentos/projetos/base/node_modules/.pnpm/@vitest+runner@2.1.9/node_modules/@vitest/runner/dist/index.js:1262:5)
+@projeto/api:test:coverage:     at startTests (file:///home/leo/Documentos/projetos/base/node_modules/.pnpm/@vitest+runner@2.1.9/node_modules/@vitest/runner/dist/index.js:1271:3)
+@projeto/api:test:coverage: [31m[Nest] 158033  - [39m11/12/2026, 10:29:19 [31m  ERROR[39m [38;5;3m[GlobalExceptionFilter] [39m[31m[trace-1] GET /api/v1/users/u-1 -> INTERNAL: boom[39m
+@projeto/api:test:coverage: Error: boom
+@projeto/api:test:coverage:     at /home/leo/Documentos/projetos/base/apps/api/src/shared/infrastructure/http/global-exception.filter.spec.ts:222:18
+@projeto/api:test:coverage:     at file:///home/leo/Documentos/projetos/base/node_modules/.pnpm/@vitest+runner@2.1.9/node_modules/@vitest/runner/dist/index.js:146:14
+@projeto/api:test:coverage:     at file:///home/leo/Documentos/projetos/base/node_modules/.pnpm/@vitest+runner@2.1.9/node_modules/@vitest/runner/dist/index.js:533:11
+@projeto/api:test:coverage:     at runWithTimeout (file:///home/leo/Documentos/projetos/base/node_modules/.pnpm/@vitest+runner@2.1.9/node_modules/@vitest/runner/dist/index.js:39:7)
+@projeto/api:test:coverage:     at runTest (file:///home/leo/Documentos/projetos/base/node_modules/.pnpm/@vitest+runner@2.1.9/node_modules/@vitest/runner/dist/index.js:1056:17)
+@projeto/api:test:coverage:     at processTicksAndRejections (node:internal/process/task_queues:104:5)
+@projeto/api:test:coverage:     at runSuite (file:///home/leo/Documentos/projetos/base/node_modules/.pnpm/@vitest+runner@2.1.9/node_modules/@vitest/runner/dist/index.js:1205:15)
+@projeto/api:test:coverage:     at runSuite (file:///home/leo/Documentos/projetos/base/node_modules/.pnpm/@vitest+runner@2.1.9/node_modules/@vitest/runner/dist/index.js:1205:15)
+@projeto/api:test:coverage:     at runFiles (file:///home/leo/Documentos/projetos/base/node_modules/.pnpm/@vitest+runner@2.1.9/node_modules/@vitest/runner/dist/index.js:1262:5)
+@projeto/api:test:coverage:     at startTests (file:///home/leo/Documentos/projetos/base/node_modules/.pnpm/@vitest+runner@2.1.9/node_modules/@vitest/runner/dist/index.js:1271:3)
+@projeto/api:test:coverage: [31m[Nest] 158033  - [39m11/12/2026, 10:29:19 [31m  ERROR[39m [38;5;3m[GlobalExceptionFilter] [39m[31m[trace-1] GET /api/v1/users/u-1 -> INTERNAL: literal-error[39m
+@projeto/api:test:coverage: [31m[Nest] 158033  - [39m11/12/2026, 10:29:19 [31m  ERROR[39m [38;5;3m[GlobalExceptionFilter] [39m[31m[trace-1] GET /api/v1/users/u-1 -> INTERNAL: Invalid `prisma.user.create()` invocation: Argument data is missing. table=users column=password_hash value=$argon2id$v=19$m=65536[39m
+@projeto/api:test:coverage: Error: Invalid `prisma.user.create()` invocation: Argument data is missing. table=users column=password_hash value=$argon2id$v=19$m=65536
+@projeto/api:test:coverage:     at /home/leo/Documentos/projetos/base/apps/api/src/shared/infrastructure/http/global-exception.filter.spec.ts:253:26
+@projeto/api:test:coverage:     at file:///home/leo/Documentos/projetos/base/node_modules/.pnpm/@vitest+runner@2.1.9/node_modules/@vitest/runner/dist/index.js:146:14
+@projeto/api:test:coverage:     at file:///home/leo/Documentos/projetos/base/node_modules/.pnpm/@vitest+runner@2.1.9/node_modules/@vitest/runner/dist/index.js:533:11
+@projeto/api:test:coverage:     at runWithTimeout (file:///home/leo/Documentos/projetos/base/node_modules/.pnpm/@vitest+runner@2.1.9/node_modules/@vitest/runner/dist/index.js:39:7)
+@projeto/api:test:coverage:     at runTest (file:///home/leo/Documentos/projetos/base/node_modules/.pnpm/@vitest+runner@2.1.9/node_modules/@vitest/runner/dist/index.js:1056:17)
+@projeto/api:test:coverage:     at processTicksAndRejections (node:internal/process/task_queues:104:5)
+@projeto/api:test:coverage:     at runSuite (file:///home/leo/Documentos/projetos/base/node_modules/.pnpm/@vitest+runner@2.1.9/node_modules/@vitest/runner/dist/index.js:1205:15)
+@projeto/api:test:coverage:     at runSuite (file:///home/leo/Documentos/projetos/base/node_modules/.pnpm/@vitest+runner@2.1.9/node_modules/@vitest/runner/dist/index.js:1205:15)
+@projeto/api:test:coverage:     at runFiles (file:///home/leo/Documentos/projetos/base/node_modules/.pnpm/@vitest+runner@2.1.9/node_modules/@vitest/runner/dist/index.js:1262:5)
+@projeto/api:test:coverage:     at startTests (file:///home/leo/Documentos/projetos/base/node_modules/.pnpm/@vitest+runner@2.1.9/node_modules/@vitest/runner/dist/index.js:1271:3)
+@projeto/api:test:coverage: [31m[Nest] 158033  - [39m11/12/2026, 10:29:19 [31m  ERROR[39m [38;5;3m[GlobalExceptionFilter] [39m[31m[t-42] POST /api/v1/users -> INTERNAL: x[39m
+@projeto/api:test:coverage: Error: x
+@projeto/api:test:coverage:     at /home/leo/Documentos/projetos/base/apps/api/src/shared/infrastructure/http/global-exception.filter.spec.ts:291:7
+@projeto/api:test:coverage:     at file:///home/leo/Documentos/projetos/base/node_modules/.pnpm/@vitest+runner@2.1.9/node_modules/@vitest/runner/dist/index.js:146:14
+@projeto/api:test:coverage:     at file:///home/leo/Documentos/projetos/base/node_modules/.pnpm/@vitest+runner@2.1.9/node_modules/@vitest/runner/dist/index.js:533:11
+@projeto/api:test:coverage:     at runWithTimeout (file:///home/leo/Documentos/projetos/base/node_modules/.pnpm/@vitest+runner@2.1.9/node_modules/@vitest/runner/dist/index.js:39:7)
+@projeto/api:test:coverage:     at runTest (file:///home/leo/Documentos/projetos/base/node_modules/.pnpm/@vitest+runner@2.1.9/node_modules/@vitest/runner/dist/index.js:1056:17)
+@projeto/api:test:coverage:     at processTicksAndRejections (node:internal/process/task_queues:104:5)
+@projeto/api:test:coverage:     at runSuite (file:///home/leo/Documentos/projetos/base/node_modules/.pnpm/@vitest+runner@2.1.9/node_modules/@vitest/runner/dist/index.js:1205:15)
+@projeto/api:test:coverage:     at runSuite (file:///home/leo/Documentos/projetos/base/node_modules/.pnpm/@vitest+runner@2.1.9/node_modules/@vitest/runner/dist/index.js:1205:15)
+@projeto/api:test:coverage:     at runFiles (file:///home/leo/Documentos/projetos/base/node_modules/.pnpm/@vitest+runner@2.1.9/node_modules/@vitest/runner/dist/index.js:1262:5)
+@projeto/api:test:coverage:     at startTests (file:///home/leo/Documentos/projetos/base/node_modules/.pnpm/@vitest+runner@2.1.9/node_modules/@vitest/runner/dist/index.js:1271:3)
+@projeto/api:test:coverage: [31m[Nest] 158033  - [39m11/12/2026, 10:29:19 [31m  ERROR[39m [38;5;3m[GlobalExceptionFilter] [39m[31m[aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa] GET /api/v1/users/u-1 -> INTERNAL: boom-otel[39m
+@projeto/api:test:coverage: Error: boom-otel
+@projeto/api:test:coverage:     at /home/leo/Documentos/projetos/base/apps/api/src/shared/infrastructure/http/global-exception.filter.spec.ts:338:20
+@projeto/api:test:coverage:     at file:///home/leo/Documentos/projetos/base/node_modules/.pnpm/@vitest+runner@2.1.9/node_modules/@vitest/runner/dist/index.js:146:14
+@projeto/api:test:coverage:     at file:///home/leo/Documentos/projetos/base/node_modules/.pnpm/@vitest+runner@2.1.9/node_modules/@vitest/runner/dist/index.js:533:11
+@projeto/api:test:coverage:     at runWithTimeout (file:///home/leo/Documentos/projetos/base/node_modules/.pnpm/@vitest+runner@2.1.9/node_modules/@vitest/runner/dist/index.js:39:7)
+@projeto/api:test:coverage:     at runTest (file:///home/leo/Documentos/projetos/base/node_modules/.pnpm/@vitest+runner@2.1.9/node_modules/@vitest/runner/dist/index.js:1056:17)
+@projeto/api:test:coverage:     at processTicksAndRejections (node:internal/process/task_queues:104:5)
+@projeto/api:test:coverage:     at runSuite (file:///home/leo/Documentos/projetos/base/node_modules/.pnpm/@vitest+runner@2.1.9/node_modules/@vitest/runner/dist/index.js:1205:15)
+@projeto/api:test:coverage:     at runSuite (file:///home/leo/Documentos/projetos/base/node_modules/.pnpm/@vitest+runner@2.1.9/node_modules/@vitest/runner/dist/index.js:1205:15)
+@projeto/api:test:coverage:     at runSuite (file:///home/leo/Documentos/projetos/base/node_modules/.pnpm/@vitest+runner@2.1.9/node_modules/@vitest/runner/dist/index.js:1205:15)
+@projeto/api:test:coverage:     at runFiles (file:///home/leo/Documentos/projetos/base/node_modules/.pnpm/@vitest+runner@2.1.9/node_modules/@vitest/runner/dist/index.js:1262:5)
+@projeto/api:test:coverage: [31m[Nest] 158033  - [39m11/12/2026, 10:29:19 [31m  ERROR[39m [38;5;3m[GlobalExceptionFilter] [39m[31m[t-42] POST /api/v1/users -> INTERNAL: x[39m
+@projeto/api:test:coverage: Error: x
+@projeto/api:test:coverage:     at /home/leo/Documentos/projetos/base/apps/api/src/shared/infrastructure/http/global-exception.filter.spec.ts:351:9
+@projeto/api:test:coverage:     at file:///home/leo/Documentos/projetos/base/node_modules/.pnpm/@vitest+runner@2.1.9/node_modules/@vitest/runner/dist/index.js:146:14
+@projeto/api:test:coverage:     at file:///home/leo/Documentos/projetos/base/node_modules/.pnpm/@vitest+runner@2.1.9/node_modules/@vitest/runner/dist/index.js:533:11
+@projeto/api:test:coverage:     at runWithTimeout (file:///home/leo/Documentos/projetos/base/node_modules/.pnpm/@vitest+runner@2.1.9/node_modules/@vitest/runner/dist/index.js:39:7)
+@projeto/api:test:coverage:     at runTest (file:///home/leo/Documentos/projetos/base/node_modules/.pnpm/@vitest+runner@2.1.9/node_modules/@vitest/runner/dist/index.js:1056:17)
+@projeto/api:test:coverage:     at processTicksAndRejections (node:internal/process/task_queues:104:5)
+@projeto/api:test:coverage:     at runSuite (file:///home/leo/Documentos/projetos/base/node_modules/.pnpm/@vitest+runner@2.1.9/node_modules/@vitest/runner/dist/index.js:1205:15)
+@projeto/api:test:coverage:     at runSuite (file:///home/leo/Documentos/projetos/base/node_modules/.pnpm/@vitest+runner@2.1.9/node_modules/@vitest/runner/dist/index.js:1205:15)
+@projeto/api:test:coverage:     at runSuite (file:///home/leo/Documentos/projetos/base/node_modules/.pnpm/@vitest+runner@2.1.9/node_modules/@vitest/runner/dist/index.js:1205:15)
+@projeto/api:test:coverage:     at runFiles (file:///home/leo/Documentos/projetos/base/node_modules/.pnpm/@vitest+runner@2.1.9/node_modules/@vitest/runner/dist/index.js:1262:5)
+@projeto/api:test:coverage: [31m[Nest] 158033  - [39m11/12/2026, 10:29:19 [31m  ERROR[39m [38;5;3m[GlobalExceptionFilter] [39m[31m[2d3475b5-aee5-4110-96eb-c106c4a0b0d1] GET /api/v1/x -> INTERNAL: x[39m
+@projeto/api:test:coverage: Error: x
+@projeto/api:test:coverage:     at /home/leo/Documentos/projetos/base/apps/api/src/shared/infrastructure/http/global-exception.filter.spec.ts:362:20
+@projeto/api:test:coverage:     at file:///home/leo/Documentos/projetos/base/node_modules/.pnpm/@vitest+runner@2.1.9/node_modules/@vitest/runner/dist/index.js:146:14
+@projeto/api:test:coverage:     at file:///home/leo/Documentos/projetos/base/node_modules/.pnpm/@vitest+runner@2.1.9/node_modules/@vitest/runner/dist/index.js:533:11
+@projeto/api:test:coverage:     at runWithTimeout (file:///home/leo/Documentos/projetos/base/node_modules/.pnpm/@vitest+runner@2.1.9/node_modules/@vitest/runner/dist/index.js:39:7)
+@projeto/api:test:coverage:     at runTest (file:///home/leo/Documentos/projetos/base/node_modules/.pnpm/@vitest+runner@2.1.9/node_modules/@vitest/runner/dist/index.js:1056:17)
+@projeto/api:test:coverage:     at processTicksAndRejections (node:internal/process/task_queues:104:5)
+@projeto/api:test:coverage:     at runSuite (file:///home/leo/Documentos/projetos/base/node_modules/.pnpm/@vitest+runner@2.1.9/node_modules/@vitest/runner/dist/index.js:1205:15)
+@projeto/api:test:coverage:     at runSuite (file:///home/leo/Documentos/projetos/base/node_modules/.pnpm/@vitest+runner@2.1.9/node_modules/@vitest/runner/dist/index.js:1205:15)
+@projeto/api:test:coverage:     at runSuite (file:///home/leo/Documentos/projetos/base/node_modules/.pnpm/@vitest+runner@2.1.9/node_modules/@vitest/runner/dist/index.js:1205:15)
+@projeto/api:test:coverage:     at runFiles (file:///home/leo/Documentos/projetos/base/node_modules/.pnpm/@vitest+runner@2.1.9/node_modules/@vitest/runner/dist/index.js:1262:5)
+@projeto/api:test:coverage: [31m[Nest] 158033  - [39m11/12/2026, 10:29:19 [31m  ERROR[39m [38;5;3m[GlobalExceptionFilter] [39m[31m[trace-1] GET /api/v1/users/u-1 -> INTERNAL: send-me[39m
+@projeto/api:test:coverage: Error: send-me
+@projeto/api:test:coverage:     at /home/leo/Documentos/projetos/base/apps/api/src/shared/infrastructure/http/global-exception.filter.spec.ts:402:18
+@projeto/api:test:coverage:     at file:///home/leo/Documentos/projetos/base/node_modules/.pnpm/@vitest+runner@2.1.9/node_modules/@vitest/runner/dist/index.js:146:14
+@projeto/api:test:coverage:     at file:///home/leo/Documentos/projetos/base/node_modules/.pnpm/@vitest+runner@2.1.9/node_modules/@vitest/runner/dist/index.js:533:11
+@projeto/api:test:coverage:     at runWithTimeout (file:///home/leo/Documentos/projetos/base/node_modules/.pnpm/@vitest+runner@2.1.9/node_modules/@vitest/runner/dist/index.js:39:7)
+@projeto/api:test:coverage:     at runTest (file:///home/leo/Documentos/projetos/base/node_modules/.pnpm/@vitest+runner@2.1.9/node_modules/@vitest/runner/dist/index.js:1056:17)
+@projeto/api:test:coverage:     at processTicksAndRejections (node:internal/process/task_queues:104:5)
+@projeto/api:test:coverage:     at runSuite (file:///home/leo/Documentos/projetos/base/node_modules/.pnpm/@vitest+runner@2.1.9/node_modules/@vitest/runner/dist/index.js:1205:15)
+@projeto/api:test:coverage:     at runSuite (file:///home/leo/Documentos/projetos/base/node_modules/.pnpm/@vitest+runner@2.1.9/node_modules/@vitest/runner/dist/index.js:1205:15)
+@projeto/api:test:coverage:     at runFiles (file:///home/leo/Documentos/projetos/base/node_modules/.pnpm/@vitest+runner@2.1.9/node_modules/@vitest/runner/dist/index.js:1262:5)
+@projeto/api:test:coverage:     at startTests (file:///home/leo/Documentos/projetos/base/node_modules/.pnpm/@vitest+runner@2.1.9/node_modules/@vitest/runner/dist/index.js:1271:3)
+@projeto/api:test:coverage: [31m[Nest] 158033  - [39m11/12/2026, 10:29:19 [31m  ERROR[39m [38;5;3m[GlobalExceptionFilter] [39m[31m[trace-1] GET /api/v1/users/u-1 -> INTERNAL: typed[39m
+@projeto/api:test:coverage: Error: typed
+@projeto/api:test:coverage:     at /home/leo/Documentos/projetos/base/apps/api/src/shared/infrastructure/http/global-exception.filter.spec.ts:414:18
+@projeto/api:test:coverage:     at file:///home/leo/Documentos/projetos/base/node_modules/.pnpm/@vitest+runner@2.1.9/node_modules/@vitest/runner/dist/index.js:146:14
+@projeto/api:test:coverage:     at file:///home/leo/Documentos/projetos/base/node_modules/.pnpm/@vitest+runner@2.1.9/node_modules/@vitest/runner/dist/index.js:533:11
+@projeto/api:test:coverage:     at runWithTimeout (file:///home/leo/Documentos/projetos/base/node_modules/.pnpm/@vitest+runner@2.1.9/node_modules/@vitest/runner/dist/index.js:39:7)
+@projeto/api:test:coverage:     at runTest (file:///home/leo/Documentos/projetos/base/node_modules/.pnpm/@vitest+runner@2.1.9/node_modules/@vitest/runner/dist/index.js:1056:17)
+@projeto/api:test:coverage:     at processTicksAndRejections (node:internal/process/task_queues:104:5)
+@projeto/api:test:coverage:     at runSuite (file:///home/leo/Documentos/projetos/base/node_modules/.pnpm/@vitest+runner@2.1.9/node_modules/@vitest/runner/dist/index.js:1205:15)
+@projeto/api:test:coverage:     at runSuite (file:///home/leo/Documentos/projetos/base/node_modules/.pnpm/@vitest+runner@2.1.9/node_modules/@vitest/runner/dist/index.js:1205:15)
+@projeto/api:test:coverage:     at runFiles (file:///home/leo/Documentos/projetos/base/node_modules/.pnpm/@vitest+runner@2.1.9/node_modules/@vitest/runner/dist/index.js:1262:5)
+@projeto/api:test:coverage:     at startTests (file:///home/leo/Documentos/projetos/base/node_modules/.pnpm/@vitest+runner@2.1.9/node_modules/@vitest/runner/dist/index.js:1271:3)
+@projeto/api:test:coverage:  ✓ |unit| src/shared/infrastructure/http/global-exception.filter.spec.ts (24 tests) 108ms
+@projeto/api:test:coverage:  ✓ |unit| src/modules/users/infrastructure/persistence/in-memory-user.repository.spec.ts (23 tests) 107ms
+@projeto/api:test:coverage:  ✓ |unit| src/modules/tenancy/infrastructure/persistence/prisma-tenant-membership.repository.spec.ts (14 tests) 71ms
+@projeto/api:test:coverage:  ✓ |unit| src/shared/infrastructure/prisma/credenciais-do-banco.spec.ts (19 tests) 31ms
+@projeto/api:test:coverage: [31m[Nest] 158115  - [39m11/12/2026, 10:29:21 [31m  ERROR[39m [38;5;3m[IdempotencyInterceptor] [39m[31m[Idempotencia] a resposta da chave 71fa8003 não foi guardada[39m
+@projeto/api:test:coverage: Error: o banco caiu
+@projeto/api:test:coverage:     at /home/leo/Documentos/projetos/base/apps/api/src/shared/idempotency/infrastructure/http/idempotency.interceptor.spec.ts:291:27
+@projeto/api:test:coverage:     at file:///home/leo/Documentos/projetos/base/node_modules/.pnpm/@vitest+runner@2.1.9/node_modules/@vitest/runner/dist/index.js:146:14
+@projeto/api:test:coverage:     at file:///home/leo/Documentos/projetos/base/node_modules/.pnpm/@vitest+runner@2.1.9/node_modules/@vitest/runner/dist/index.js:533:11
+@projeto/api:test:coverage:     at runWithTimeout (file:///home/leo/Documentos/projetos/base/node_modules/.pnpm/@vitest+runner@2.1.9/node_modules/@vitest/runner/dist/index.js:39:7)
+@projeto/api:test:coverage:     at runTest (file:///home/leo/Documentos/projetos/base/node_modules/.pnpm/@vitest+runner@2.1.9/node_modules/@vitest/runner/dist/index.js:1056:17)
+@projeto/api:test:coverage:     at processTicksAndRejections (node:internal/process/task_queues:104:5)
+@projeto/api:test:coverage:     at runSuite (file:///home/leo/Documentos/projetos/base/node_modules/.pnpm/@vitest+runner@2.1.9/node_modules/@vitest/runner/dist/index.js:1205:15)
+@projeto/api:test:coverage:     at runSuite (file:///home/leo/Documentos/projetos/base/node_modules/.pnpm/@vitest+runner@2.1.9/node_modules/@vitest/runner/dist/index.js:1205:15)
+@projeto/api:test:coverage:     at runFiles (file:///home/leo/Documentos/projetos/base/node_modules/.pnpm/@vitest+runner@2.1.9/node_modules/@vitest/runner/dist/index.js:1262:5)
+@projeto/api:test:coverage:     at startTests (file:///home/leo/Documentos/projetos/base/node_modules/.pnpm/@vitest+runner@2.1.9/node_modules/@vitest/runner/dist/index.js:1271:3)
+@projeto/api:test:coverage:  ✓ |unit| src/shared/idempotency/infrastructure/http/idempotency.interceptor.spec.ts (20 tests) 119ms
+@projeto/api:test:coverage:  ✓ |unit| src/modules/tenancy/infrastructure/persistence/prisma-admin-tenancy.repository.spec.ts (17 tests) 89ms
+@projeto/api:test:coverage:  ✓ |unit| src/shared/audit/application/in-memory-audit-service.spec.ts (11 tests) 33ms
+@projeto/api:test:coverage:  ✓ |unit| src/modules/feature-flags/application/feature-flag.use-cases.spec.ts (12 tests) 59ms
+@projeto/api:test:coverage:  ✓ |unit| src/shared/auth/decisao-do-admin-local.spec.ts (23 tests) 47ms
+@projeto/api:test:coverage:  ✓ |unit| src/modules/mail/infrastructure/design/templates.spec.ts (24 tests) 150ms
+@projeto/api:test:coverage:  ✓ |unit| src/modules/profiles/infrastructure/persistence/prisma-authorization.repository.spec.ts (7 tests) 66ms
+@projeto/api:test:coverage:  ✓ |unit| src/Dockerfile.spec.ts (10 tests) 118ms
+@projeto/api:test:coverage:  ✓ |unit| src/modules/auth/infrastructure/http/auth.controller.guard.spec.ts (10 tests) 1328ms
+@projeto/api:test:coverage:    ✓ AuthController — fronteira de autenticação (Fase 6.1) > GET /auth/me responde 200 COM access token válido e delega o sub 814ms
+@projeto/api:test:coverage:  ✓ |unit| src/modules/auth/infrastructure/http/jwt-auth.guard.tenant.spec.ts (7 tests) 31ms
+@projeto/api:test:coverage:  ✓ |unit| src/modules/tenancy/infrastructure/persistence/prisma-tenant-onboarding.repository.spec.ts (5 tests) 20ms
+@projeto/api:test:coverage:  ✓ |unit| src/modules/users/infrastructure/http/users.schemas.spec.ts (7 tests) 72ms
+@projeto/api:test:coverage:  ✓ |unit| src/shared/infrastructure/security/user-profile-cache.service.spec.ts (12 tests) 62ms
+@projeto/api:test:coverage:  ✓ |unit| src/modules/profiles/domain/profile.aggregate.spec.ts (15 tests) 35ms
+@projeto/api:test:coverage:  ✓ |unit| src/modules/tenancy/infrastructure/http/tenancy-empresas.controller.spec.ts (9 tests) 954ms
+@projeto/api:test:coverage:    ✓ TenancyEmpresasController — as empresas do ator > cria a empresa e devolve a empresa aberta 485ms
+@projeto/api:test:coverage:  ✓ |unit| src/modules/tenancy/infrastructure/http/tenancy-invitations.controller.spec.ts (5 tests) 937ms
+@projeto/api:test:coverage:    ✓ TenancyInvitationsController — o `:id` do convite > recusa um `:id` que não é uuid com 400, sem chamar o use case 707ms
+@projeto/api:test:coverage:  ✓ |unit| src/modules/profiles/infrastructure/http/admin-authorizations.controller.spec.ts (8 tests) 405ms
+@projeto/api:test:coverage: [33m[Nest] 161102  - [39m11/12/2026, 10:29:30 [33m   WARN[39m [38;5;3m[FeatureFlagBloqueio] [39mObject(5) {
+@projeto/api:test:coverage:   featureFlag: [32m'tenancy.invites'[39m,
+@projeto/api:test:coverage:   metodo: [32m'?'[39m,
+@projeto/api:test:coverage:   rota: [32m'?'[39m,
+@projeto/api:test:coverage:   ator: [32m'user-1'[39m,
+@projeto/api:test:coverage:   traceId: [32m'67237031-5c56-4a3e-89ed-d9e3768944e9'[39m
+@projeto/api:test:coverage: }
+@projeto/api:test:coverage: [33m[Nest] 161102  - [39m11/12/2026, 10:29:30 [33m   WARN[39m [38;5;3m[FeatureFlagBloqueio] [39m[33mfeature flag desligada — recurso respondeu 404[39m
+@projeto/api:test:coverage: [33m[Nest] 161102  - [39m11/12/2026, 10:29:30 [33m   WARN[39m [38;5;3m[FeatureFlagBloqueio] [39mObject(5) {
+@projeto/api:test:coverage:   featureFlag: [32m'tenancy.invites'[39m,
+@projeto/api:test:coverage:   metodo: [32m'?'[39m,
+@projeto/api:test:coverage:   rota: [32m'?'[39m,
+@projeto/api:test:coverage:   ator: [32m'user-1'[39m,
+@projeto/api:test:coverage:   traceId: [32m'da787dbd-d27d-4459-8ff8-c598a2a257fb'[39m
+@projeto/api:test:coverage: }
+@projeto/api:test:coverage: [33m[Nest] 161102  - [39m11/12/2026, 10:29:30 [33m   WARN[39m [38;5;3m[FeatureFlagBloqueio] [39m[33mfeature flag desligada — recurso respondeu 404[39m
+@projeto/api:test:coverage:  ✓ |unit| src/modules/feature-flags/infrastructure/http/guards/feature-flag.guard.spec.ts (12 tests) 48ms
+@projeto/api:test:coverage: [33m[Nest] 162356  - [39m11/12/2026, 10:29:32 [33m   WARN[39m [38;5;3m[PermissionsGuard] [39m[33mpermissão recusada: o ator desconhecido (escopo sistema) tentou ?  — precisa de uma de [permissions.guard:key][39m
+@projeto/api:test:coverage: [33m[Nest] 162356  - [39m11/12/2026, 10:29:32 [33m   WARN[39m [38;5;3m[PermissionsGuard] [39m[33mpermissão recusada: o ator desconhecido (escopo sistema) tentou ?  — precisa de uma de [permissions.guard:key][39m
+@projeto/api:test:coverage:  ✓ |unit| src/modules/feature-flags/feature-flags.module.spec.ts (7 tests) 781ms
+@projeto/api:test:coverage:  ✓ |unit| src/modules/profiles/infrastructure/http/guards/permissions.guard.spec.ts (11 tests) 45ms
+@projeto/api:test:coverage:  ✓ |unit| src/modules/feature-flags/infrastructure/http/admin-feature-flags.controller.spec.ts (8 tests) 30ms
+@projeto/api:test:coverage:  ✓ |unit| src/modules/profiles/infrastructure/http/profiles.schemas.spec.ts (18 tests) 96ms
+@projeto/api:test:coverage:  ✓ |unit| src/modules/tenancy/infrastructure/http/admin-tenancy.controller.spec.ts (6 tests) 781ms
+@projeto/api:test:coverage:    ✓ AdminTenancyController — o inventário de tenancy > devolve as DUAS listas — as empresas com os membros e os usuários com as empresas 556ms
+@projeto/api:test:coverage:  ✓ |unit| test/config/coverage-floor.spec.ts (27 tests) 55ms
+@projeto/api:test:coverage:  ✓ |unit| src/shared/auth/segredo-de-servico.spec.ts (17 tests) 43ms
+@projeto/api:test:coverage: [32m[Nest] 163369  - [39m11/12/2026, 10:29:35 [32m    LOG[39m [38;5;3m[AssinaturaDeMembership] [39m[32mChave de assinatura de membership carregada[39m
+@projeto/api:test:coverage:  ✓ |unit| src/shared/infrastructure/prisma/assinatura-de-membership.spec.ts (7 tests) 56ms
+@projeto/api:test:coverage:  ✓ |unit| src/modules/profiles/profiles.module.spec.ts (9 tests) 797ms
+@projeto/api:test:coverage:  ✓ |unit| src/modules/mail/infrastructure/worker/mail-send.worker.spec.ts (8 tests) 92ms
+@projeto/api:test:coverage:  ✓ |unit| src/modules/tenancy/domain/perfis-da-empresa.spec.ts (7 tests) 57ms
+@projeto/api:test:coverage:  ✓ |unit| src/modules/profiles/domain/value-objects/profile-id.vo.spec.ts (17 tests) 57ms
+@projeto/api:test:coverage:  ✓ |unit| src/modules/mail/application/handlers-de-email.spec.ts (6 tests) 12ms
+@projeto/api:test:coverage:  ✓ |unit| src/shared/infrastructure/http/zod-validation.pipe.spec.ts (9 tests) 63ms
+@projeto/api:test:coverage:  ✓ |unit| src/modules/profiles/infrastructure/http/admin-profiles.controller.spec.ts (7 tests) 71ms
+@projeto/api:test:coverage:  ✓ |unit| src/shared/infrastructure/prisma/prisma.service.spec.ts (6 tests) 980ms
+@projeto/api:test:coverage:    ✓ PrismaService $on handlers > registra $on("query"), $on("error") e $on("warn") no constructor 933ms
+@projeto/api:test:coverage:  ✓ |unit| src/modules/auth/infrastructure/security/argon2-password-hasher.spec.ts (19 tests) 5634ms
+@projeto/api:test:coverage:    ✓ Argon2PasswordHasher > hash() > devolve algo que o PasswordHash VO aceita 349ms
+@projeto/api:test:coverage:    ✓ Argon2PasswordHasher > hash() > usa argon2id v=19 (não argon2i, nem a variante fraca v=0x10) 322ms
+@projeto/api:test:coverage:    ✓ Argon2PasswordHasher > hash() > atinge o PISO de custo, não os parâmetros literais de hoje 355ms
+@projeto/api:test:coverage:    ✓ Argon2PasswordHasher > hash() > é determinístico no VERIFY, não no hash: dois hashes da mesma senha diferem 1263ms
+@projeto/api:test:coverage:    ✓ Argon2PasswordHasher > hash() > NÃO embute a senha em claro em nenhum ponto do hash 361ms
+@projeto/api:test:coverage:    ✓ Argon2PasswordHasher > verify() > aceita a senha correta 721ms
+@projeto/api:test:coverage:    ✓ Argon2PasswordHasher > verify() > rejeita a senha errada 764ms
+@projeto/api:test:coverage:    ✓ Argon2PasswordHasher > verify() > rejeita senha errada que é prefixo da senha real 729ms
+@projeto/api:test:coverage:    ✓ Argon2PasswordHasher > verify() > devolve false para senha vazia contra hash válido 743ms
+@projeto/api:test:coverage:  ✓ |unit| src/shared/infrastructure/prisma/traducao-de-falha-de-conexao.spec.ts (9 tests) 36ms
+@projeto/api:test:coverage: [95m[Nest] 165239  - [39m11/12/2026, 10:29:39 [95m  DEBUG[39m [38;5;3m[NodemailerMailSender] [39mObject(1) {
+@projeto/api:test:coverage:   destinatario: [32m'alguem@empresa.com'[39m
+@projeto/api:test:coverage: }
+@projeto/api:test:coverage: [95m[Nest] 165239  - [39m11/12/2026, 10:29:39 [95m  DEBUG[39m [38;5;3m[NodemailerMailSender] [39m[95memail enviado[39m
+@projeto/api:test:coverage: [95m[Nest] 165239  - [39m11/12/2026, 10:29:39 [95m  DEBUG[39m [38;5;3m[NodemailerMailSender] [39mObject(1) {
+@projeto/api:test:coverage:   destinatario: [32m'alguem@empresa.com'[39m
+@projeto/api:test:coverage: }
+@projeto/api:test:coverage: [95m[Nest] 165239  - [39m11/12/2026, 10:29:39 [95m  DEBUG[39m [38;5;3m[NodemailerMailSender] [39m[95memail enviado[39m
+@projeto/api:test:coverage: [95m[Nest] 165239  - [39m11/12/2026, 10:29:39 [95m  DEBUG[39m [38;5;3m[NodemailerMailSender] [39mObject(1) {
+@projeto/api:test:coverage:   destinatario: [32m'alguem@empresa.com'[39m
+@projeto/api:test:coverage: }
+@projeto/api:test:coverage: [95m[Nest] 165239  - [39m11/12/2026, 10:29:39 [95m  DEBUG[39m [38;5;3m[NodemailerMailSender] [39m[95memail enviado[39m
+@projeto/api:test:coverage:  ✓ |unit| src/modules/mail/infrastructure/smtp/nodemailer-mail-sender.spec.ts (7 tests) 49ms
+@projeto/api:test:coverage:  ✓ |unit| src/modules/auth/infrastructure/http/auth.controller.spec.ts (8 tests) 33ms
+@projeto/api:test:coverage:  ✓ |unit| src/shared/application/event-registry.spec.ts (7 tests) 53ms
+@projeto/api:test:coverage:  ✓ |unit| src/modules/users/application/dto/user-history.output.spec.ts (8 tests) 22ms
+@projeto/api:test:coverage:  ✓ |unit| src/modules/auth/infrastructure/http/jwt-auth.guard.resolucao.spec.ts (2 tests) 417ms
+@projeto/api:test:coverage:    ✓ JwtAuthGuard — resolução no grafo real do AuthModule (Fase 6.1) > o container constrói o JwtAuthGuard com AS QUATRO dependências definidas 412ms
+@projeto/api:test:coverage:  ✓ |unit| src/modules/auth/auth.module.spec.ts (5 tests) 534ms
+@projeto/api:test:coverage:  ✓ |unit| src/modules/mail/application/handlers/profile-created.handler.spec.ts (5 tests) 35ms
+@projeto/api:test:coverage:  ✓ |unit| src/modules/mail/mail.module.spec.ts (2 tests) 191ms
+@projeto/api:test:coverage:  ✓ |unit| src/main.spec.ts (5 tests) 561ms
+@projeto/api:test:coverage:  ✓ |unit| src/shared/infrastructure/telemetry/tracing.config.spec.ts (3 tests) 979ms
+@projeto/api:test:coverage:    ✓ initTracing — a config do NodeSDK > sobe sem provider de métricas 901ms
+@projeto/api:test:coverage:  ✓ |unit| src/modules/auth/infrastructure/http/auth.schemas.spec.ts (9 tests) 26ms
+@projeto/api:test:coverage:  ✓ |unit| src/shared/audit/shared/audit-context-store.spec.ts (9 tests) 76ms
+@projeto/api:test:coverage:  ✓ |unit| src/app.module.spec.ts (3 tests) 52ms
+@projeto/api:test:coverage:  ✓ |unit| src/shared/auth/eh-administrador-de-sistema.spec.ts (8 tests) 16ms
+@projeto/api:test:coverage:  ✓ |unit| src/modules/users/application/dto/user.output.spec.ts (4 tests) 8ms
+@projeto/api:test:coverage:  ✓ |unit| src/modules/users/domain/value-objects/user-name.vo.spec.ts (12 tests) 21ms
+@projeto/api:test:coverage:  ✓ |unit| src/modules/users/domain/policies/user-ownership.policy.spec.ts (7 tests) 32ms
+@projeto/api:test:coverage:  ✓ |unit| src/modules/profiles/domain/value-objects/profile-slug.vo.spec.ts (12 tests) 21ms
+@projeto/api:test:coverage:  ✓ |unit| src/modules/mail/application/handlers/profile-deleted.handler.spec.ts (4 tests) 17ms
+@projeto/api:test:coverage:  ✓ |unit| src/modules/auth/domain/registro-de-dispositivo.spec.ts (6 tests) 47ms
+@projeto/api:test:coverage:  ✓ |unit| src/shared/auth/feature-flag-catalog.spec.ts (4 tests) 28ms
+@projeto/api:test:coverage:  ✓ |unit| src/modules/mail/application/handlers/profile-updated.handler.spec.ts (4 tests) 24ms
+@projeto/api:test:coverage:  ✓ |unit| src/shared/audit/domain/audit.exceptions.spec.ts (11 tests) 30ms
+@projeto/api:test:coverage:  ✓ |unit| src/shared/infrastructure/http/swagger-habilitado.spec.ts (8 tests) 21ms
+@projeto/api:test:coverage:  ✓ |unit| src/modules/users/application/exceptions/application.exceptions.spec.ts (7 tests) 22ms
+@projeto/api:test:coverage:  ✓ |unit| src/modules/users/domain/ports/user-repository.port.spec.ts (7 tests) 14ms
+@projeto/api:test:coverage:  ✓ |unit| src/modules/feature-flags/infrastructure/persistence/prisma-feature-flag.repository.spec.ts (4 tests) 19ms
+@projeto/api:test:coverage:  ✓ |unit| src/shared/infrastructure/telemetry/init.spec.ts (3 tests) 1096ms
+@projeto/api:test:coverage:    ✓ init.ts (bootstrap side-effect) > chama initTracing() quando importado (via side-effect) 1068ms
+@projeto/api:test:coverage: [95m[Nest] 169480  - [39m11/12/2026, 10:29:49 [95m  DEBUG[39m [38;5;3m[MailDispatcherWorker] [39mObject(1) {
+@projeto/api:test:coverage:   linhas: [33m2[39m
+@projeto/api:test:coverage: }
+@projeto/api:test:coverage: [95m[Nest] 169480  - [39m11/12/2026, 10:29:49 [95m  DEBUG[39m [38;5;3m[MailDispatcherWorker] [39m[95memails enfileirados[39m
+@projeto/api:test:coverage: [95m[Nest] 169480  - [39m11/12/2026, 10:29:49 [95m  DEBUG[39m [38;5;3m[MailDispatcherWorker] [39mObject(1) {
+@projeto/api:test:coverage:   linhas: [33m1[39m
+@projeto/api:test:coverage: }
+@projeto/api:test:coverage: [95m[Nest] 169480  - [39m11/12/2026, 10:29:49 [95m  DEBUG[39m [38;5;3m[MailDispatcherWorker] [39m[95memails enfileirados[39m
+@projeto/api:test:coverage:  ✓ |unit| src/modules/mail/infrastructure/worker/mail-dispatcher.worker.spec.ts (3 tests) 10ms
+@projeto/api:test:coverage:  ✓ |unit| src/modules/users/domain/value-objects/email.vo.spec.ts (8 tests) 23ms
+@projeto/api:test:coverage:  ✓ |unit| src/shared/infrastructure/http/trace-id.spec.ts (6 tests) 19ms
+@projeto/api:test:coverage:  ✓ |unit| src/shared/infrastructure/events/in-memory-event-publisher.spec.ts (3 tests) 14ms
+@projeto/api:test:coverage:  ✓ |unit| src/modules/mail/infrastructure/queue/bullmq-mail-queue.spec.ts (4 tests) 29ms
+@projeto/api:test:coverage:  ✓ |unit| src/modules/mail/application/handlers/user-restored.handler.spec.ts (3 tests) 13ms
+@projeto/api:test:coverage:  ✓ |unit| src/modules/mail/application/handlers/user-deleted.handler.spec.ts (3 tests) 20ms
+@projeto/api:test:coverage:  ✓ |unit| src/shared/audit/domain/audit-context.vo.spec.ts (9 tests) 43ms
+@projeto/api:test:coverage:  ✓ |unit| src/modules/mail/application/handlers/user-updated.handler.spec.ts (3 tests) 24ms
+@projeto/api:test:coverage:  ✓ |unit| src/shared/infrastructure/telemetry/tracing-pino.spec.ts (1 test) 1466ms
+@projeto/api:test:coverage:    ✓ Pino-OTel bridge (PinoInstrumentation) > log entry inclui trace_id W3C (32 hex chars) quando há span ativo 1457ms
+@projeto/api:test:coverage:  ✓ |unit| src/modules/mail/application/handlers/user-created.handler.spec.ts (3 tests) 17ms
+@projeto/api:test:coverage:  ✓ |unit| src/shared/infrastructure/telemetry/tracing.spec.ts (4 tests) 1097ms
+@projeto/api:test:coverage:    ✓ initTracing (idempotência) > inicializa NodeSDK uma única vez (idempotente) 901ms
+@projeto/api:test:coverage:  ✓ |unit| src/modules/profiles/domain/value-objects/authorization-key.vo.spec.ts (6 tests) 30ms
+@projeto/api:test:coverage:  ✓ |unit| src/shared/infrastructure/telemetry/resource.spec.ts (6 tests) 19ms
+@projeto/api:test:coverage:  ✓ |unit| src/modules/tenancy/domain/perfil-efetivo.spec.ts (5 tests) 6ms
+@projeto/api:test:coverage:  ✓ |unit| src/modules/mail/application/handlers/login-em-dispositivo-novo.handler.spec.ts (3 tests) 6ms
+@projeto/api:test:coverage:  ✓ |unit| src/modules/auth/domain/exceptions/auth.exceptions.spec.ts (4 tests) 10ms
+@projeto/api:test:coverage:  ✓ |unit| src/shared/domain/para-registro.spec.ts (5 tests) 6ms
+@projeto/api:test:coverage:  ✓ |unit| src/modules/mail/domain/texto-de-email.spec.ts (7 tests) 5ms
+@projeto/api:test:coverage:  ✓ |unit| src/modules/mail/application/handlers/conta-bloqueada.handler.spec.ts (3 tests) 11ms
+@projeto/api:test:coverage:  ✓ |unit| src/modules/auth/infrastructure/http/throttle-do-envio.spec.ts (4 tests) 11ms
+@projeto/api:test:coverage:  ✓ |unit| src/modules/auth/infrastructure/http/throttle-do-login.spec.ts (4 tests) 9ms
+@projeto/api:test:coverage:  ✓ |unit| src/modules/health/health.controller.spec.ts (2 tests) 16ms
+@projeto/api:test:coverage:  ✓ |unit| src/modules/profiles/domain/value-objects/profile-name.vo.spec.ts (9 tests) 17ms
+@projeto/api:test:coverage:  ✓ |unit| src/main.ts.spec.ts (2 tests) 21ms
+@projeto/api:test:coverage:  ✓ |unit| src/modules/users/domain/value-objects/user-id.vo.spec.ts (6 tests) 19ms
+@projeto/api:test:coverage:  ✓ |unit| src/modules/mail/infrastructure/persistence/prisma-outbox-de-email.repository.spec.ts (3 tests) 4ms
+@projeto/api:test:coverage:  ✓ |unit| src/modules/users/users.module.spec.ts (3 tests) 151ms
+@projeto/api:test:coverage: 
+@projeto/api:test:coverage:  Test Files  110 passed (110)
+@projeto/api:test:coverage:       Tests  1360 passed (1360)
+@projeto/api:test:coverage:    Start at  10:29:09
+@projeto/api:test:coverage:    Duration  46.74s (transform 7.75s, setup 0ms, collect 96.09s, tests 27.05s, environment 134ms, prepare 34.12s)
+@projeto/api:test:coverage: 
+@projeto/api:test:coverage:  % Coverage report from v8
+@projeto/api:test:coverage: -------------------|---------|----------|---------|---------|-------------------
+@projeto/api:test:coverage: File               | % Stmts | % Branch | % Funcs | % Lines | Uncovered Line #s 
+@projeto/api:test:coverage: -------------------|---------|----------|---------|---------|-------------------
+@projeto/api:test:coverage: All files          |   85.34 |    91.05 |   86.28 |   85.34 |                   
+@projeto/api:test:coverage:  prisma            |       0 |        0 |       0 |       0 |                   
+@projeto/api:test:coverage:   seed.ts          |       0 |        0 |       0 |       0 | 1-238             
+@projeto/api:test:coverage:  src               |       0 |        0 |       0 |       0 |                   
+@projeto/api:test:coverage:   worker.ts        |       0 |        0 |       0 |       0 | 1-121             
+@projeto/api:test:coverage:  ...th/application |    74.3 |    91.17 |      60 |    74.3 |                   
+@projeto/api:test:coverage:   ...-use-cases.ts |    74.3 |    91.17 |      60 |    74.3 | ...34-537,553-558 
+@projeto/api:test:coverage:  ...pplication/dto |       0 |        0 |       0 |       0 |                   
+@projeto/api:test:coverage:   ...ion.output.ts |       0 |        0 |       0 |       0 |                   
+@projeto/api:test:coverage:   login.input.ts   |       0 |        0 |       0 |       0 |                   
+@projeto/api:test:coverage:   refresh.input.ts |       0 |        0 |       0 |       0 |                   
+@projeto/api:test:coverage:  ...es/auth/domain |     100 |      100 |     100 |     100 |                   
+@projeto/api:test:coverage:   ...ispositivo.ts |     100 |      100 |     100 |     100 |                   
+@projeto/api:test:coverage:   ...o-de-conta.ts |     100 |      100 |     100 |     100 |                   
+@projeto/api:test:coverage:  .../domain/events |     100 |      100 |     100 |     100 |                   
+@projeto/api:test:coverage:   ...eada.event.ts |     100 |      100 |     100 |     100 |                   
+@projeto/api:test:coverage:   ...novo.event.ts |     100 |      100 |     100 |     100 |                   
+@projeto/api:test:coverage:  ...ain/exceptions |     100 |      100 |     100 |     100 |                   
+@projeto/api:test:coverage:   ...exceptions.ts |     100 |      100 |     100 |     100 |                   
+@projeto/api:test:coverage:   ...exceptions.ts |     100 |      100 |     100 |     100 |                   
+@projeto/api:test:coverage:  ...structure/http |   96.26 |    78.46 |   88.23 |   96.26 |                   
+@projeto/api:test:coverage:   ...controller.ts |   92.48 |      100 |   71.42 |   92.48 | 217-221,248-252   
+@projeto/api:test:coverage:   auth.schemas.ts  |     100 |      100 |     100 |     100 |                   
+@projeto/api:test:coverage:   ....decorator.ts |     100 |      100 |     100 |     100 |                   
+@projeto/api:test:coverage:   ...auth.guard.ts |     100 |    94.11 |     100 |     100 | 282-283           
+@projeto/api:test:coverage:   ....decorator.ts |     100 |      100 |     100 |     100 |                   
+@projeto/api:test:coverage:   ...e-do-envio.ts |     100 |       40 |     100 |     100 | 45-46,58-59,64    
+@projeto/api:test:coverage:   ...e-do-login.ts |     100 |       40 |     100 |     100 | ...04,116-117,122 
+@projeto/api:test:coverage:  ...re/persistence |   18.65 |      100 |       0 |   18.65 |                   
+@projeto/api:test:coverage:   ...repository.ts |   17.85 |      100 |       0 |   17.85 | 30-56             
+@projeto/api:test:coverage:   ...repository.ts |   20.68 |      100 |       0 |   20.68 | 27-55,58-66       
+@projeto/api:test:coverage:   ...repository.ts |      20 |      100 |       0 |      20 | ...78,81-89,93-96 
+@projeto/api:test:coverage:   ...repository.ts |   16.66 |      100 |       0 |   16.66 | 28-30,33-41,46-83 
+@projeto/api:test:coverage:  ...cture/security |   98.18 |    93.54 |     100 |   98.18 |                   
+@projeto/api:test:coverage:   ...ord-hasher.ts |     100 |      100 |     100 |     100 |                   
+@projeto/api:test:coverage:   ...en.service.ts |   97.91 |    92.85 |     100 |   97.91 | 161-162           
+@projeto/api:test:coverage:  ...gs/application |     100 |      100 |     100 |     100 |                   
+@projeto/api:test:coverage:   ....use-cases.ts |     100 |      100 |     100 |     100 |                   
+@projeto/api:test:coverage:  ...structure/http |     100 |      100 |     100 |     100 |                   
+@projeto/api:test:coverage:   ...controller.ts |     100 |      100 |     100 |     100 |                   
+@projeto/api:test:coverage:  ...ttp/decorators |     100 |      100 |     100 |     100 |                   
+@projeto/api:test:coverage:   ....decorator.ts |     100 |      100 |     100 |     100 |                   
+@projeto/api:test:coverage:  ...re/http/guards |     100 |      100 |     100 |     100 |                   
+@projeto/api:test:coverage:   ...flag.guard.ts |     100 |      100 |     100 |     100 |                   
+@projeto/api:test:coverage:  ...re/persistence |     100 |      100 |     100 |     100 |                   
+@projeto/api:test:coverage:   ...repository.ts |     100 |      100 |     100 |     100 |                   
+@projeto/api:test:coverage:  ...modules/health |     100 |      100 |     100 |     100 |                   
+@projeto/api:test:coverage:   ...controller.ts |     100 |      100 |     100 |     100 |                   
+@projeto/api:test:coverage:  ...il/application |     100 |      100 |   71.42 |     100 |                   
+@projeto/api:test:coverage:   ...s-de-email.ts |     100 |      100 |   71.42 |     100 |                   
+@projeto/api:test:coverage:  ...ation/handlers |     100 |      100 |     100 |     100 |                   
+@projeto/api:test:coverage:   ...da.handler.ts |     100 |      100 |     100 |     100 |                   
+@projeto/api:test:coverage:   ...vo.handler.ts |     100 |      100 |     100 |     100 |                   
+@projeto/api:test:coverage:   ...ed.handler.ts |     100 |      100 |     100 |     100 |                   
+@projeto/api:test:coverage:   ...ed.handler.ts |     100 |      100 |     100 |     100 |                   
+@projeto/api:test:coverage:   ...ed.handler.ts |     100 |      100 |     100 |     100 |                   
+@projeto/api:test:coverage:   ...ed.handler.ts |     100 |      100 |     100 |     100 |                   
+@projeto/api:test:coverage:   ...ed.handler.ts |     100 |      100 |     100 |     100 |                   
+@projeto/api:test:coverage:   ...ed.handler.ts |     100 |      100 |     100 |     100 |                   
+@projeto/api:test:coverage:   ...ed.handler.ts |     100 |      100 |     100 |     100 |                   
+@projeto/api:test:coverage:  ...es/mail/domain |     100 |      100 |     100 |     100 |                   
+@projeto/api:test:coverage:   ...o-de-email.ts |     100 |      100 |     100 |     100 |                   
+@projeto/api:test:coverage:  ...ructure/design |   99.26 |    89.18 |     100 |   99.26 |                   
+@projeto/api:test:coverage:   layout.ts        |     100 |    88.88 |     100 |     100 | 108               
+@projeto/api:test:coverage:   templates.ts     |     100 |     91.3 |     100 |     100 | 244,261           
+@projeto/api:test:coverage:   tokens.ts        |   88.23 |       80 |     100 |   88.23 | 139-140           
+@projeto/api:test:coverage:  ...re/persistence |   27.52 |      100 |   27.27 |   27.52 |                   
+@projeto/api:test:coverage:   ...repository.ts |   46.66 |      100 |      50 |   46.66 | 52-60             
+@projeto/api:test:coverage:   ...repository.ts |   21.42 |      100 |      25 |   21.42 | ...99-205,220-223 
+@projeto/api:test:coverage:   ...repository.ts |      50 |      100 |       0 |      50 | 27-32             
+@projeto/api:test:coverage:  ...tructure/queue |     100 |      100 |     100 |     100 |                   
+@projeto/api:test:coverage:   ...mail-queue.ts |     100 |      100 |     100 |     100 |                   
+@projeto/api:test:coverage:  ...structure/smtp |     100 |      100 |     100 |     100 |                   
+@projeto/api:test:coverage:   ...ail-sender.ts |     100 |      100 |     100 |     100 |                   
+@projeto/api:test:coverage:  ...ructure/worker |     100 |    94.73 |     100 |     100 |                   
+@projeto/api:test:coverage:   ...her.worker.ts |     100 |      100 |     100 |     100 |                   
+@projeto/api:test:coverage:   ...end.worker.ts |     100 |    92.85 |     100 |     100 | 88                
+@projeto/api:test:coverage:  ...es/application |   94.27 |    91.85 |   93.33 |   94.27 |                   
+@projeto/api:test:coverage:   ....use-cases.ts |   94.27 |    91.85 |   93.33 |   94.27 | ...38-939,953-954 
+@projeto/api:test:coverage:  ...rofiles/domain |   90.67 |    97.91 |   79.48 |   90.67 |                   
+@projeto/api:test:coverage:   ...ion.entity.ts |   57.77 |      100 |   33.33 |   57.77 | ...68,71-72,75-76 
+@projeto/api:test:coverage:   ....aggregate.ts |    97.3 |    97.77 |   93.33 |    97.3 | ...,68-69,352-353 
+@projeto/api:test:coverage:  .../domain/events |     100 |      100 |     100 |     100 |                   
+@projeto/api:test:coverage:   ...ated.event.ts |     100 |      100 |     100 |     100 |                   
+@projeto/api:test:coverage:   ...eted.event.ts |     100 |      100 |     100 |     100 |                   
+@projeto/api:test:coverage:   ...ated.event.ts |     100 |      100 |     100 |     100 |                   
+@projeto/api:test:coverage:  ...ain/exceptions |     100 |       90 |     100 |     100 |                   
+@projeto/api:test:coverage:   ...exceptions.ts |     100 |       90 |     100 |     100 | 105               
+@projeto/api:test:coverage:  .../value-objects |   89.85 |    97.77 |      80 |   89.85 |                   
+@projeto/api:test:coverage:   ...ion-key.vo.ts |   94.28 |      100 |   88.88 |   94.28 | 55-56             
+@projeto/api:test:coverage:   profile-id.vo.ts |   85.71 |      100 |   71.42 |   85.71 | 42-43,46-47       
+@projeto/api:test:coverage:   ...le-name.vo.ts |   88.23 |      100 |   71.42 |   88.23 | 38-39,47-48       
+@projeto/api:test:coverage:   ...le-slug.vo.ts |   90.24 |     92.3 |   85.71 |   90.24 | 23-24,46-47       
+@projeto/api:test:coverage:  ...structure/http |   81.48 |     91.3 |    62.5 |   81.48 |                   
+@projeto/api:test:coverage:   ...controller.ts |     100 |      100 |     100 |     100 |                   
+@projeto/api:test:coverage:   ...controller.ts |   72.88 |      100 |   33.33 |   72.88 | ...22-131,137-138 
+@projeto/api:test:coverage:   ...controller.ts |   45.16 |      100 |      50 |   45.16 | 44-71             
+@projeto/api:test:coverage:   ...controller.ts |   86.66 |      100 |      50 |   86.66 | 45-46             
+@projeto/api:test:coverage:   ...es.schemas.ts |     100 |    81.81 |     100 |     100 | 84,105            
+@projeto/api:test:coverage:  ...ttp/decorators |     100 |      100 |     100 |     100 |                   
+@projeto/api:test:coverage:   ....decorator.ts |     100 |      100 |     100 |     100 |                   
+@projeto/api:test:coverage:  ...re/http/guards |   95.83 |    88.88 |     100 |   95.83 |                   
+@projeto/api:test:coverage:   ...ions.guard.ts |   95.83 |    88.88 |     100 |   95.83 | 94-95             
+@projeto/api:test:coverage:  ...re/persistence |   76.98 |    97.87 |    92.3 |   76.98 |                   
+@projeto/api:test:coverage:   ...repository.ts |     100 |      100 |     100 |     100 |                   
+@projeto/api:test:coverage:   ...repository.ts |     100 |      100 |     100 |     100 |                   
+@projeto/api:test:coverage:   ...sma-mapper.ts |       0 |        0 |       0 |       0 | 1-124             
+@projeto/api:test:coverage:  ...cy/application |   98.64 |    97.36 |     100 |   98.64 |                   
+@projeto/api:test:coverage:   ....use-cases.ts |   98.64 |    97.36 |     100 |   98.64 | 370-371           
+@projeto/api:test:coverage:  ...tenancy/domain |     100 |      100 |     100 |     100 |                   
+@projeto/api:test:coverage:   ...il-efetivo.ts |     100 |      100 |     100 |     100 |                   
+@projeto/api:test:coverage:   ...da-empresa.ts |     100 |      100 |     100 |     100 |                   
+@projeto/api:test:coverage:  ...ain/exceptions |     100 |      100 |     100 |     100 |                   
+@projeto/api:test:coverage:   ...exceptions.ts |     100 |      100 |     100 |     100 |                   
+@projeto/api:test:coverage:  ...structure/http |   91.92 |      100 |      80 |   91.92 |                   
+@projeto/api:test:coverage:   ...controller.ts |     100 |      100 |     100 |     100 |                   
+@projeto/api:test:coverage:   ...controller.ts |     100 |      100 |     100 |     100 |                   
+@projeto/api:test:coverage:   ...controller.ts |   86.36 |      100 |   66.66 |   86.36 | 167-179           
+@projeto/api:test:coverage:   ...controller.ts |      84 |      100 |      50 |      84 | 69-75             
+@projeto/api:test:coverage:  ...re/persistence |   57.78 |    67.69 |   62.96 |   57.78 |                   
+@projeto/api:test:coverage:   ...repository.ts |     100 |      100 |     100 |     100 |                   
+@projeto/api:test:coverage:   ...repository.ts |   66.66 |      100 |   66.66 |   66.66 | 194-201,216-265   
+@projeto/api:test:coverage:   ...repository.ts |   51.62 |    48.78 |   58.82 |   51.62 | ...68-694,728-746 
+@projeto/api:test:coverage:   ...repository.ts |    12.5 |      100 |      50 |    12.5 | 49-114            
+@projeto/api:test:coverage:  ...rs/application |   78.28 |    85.71 |   94.44 |   78.28 |                   
+@projeto/api:test:coverage:   ...-auditoria.ts |   98.11 |    92.59 |     100 |   98.11 | 75                
+@projeto/api:test:coverage:   ...-use-cases.ts |   74.45 |    82.81 |    92.3 |   74.45 | ...12-613,617-623 
+@projeto/api:test:coverage:  ...pplication/dto |   98.83 |    89.47 |     100 |   98.83 |                   
+@projeto/api:test:coverage:   ...user.input.ts |       0 |        0 |       0 |       0 |                   
+@projeto/api:test:coverage:   ...y-id.input.ts |       0 |        0 |       0 |       0 |                   
+@projeto/api:test:coverage:   ...tory.input.ts |       0 |        0 |       0 |       0 |                   
+@projeto/api:test:coverage:   ...sers.input.ts |       0 |        0 |       0 |       0 |                   
+@projeto/api:test:coverage:   ...ers.output.ts |       0 |        0 |       0 |       0 |                   
+@projeto/api:test:coverage:   ...user.input.ts |       0 |        0 |       0 |       0 |                   
+@projeto/api:test:coverage:   ...user.input.ts |       0 |        0 |       0 |       0 |                   
+@projeto/api:test:coverage:   ...mail.input.ts |       0 |        0 |       0 |       0 |                   
+@projeto/api:test:coverage:   ...name.input.ts |       0 |        0 |       0 |       0 |                   
+@projeto/api:test:coverage:   ...ory.output.ts |   98.36 |    81.81 |     100 |   98.36 | 91                
+@projeto/api:test:coverage:   user.output.ts   |     100 |      100 |     100 |     100 |                   
+@projeto/api:test:coverage:  ...ion/exceptions |     100 |      100 |     100 |     100 |                   
+@projeto/api:test:coverage:   ...exceptions.ts |     100 |      100 |     100 |     100 |                   
+@projeto/api:test:coverage:  ...s/users/domain |   99.14 |    97.72 |     100 |   99.14 |                   
+@projeto/api:test:coverage:   ....aggregate.ts |   99.14 |    97.72 |     100 |   99.14 | 327-328           
+@projeto/api:test:coverage:  .../domain/events |     100 |      100 |     100 |     100 |                   
+@projeto/api:test:coverage:   ...ated.event.ts |     100 |      100 |     100 |     100 |                   
+@projeto/api:test:coverage:   ...eted.event.ts |     100 |      100 |     100 |     100 |                   
+@projeto/api:test:coverage:   ...ored.event.ts |     100 |      100 |     100 |     100 |                   
+@projeto/api:test:coverage:   ...ated.event.ts |     100 |      100 |     100 |     100 |                   
+@projeto/api:test:coverage:  ...ain/exceptions |    88.7 |     87.5 |    87.5 |    88.7 |                   
+@projeto/api:test:coverage:   ...exceptions.ts |    88.7 |     87.5 |    87.5 |    88.7 | 81-87             
+@projeto/api:test:coverage:  ...omain/policies |     100 |      100 |     100 |     100 |                   
+@projeto/api:test:coverage:   ...hip.policy.ts |     100 |      100 |     100 |     100 |                   
+@projeto/api:test:coverage:  .../value-objects |   89.77 |    87.93 |      80 |   89.77 |                   
+@projeto/api:test:coverage:   email.vo.ts      |   82.35 |    77.77 |      75 |   82.35 | 21-22,25-26,44-45 
+@projeto/api:test:coverage:   ...rd-hash.vo.ts |   94.28 |    93.54 |     100 |   94.28 | 155-156,165-166   
+@projeto/api:test:coverage:   user-id.vo.ts    |   94.28 |    77.77 |      80 |   94.28 | 66-67             
+@projeto/api:test:coverage:   user-name.vo.ts  |   83.78 |    88.88 |      50 |   83.78 | 21-22,43-44,47-48 
+@projeto/api:test:coverage:  ...structure/http |   93.27 |    98.27 |   86.66 |   93.27 |                   
+@projeto/api:test:coverage:   ...controller.ts |   65.78 |      100 |      50 |   65.78 | 87-108            
+@projeto/api:test:coverage:   ...ship.guard.ts |   29.41 |      100 |       0 |   29.41 | 46-75             
+@projeto/api:test:coverage:   ...controller.ts |     100 |    98.24 |     100 |     100 | 406               
+@projeto/api:test:coverage:   users.schemas.ts |     100 |      100 |     100 |     100 |                   
+@projeto/api:test:coverage:  ...re/persistence |    98.1 |    93.15 |   93.33 |    98.1 |                   
+@projeto/api:test:coverage:   ...repository.ts |   97.33 |    91.52 |      90 |   97.33 | 173-174,267-268   
+@projeto/api:test:coverage:   ...exceptions.ts |     100 |      100 |     100 |     100 |                   
+@projeto/api:test:coverage:   ...sma-mapper.ts |     100 |      100 |     100 |     100 |                   
+@projeto/api:test:coverage:  ...ed/application |     100 |      100 |     100 |     100 |                   
+@projeto/api:test:coverage:   ...t-registry.ts |     100 |      100 |     100 |     100 |                   
+@projeto/api:test:coverage:  ...it/application |   98.03 |    93.02 |     100 |   98.03 |                   
+@projeto/api:test:coverage:   ...it-service.ts |   98.03 |    93.02 |     100 |   98.03 | 156-157           
+@projeto/api:test:coverage:  ...d/audit/domain |   95.74 |    73.33 |     100 |   95.74 |                   
+@projeto/api:test:coverage:   ...context.vo.ts |     100 |     90.9 |     100 |     100 | 46                
+@projeto/api:test:coverage:   ...exceptions.ts |   92.59 |    63.15 |     100 |   92.59 | 44-45,118-119     
+@projeto/api:test:coverage:  ...d/audit/shared |     100 |      100 |     100 |     100 |                   
+@projeto/api:test:coverage:   ...text-store.ts |     100 |      100 |     100 |     100 |                   
+@projeto/api:test:coverage:   audit.tokens.ts  |     100 |      100 |     100 |     100 |                   
+@projeto/api:test:coverage:  src/shared/auth   |   94.21 |       95 |     100 |   94.21 |                   
+@projeto/api:test:coverage:   ...dmin-local.ts |     100 |      100 |     100 |     100 |                   
+@projeto/api:test:coverage:   ...de-sistema.ts |     100 |      100 |     100 |     100 |                   
+@projeto/api:test:coverage:   ...ag-catalog.ts |      90 |    83.33 |     100 |      90 | 94-95             
+@projeto/api:test:coverage:   ...ns-catalog.ts |     100 |      100 |     100 |     100 |                   
+@projeto/api:test:coverage:   ...de-servico.ts |   89.36 |     90.9 |     100 |   89.36 | 94-98             
+@projeto/api:test:coverage:  ...cy/application |     100 |      100 |     100 |     100 |                   
+@projeto/api:test:coverage:   ...tency.port.ts |     100 |      100 |     100 |     100 |                   
+@projeto/api:test:coverage:  ...structure/http |   95.36 |    83.05 |     100 |   95.36 |                   
+@projeto/api:test:coverage:   ...nterceptor.ts |   95.36 |    83.05 |     100 |   95.36 | 332-336,371-372   
+@projeto/api:test:coverage:  ...potency/shared |     100 |      100 |     100 |     100 |                   
+@projeto/api:test:coverage:   ...ncy.tokens.ts |     100 |      100 |     100 |     100 |                   
+@projeto/api:test:coverage:  ...ructure/events |     100 |      100 |     100 |     100 |                   
+@projeto/api:test:coverage:   ...-publisher.ts |     100 |      100 |     100 |     100 |                   
+@projeto/api:test:coverage:  ...structure/http |   92.89 |    92.41 |     100 |   92.89 |                   
+@projeto/api:test:coverage:   ...on-to-http.ts |   89.91 |    94.36 |     100 |   89.91 | ...40-245,264-269 
+@projeto/api:test:coverage:   ...reply.type.ts |       0 |        0 |       0 |       0 |                   
+@projeto/api:test:coverage:   ...ion.filter.ts |    97.7 |     82.5 |     100 |    97.7 | 122,151           
+@projeto/api:test:coverage:   ...habilitado.ts |     100 |      100 |     100 |     100 |                   
+@projeto/api:test:coverage:   trace-id.ts      |     100 |      100 |     100 |     100 |                   
+@projeto/api:test:coverage:   ...ation.pipe.ts |     100 |      100 |     100 |     100 |                   
+@projeto/api:test:coverage:  ...ructure/prisma |   82.31 |    88.76 |   88.88 |   82.31 |                   
+@projeto/api:test:coverage:   ...membership.ts |   84.61 |    73.33 |     100 |   84.61 | 147-150,152-155   
+@projeto/api:test:coverage:   ...s-do-banco.ts |     100 |    92.85 |     100 |     100 | 132,149-152       
+@projeto/api:test:coverage:   escopo.ts        |   41.66 |      100 |      50 |   41.66 | 75-131,198-205    
+@projeto/api:test:coverage:   ...-na-outbox.ts |   27.77 |       50 |     100 |   27.77 | 42-57             
+@projeto/api:test:coverage:   ...de-runtime.ts |     100 |      100 |     100 |     100 |                   
+@projeto/api:test:coverage:   ...de-conexao.ts |     100 |     90.9 |     100 |     100 | 93,122            
+@projeto/api:test:coverage:  ...cture/security |     100 |      100 |     100 |     100 |                   
+@projeto/api:test:coverage:   ...he.service.ts |     100 |      100 |     100 |     100 |                   
+@projeto/api:test:coverage:  ...ture/telemetry |     100 |      100 |     100 |     100 |                   
+@projeto/api:test:coverage:   init.ts          |     100 |      100 |     100 |     100 |                   
+@projeto/api:test:coverage:   resource.ts      |     100 |      100 |     100 |     100 |                   
+@projeto/api:test:coverage:   tracing.ts       |     100 |      100 |     100 |     100 |                   
+@projeto/api:test:coverage: -------------------|---------|----------|---------|---------|-------------------
+@projeto/web:test:coverage: 
+@projeto/web:test:coverage: > @projeto/web@0.0.1 test:coverage /home/leo/Documentos/projetos/base/apps/web
+@projeto/web:test:coverage: > vitest run --coverage
+@projeto/web:test:coverage: 
+@projeto/web:test:coverage: [33mThe CJS build of Vite's Node API is deprecated. See https://vite.dev/guide/troubleshooting.html#vite-cjs-node-api-deprecated for more details.[39m
+@projeto/web:test:coverage: 
+@projeto/web:test:coverage:  RUN  v2.1.9 /home/leo/Documentos/projetos/base/apps/web
+@projeto/web:test:coverage:       Coverage enabled with v8
+@projeto/web:test:coverage: 
+@projeto/web:test:coverage:  ✓ components/ui/primitivas.spec.tsx (41 tests) 602ms
+@projeto/web:test:coverage:  ✓ app/admin/profiles/page.spec.tsx (50 tests) 952ms
+@projeto/web:test:coverage:  ✓ app/users/[id]/page.spec.tsx (34 tests) 1111ms
+@projeto/web:test:coverage:  ✓ components/login-form.spec.tsx (19 tests) 1858ms
+@projeto/web:test:coverage:  ✓ app/admin/profiles/[slug]/page.spec.tsx (11 tests) 433ms
+@projeto/web:test:coverage:  ✓ instrumentation-client.spec.ts (5 tests) 102ms
+@projeto/web:test:coverage:  ✓ components/membros-da-empresa.spec.tsx (14 tests) 1070ms
+@projeto/web:test:coverage:  ✓ components/cadastro-usuario-form.spec.tsx (28 tests) 3693ms
+@projeto/web:test:coverage:    ✓ CadastroUsuarioForm — o campo de senha > senha vazia pede a senha, não acusa comprimento 357ms
+@projeto/web:test:coverage:  ✓ app/admin/tenancy/page.spec.tsx (5 tests) 224ms
+@projeto/web:test:coverage:  ✓ app/users/page.spec.tsx (9 tests) 354ms
+@projeto/web:test:coverage:  ✓ app/login/page.spec.tsx (9 tests) 871ms
+@projeto/web:test:coverage:  ✓ components/Sidebar.spec.tsx (8 tests) 336ms
+@projeto/web:test:coverage:  ✓ app/empresa/nova/page.spec.tsx (2 tests) 49ms
+@projeto/web:test:coverage:  ✓ app/empresa/[id]/page.spec.tsx (5 tests) 274ms
+@projeto/web:test:coverage:  ✓ app/convite/[token]/aceitar-convite.spec.tsx (4 tests) 304ms
+@projeto/web:test:coverage:  ✓ lib/perfil.spec.ts (49 tests) 39ms
+@projeto/web:test:coverage:  ✓ components/empresa-form.spec.tsx (8 tests) 796ms
+@projeto/web:test:coverage:  ✓ app/login/actions.spec.ts (30 tests) 38ms
+@projeto/web:test:coverage:  ✓ app/users/novo/actions.spec.ts (26 tests) 33ms
+@projeto/web:test:coverage:  ✓ lib/api-client.spec.ts (24 tests) 28ms
+@projeto/web:test:coverage:  ✓ lib/tenancy.spec.ts (17 tests) 11ms
+@projeto/web:test:coverage:  ✓ app/convite/[token]/page.spec.tsx (3 tests) 244ms
+@projeto/web:test:coverage:  ✓ app/convite/[token]/actions.spec.ts (14 tests) 17ms
+@projeto/web:test:coverage:  ✓ app/empresa/nova/actions.spec.ts (15 tests) 22ms
+@projeto/web:test:coverage:  ✓ lib/sessao.spec.ts (18 tests) 15ms
+@projeto/web:test:coverage:  ✓ src/telemetry/web-vitals-reporter.spec.tsx (5 tests) 23ms
+@projeto/web:test:coverage:  ✓ instrumentation.node.spec.ts (8 tests) 113ms
+@projeto/web:test:coverage:  ✓ vitest-include.spec.ts (10 tests) 6ms
+@projeto/web:test:coverage:  ✓ app/users/actions.spec.ts (7 tests) 13ms
+@projeto/web:test:coverage:  ✓ lib/flags.spec.ts (8 tests) 9ms
+@projeto/web:test:coverage:  ✓ e2e/support/saida.spec.ts (8 tests) 9ms
+@projeto/web:test:coverage:  ✓ lib/usuarios.spec.ts (7 tests) 7ms
+@projeto/web:test:coverage:  ✓ lib/cadastro-usuario-schema.spec.ts (20 tests) 13ms
+@projeto/web:test:coverage:  ✓ lib/empresa-schema.spec.ts (10 tests) 8ms
+@projeto/web:test:coverage:  ✓ instrumentation.spec.ts (4 tests) 24ms
+@projeto/web:test:coverage:  ✓ e2e/support/banco.spec.ts (8 tests) 76ms
+@projeto/web:test:coverage:  ✓ lib/empresas.spec.ts (7 tests) 9ms
+@projeto/web:test:coverage:  ✓ src/Dockerfile.spec.ts (2 tests) 8ms
+@projeto/web:test:coverage:  ✓ lib/cadastro-usuario-schema.parity.spec.ts (5 tests) 4ms
+@projeto/web:test:coverage:  ✓ lib/paginacao.parity.spec.ts (3 tests) 4ms
+@projeto/web:test:coverage:  ✓ lib/next-config.spec.ts (5 tests) 4ms
+@projeto/web:test:coverage:  ✓ lib/login-schema.spec.ts (7 tests) 8ms
+@projeto/web:test:coverage:  ✓ cliente-prisma-unico.spec.ts (1 test) 6ms
+@projeto/web:test:coverage:  ✓ middleware.spec.ts (9 tests) 6ms
+@projeto/web:test:coverage:  ✓ e2e/support/api.spec.ts (5 tests) 47ms
+@projeto/web:test:coverage:  ✓ lib/convite-schema.spec.ts (7 tests) 4ms
+@projeto/web:test:coverage:  ✓ app/admin/flags/page.spec.tsx (2 tests) 4ms
+@projeto/web:test:coverage:  ✓ lib/datas.spec.ts (2 tests) 19ms
+@projeto/web:test:coverage:  ✓ playwright-isolamento.spec.ts (1 test) 3ms
+@projeto/web:test:coverage:  ✓ estilizacao.spec.ts (34 tests) 5432ms
+@projeto/web:test:coverage:    ✓ regra de estilo — o repo real > a regra está LIGADA na config do app, com severidade de erro 999ms
+@projeto/web:test:coverage:    ✓ regra de estilo — o repo real > não há nenhuma violação nos arquivos de produção do app 4277ms
+@projeto/web:test:coverage: 
+@projeto/web:test:coverage:  Test Files  50 passed (50)
+@projeto/web:test:coverage:       Tests  633 passed (633)
+@projeto/web:test:coverage:    Start at  10:50:32
+@projeto/web:test:coverage:    Duration  14.44s (transform 2.03s, setup 7.74s, collect 5.63s, tests 19.33s, environment 13.47s, prepare 3.86s)
+@projeto/web:test:coverage: 
+@projeto/web:test:coverage:  % Coverage report from v8
+@projeto/web:test:coverage: -------------------|---------|----------|---------|---------|-------------------
+@projeto/web:test:coverage: File               | % Stmts | % Branch | % Funcs | % Lines | Uncovered Line #s 
+@projeto/web:test:coverage: -------------------|---------|----------|---------|---------|-------------------
+@projeto/web:test:coverage: All files          |   97.89 |    94.65 |   95.12 |   97.89 |                   
+@projeto/web:test:coverage:  web               |   87.31 |    95.83 |      80 |   87.31 |                   
+@projeto/web:test:coverage:   ...ion-client.ts |     100 |      100 |     100 |     100 |                   
+@projeto/web:test:coverage:   ...ation.edge.ts |       0 |      100 |     100 |       0 | 9                 
+@projeto/web:test:coverage:   ...ation.node.ts |     100 |    85.71 |     100 |     100 | 67                
+@projeto/web:test:coverage:   ...umentation.ts |     100 |      100 |     100 |     100 |                   
+@projeto/web:test:coverage:   middleware.ts    |   71.92 |      100 |   66.66 |   71.92 | 34-50             
+@projeto/web:test:coverage:  ...onvite/[token] |     100 |    90.47 |     100 |     100 |                   
+@projeto/web:test:coverage:   actions.ts       |     100 |    94.73 |     100 |     100 | 61                
+@projeto/web:test:coverage:   state.ts         |     100 |       50 |     100 |     100 | 24                
+@projeto/web:test:coverage:  ...p/empresa/nova |     100 |    90.32 |     100 |     100 |                   
+@projeto/web:test:coverage:   actions.ts       |     100 |     93.1 |     100 |     100 | 81-82             
+@projeto/web:test:coverage:   state.ts         |     100 |       50 |     100 |     100 | 48                
+@projeto/web:test:coverage:  web/app/login     |     100 |    94.11 |     100 |     100 |                   
+@projeto/web:test:coverage:   actions.ts       |     100 |    95.91 |     100 |     100 | 165-166           
+@projeto/web:test:coverage:   state.ts         |     100 |       50 |     100 |     100 | 138               
+@projeto/web:test:coverage:  web/app/users     |     100 |      100 |     100 |     100 |                   
+@projeto/web:test:coverage:   actions.ts       |     100 |      100 |     100 |     100 |                   
+@projeto/web:test:coverage:  ...app/users/novo |     100 |    93.33 |     100 |     100 |                   
+@projeto/web:test:coverage:   actions.ts       |     100 |    92.85 |     100 |     100 | 135-137           
+@projeto/web:test:coverage:   state.ts         |     100 |      100 |     100 |     100 |                   
+@projeto/web:test:coverage:  web/components    |   99.76 |    94.44 |     100 |   99.76 |                   
+@projeto/web:test:coverage:   Sidebar.tsx      |   98.52 |       75 |     100 |   98.52 | 136               
+@projeto/web:test:coverage:   ...ario-form.tsx |     100 |       96 |     100 |     100 | 141               
+@projeto/web:test:coverage:   empresa-form.tsx |     100 |       95 |     100 |     100 | 87                
+@projeto/web:test:coverage:   login-form.tsx   |     100 |    95.83 |     100 |     100 | 143               
+@projeto/web:test:coverage:   ...a-empresa.tsx |     100 |      100 |     100 |     100 |                   
+@projeto/web:test:coverage:  web/components/ui |     100 |    94.91 |     100 |     100 |                   
+@projeto/web:test:coverage:   alerta.tsx       |     100 |      100 |     100 |     100 |                   
+@projeto/web:test:coverage:   botao.tsx        |     100 |     87.5 |     100 |     100 | 95                
+@projeto/web:test:coverage:   ...ho-pagina.tsx |     100 |      100 |     100 |     100 |                   
+@projeto/web:test:coverage:   ...lho-secao.tsx |     100 |      100 |     100 |     100 |                   
+@projeto/web:test:coverage:   campo.tsx        |     100 |      100 |     100 |     100 |                   
+@projeto/web:test:coverage:   card.tsx         |     100 |      100 |     100 |     100 |                   
+@projeto/web:test:coverage:   container.tsx    |     100 |      100 |     100 |     100 |                   
+@projeto/web:test:coverage:   estado-vazio.tsx |     100 |    33.33 |     100 |     100 | 32-33             
+@projeto/web:test:coverage:   link-texto.tsx   |     100 |      100 |     100 |     100 |                   
+@projeto/web:test:coverage:   tabela.tsx       |     100 |      100 |     100 |     100 |                   
+@projeto/web:test:coverage:  web/lib           |   96.74 |    95.97 |   92.85 |   96.74 |                   
+@projeto/web:test:coverage:   api-client.ts    |   98.09 |    91.66 |     100 |   98.09 | 166-167           
+@projeto/web:test:coverage:   ...rio-schema.ts |     100 |      100 |     100 |     100 |                   
+@projeto/web:test:coverage:   ...-mensagens.ts |     100 |      100 |     100 |     100 |                   
+@projeto/web:test:coverage:   ...ite-schema.ts |     100 |      100 |     100 |     100 |                   
+@projeto/web:test:coverage:   datas.ts         |     100 |      100 |     100 |     100 |                   
+@projeto/web:test:coverage:   ...esa-schema.ts |     100 |      100 |     100 |     100 |                   
+@projeto/web:test:coverage:   empresas.ts      |     100 |      100 |     100 |     100 |                   
+@projeto/web:test:coverage:   flags.ts         |     100 |      100 |     100 |     100 |                   
+@projeto/web:test:coverage:   login-schema.ts  |     100 |      100 |     100 |     100 |                   
+@projeto/web:test:coverage:   perfil.ts        |     100 |    95.12 |   92.59 |     100 | 165,215,254-255   
+@projeto/web:test:coverage:   sessao.ts        |     100 |      100 |     100 |     100 |                   
+@projeto/web:test:coverage:   tenancy.ts       |   72.88 |      100 |      75 |   72.88 | 91-98,142-149     
+@projeto/web:test:coverage:   usuarios.ts      |     100 |      100 |      75 |     100 |                   
+@projeto/web:test:coverage:  web/src/telemetry |     100 |      100 |     100 |     100 |                   
+@projeto/web:test:coverage:   ...-reporter.tsx |     100 |      100 |     100 |     100 |                   
+@projeto/web:test:coverage: -------------------|---------|----------|---------|---------|-------------------
+
+ Tasks:    2 successful, 2 total
+Cached:    1 cached, 2 total
+  Time:    15.437s 
+
+exit=0
