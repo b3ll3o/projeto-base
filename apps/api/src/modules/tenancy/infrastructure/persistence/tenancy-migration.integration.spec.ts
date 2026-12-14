@@ -647,6 +647,18 @@ describe('A empresa administradora e o perfil obrigatório (2026-12-14)', () => 
     const t = await ctx.prisma.tenant.create({
       data: { name: 'Administração do Sistema', slug: 'sistema', administradoraDoSistema: true },
     });
+    await garantirTrioDa(t.id);
+    return t.id;
+  }
+
+  /**
+   * O trio da administradora, como a migration de dados o cria.
+   *
+   * `garantir` e não `criar`: os casos que apagam um perfil de propósito (8b,
+   * 10c) restauram por aqui, porque a administradora SOBREVIVE ao
+   * `cleanDatabase` — o que um caso apaga, o seguinte encontraria faltando.
+   */
+  async function garantirTrioDa(empresaId: string): Promise<void> {
     const perfis = [
       {
         slug: 'gerente',
@@ -666,14 +678,23 @@ describe('A empresa administradora e o perfil obrigatório (2026-12-14)', () => 
       { slug: 'funcionario', isAdmin: false, chaves: ['users.read'] },
     ];
     for (const p of perfis) {
+      const existente = await ctx.prisma.profile.findFirst({
+        where: { tenantId: empresaId, slug: p.slug },
+      });
+      if (existente !== null) continue;
       const criado = await ctx.prisma.profile.create({
-        data: { slug: p.slug, name: p.slug, tenantId: t.id, isAdmin: p.isAdmin, isSystem: true },
+        data: {
+          slug: p.slug,
+          name: p.slug,
+          tenantId: empresaId,
+          isAdmin: p.isAdmin,
+          isSystem: true,
+        },
       });
       await ctx.prisma.authorization.createMany({
         data: p.chaves.map((permissionKey) => ({ profileId: criado.id, permissionKey })),
       });
     }
-    return t.id;
   }
 
   async function perfilDa(empresaId: string, slug: string): Promise<string> {
@@ -864,19 +885,60 @@ describe('A empresa administradora e o perfil obrigatório (2026-12-14)', () => 
     ).resolves.toBe(1);
   });
 
+  it('7b. save de quem não tem perfil global não vincula e não falha', async () => {
+    await cleanDatabase(ctx.prisma);
+    await garantirAdministradora();
+    const user = await criarUser('sem-perfil-global@acme.dev');
+
+    await expect(
+      ctx.prisma.user.update({
+        where: { id: user.id },
+        data: { name: 'Renomeado', profileId: null },
+      }),
+    ).resolves.toMatchObject({ name: 'Renomeado' });
+    await expect(ctx.prisma.tenantMembership.count({ where: { userId: user.id } })).resolves.toBe(
+      0,
+    );
+  });
+
   it('8. sem empresa administradora, promover a admin global não vincula e não falha', async () => {
     await cleanDatabase(ctx.prisma);
     const administradora = await garantirAdministradora();
     await ctx.prisma.tenant.delete({ where: { id: administradora } });
-    const adminGlobal = await ctx.prisma.profile.create({
-      data: { slug: 'admin', name: 'Administrador', isAdmin: true },
-    });
-    const user = await criarUser('sem-administradora@acme.dev');
+    try {
+      const adminGlobal = await ctx.prisma.profile.create({
+        data: { slug: 'admin', name: 'Administrador', isAdmin: true },
+      });
+      const user = await criarUser('sem-administradora@acme.dev');
 
-    await expect(
-      ctx.prisma.user.update({ where: { id: user.id }, data: { profileId: adminGlobal.id } }),
-    ).resolves.toMatchObject({ id: user.id });
-    await expect(ctx.prisma.tenantMembership.count()).resolves.toBe(0);
+      await expect(
+        ctx.prisma.user.update({ where: { id: user.id }, data: { profileId: adminGlobal.id } }),
+      ).resolves.toMatchObject({ id: user.id });
+      await expect(ctx.prisma.tenantMembership.count()).resolves.toBe(0);
+    } finally {
+      // Os casos seguintes contam com ela: o `cleanDatabase` preserva a
+      // administradora, e este caso é o único que a apaga.
+      await garantirAdministradora();
+    }
+  });
+
+  it('8b. administradora sem perfil gerente: promover não vincula e não falha', async () => {
+    await cleanDatabase(ctx.prisma);
+    const administradora = await garantirAdministradora();
+    await ctx.prisma.profile.delete({ where: { id: await perfilDa(administradora, 'gerente') } });
+    try {
+      const adminGlobal = await ctx.prisma.profile.create({
+        data: { slug: 'admin', name: 'Administrador', isAdmin: true },
+      });
+      const user = await criarUser('sem-gerente@acme.dev');
+
+      await expect(
+        ctx.prisma.user.update({ where: { id: user.id }, data: { profileId: adminGlobal.id } }),
+      ).resolves.toMatchObject({ id: user.id });
+      await expect(ctx.prisma.tenantMembership.count()).resolves.toBe(0);
+    } finally {
+      await garantirTrioDa(administradora);
+    }
   });
 
   it('9. a administradora é única: o segundo INSERT true viola o índice', async () => {
@@ -979,6 +1041,37 @@ describe('A empresa administradora e o perfil obrigatório (2026-12-14)', () => 
       await ctx.prisma.$executeRawUnsafe(
         'ALTER TABLE users ENABLE TRIGGER users_vincula_administrador_do_sistema',
       );
+    }
+  });
+
+  it('10b. o backfill recusa um slug sistema que não é administradora', async () => {
+    await cleanDatabase(ctx.prisma);
+    // Sem administradora (o `cleanDatabase` preserva a que existe, então é
+    // preciso apagá-la) e com o `slug` ocupado por uma empresa comum: o
+    // backfill não tem como criar a sua, e falhar é melhor do que migrar
+    // metade.
+    const administradora = await garantirAdministradora();
+    await ctx.prisma.tenant.delete({ where: { id: administradora } });
+    const falsa = await ctx.prisma.tenant.create({ data: { name: 'Falsa', slug: 'sistema' } });
+    try {
+      const sql = await readFile(CAMINHO_DO_BACKFILL, 'utf8');
+      await expect(ctx.prisma.$executeRawUnsafe(sql)).rejects.toThrow(/slug sistema/);
+    } finally {
+      await ctx.prisma.tenant.delete({ where: { id: falsa.id } });
+      await garantirAdministradora();
+    }
+  });
+
+  it('10c. o backfill falha quando a administradora ficou sem o trio', async () => {
+    await cleanDatabase(ctx.prisma);
+    const administradora = await garantirAdministradora();
+    await ctx.prisma.profile.delete({ where: { id: await perfilDa(administradora, 'gerente') } });
+    try {
+      // Sem a guarda, os passos 4 e 6 vinculariam zero linhas em silêncio.
+      const sql = await readFile(CAMINHO_DO_BACKFILL, 'utf8');
+      await expect(ctx.prisma.$executeRawUnsafe(sql)).rejects.toThrow(/administradora sem o trio/);
+    } finally {
+      await garantirTrioDa(administradora);
     }
   });
 

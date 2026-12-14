@@ -121,6 +121,14 @@ DECLARE
   v_empresa uuid;
   v_gerente uuid;
 BEGIN
+  -- `save` lista `profile_id` em TODA escrita de usuário: sem esta guarda,
+  -- renomear ou trocar o e-mail de um admin do sistema pagaria a consulta e o
+  -- upsert de novo, e um `UPDATE` que repete o mesmo perfil re-promoveria
+  -- quem foi rebaixado de propósito.
+  IF TG_OP = 'UPDATE' AND NEW.profile_id IS NOT DISTINCT FROM OLD.profile_id THEN
+    RETURN NULL;
+  END IF;
+
   IF NEW.deleted_at IS NOT NULL OR NEW.profile_id IS NULL THEN
     RETURN NULL;
   END IF;

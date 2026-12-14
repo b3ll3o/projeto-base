@@ -77,6 +77,15 @@ BEGIN
     ON CONFLICT DO NOTHING;
   END IF;
 
+  -- Sem o `funcionario` e o `gerente` da administradora, os passos 4 e 6
+  -- vinculariam ZERO linhas em silêncio (o `CROSS JOIN LATERAL` sobre nada
+  -- não é erro), e a migration seguinte só acusa `profile_id IS NULL` — não
+  -- usuário solto. Falhar aqui é melhor do que migrar metade.
+  IF NOT EXISTS (SELECT 1 FROM profiles WHERE tenant_id = v_empresa AND slug = 'funcionario')
+     OR NOT EXISTS (SELECT 1 FROM profiles WHERE tenant_id = v_empresa AND slug = 'gerente') THEN
+    RAISE EXCEPTION 'administradora sem o trio de perfis: o backfill nao pode vincular ninguem';
+  END IF;
+
   -- 4. Quem não tem membership nenhuma e não está apagado entra na
   -- administradora como `member`/`funcionario`.
   INSERT INTO tenant_memberships (id, user_id, tenant_id, role, profile_id, created_at, updated_at, version)
