@@ -115,7 +115,7 @@ despachados para um `console.log`.
 
 | Evento | O que acontece |
 |---|---|
-| PR **aberto** / **reaberto** / **sincronizado** sem revisão publicada | o workflow `pr-review.yml` roda o gate → **vermelho** (não há revisão ainda) |
+| PR **aberto** / **reaberto** / **sincronizado** / **pronto para revisão** (`ready_for_review`) sem revisão publicada | o workflow `pr-review.yml` roda o gate → **vermelho** (não há revisão ainda) |
 | **Review submetida** (`pull_request_review`) | o workflow roda de novo → **verde** se o marcador estiver lá |
 | Branch avançou depois da revisão | o gate roda no SHA novo → **verde** se o marcador continua lá (MEDIDO 2026-12-15, #224 e #223: o gate lê o marcador, não o SHA) |
 
