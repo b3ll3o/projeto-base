@@ -1,7 +1,7 @@
 {
   "_nota": "As majors que existem no registro e NAO sobem agora. Cada uma tem motivo. O gate check-dependency-freshness le este arquivo e reprova quando uma pendencia envelhece (o pacote saiu do workspace, ou a faixa ja permite a major).",
   "medidoEm": "2026-11-30",
-  "total": 18,
+  "total": 17,
   "pendencias": [
     {
       "pacote": "@eslint/js",
@@ -97,14 +97,6 @@
       "majorAtual": 15,
       "majorNova": 16,
       "motivo": "breaking change de framework: o CSP com nonce, o middleware e as rotas do #143 dependem do contrato do next 15",
-      "declaradaEm": "2026-11-09"
-    },
-    {
-      "pacote": "pino-pretty",
-      "faixaAtual": "^11.3.0",
-      "majorAtual": 11,
-      "majorNova": 13,
-      "motivo": "breaking de API de logging: o formatador do pino-http usa as opcoes do pino-pretty v11",
       "declaradaEm": "2026-11-09"
     },
     {
