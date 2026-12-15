@@ -64,6 +64,15 @@ O trigger **nunca levanta exceção**: `save` lista `profile_id` em toda escrita
 de usuário, e um `RAISE` viraria lockout de conta. Sem empresa administradora
 ou sem `gerente`, ele não vincula.
 
+**Quem deixa de ser admin do sistema sai da empresa administradora.** O mesmo
+trigger remove o vínculo de `gerente` quando o perfil global deixa de ser
+`is_admin` (migration `20261214000003`, aditiva). Sem o ramo da demissão, o
+ex-admin continuaria `gerente` da empresa que administra o sistema, e o login —
+que para quem não é admin global escolhe a primeira empresa da lista — o
+levaria para lá com `isAdmin` no escopo dela. A conta continua; sem empresa, o
+login a leva a criar uma. Só sai o vínculo com a forma que a promoção cria
+(`role = 'gerente'` e o perfil `gerente` da administradora).
+
 ### 3. A API recusa "sem perfil" dentro da empresa
 
 `PUT /admin/users/:id/profile` **com `X-Tenant-Id`** e `profileId` nulo ou
@@ -82,8 +91,6 @@ não oferece "— sem perfil —"; no escopo do sistema continua oferecendo.
   produto): o login leva a `/empresa/nova`. A regra vale para todo dado
   existente e para todo caminho com destino.
 - **`users.profile_id`** (perfil global) continua anulável.
-- **Quem deixa de ser admin do sistema mantém o vínculo** na empresa
-  administradora: o trigger só vincula, não desvincula.
 - **A empresa administradora não pode ser apagada** por caminho da aplicação —
   nada no produto apaga empresa.
 
@@ -104,6 +111,7 @@ não oferece "— sem perfil —"; no escopo do sistema continua oferecendo.
 - [`apps/api/prisma/migrations/20261214000000_empresa_administradora_do_sistema_coluna/`](../../apps/api/prisma/migrations/20261214000000_empresa_administradora_do_sistema_coluna/)
 - [`apps/api/prisma/migrations/20261214000001_empresa_administradora_do_sistema_backfill/`](../../apps/api/prisma/migrations/20261214000001_empresa_administradora_do_sistema_backfill/)
 - [`apps/api/prisma/migrations/20261214000002_membership_perfil_obrigatorio/`](../../apps/api/prisma/migrations/20261214000002_membership_perfil_obrigatorio/)
+- [`apps/api/prisma/migrations/20261214000003_demissao_desvincula_administrador/`](../../apps/api/prisma/migrations/20261214000003_demissao_desvincula_administrador/)
 - [`docs/api/profiles.md`](../api/profiles.md) — o contrato do `PUT`.
 
 ---

@@ -941,6 +941,76 @@ describe('A empresa administradora e o perfil obrigatório (2026-12-14)', () => 
     }
   });
 
+  it('8c. rebaixar um admin global remove o vínculo de gerente na administradora', async () => {
+    await cleanDatabase(ctx.prisma);
+    const administradora = await garantirAdministradora();
+    const adminGlobal = await ctx.prisma.profile.create({
+      data: { slug: 'admin', name: 'Administrador', isAdmin: true },
+    });
+    const viewerGlobal = await ctx.prisma.profile.create({
+      data: { slug: 'viewer', name: 'Visualizador' },
+    });
+
+    // Rebaixado para um perfil global sem `is_admin`, e depois para nenhum.
+    for (const [email, novoPerfil] of [
+      ['rebaixado@acme.dev', viewerGlobal.id],
+      ['sem-perfil@acme.dev', null],
+    ] as const) {
+      const user = await criarUser(email, { profileId: adminGlobal.id });
+      await expect(
+        ctx.prisma.tenantMembership.count({ where: { userId: user.id, tenantId: administradora } }),
+      ).resolves.toBe(1);
+
+      await ctx.prisma.user.update({ where: { id: user.id }, data: { profileId: novoPerfil } });
+
+      // Sem o vínculo, a pessoa volta a ser uma conta comum (o login a leva a
+      // criar empresa) — e a CONTA continua lá.
+      await expect(ctx.prisma.tenantMembership.count({ where: { userId: user.id } })).resolves.toBe(
+        0,
+      );
+      await expect(ctx.prisma.user.findUnique({ where: { id: user.id } })).resolves.toMatchObject({
+        profileId: novoPerfil,
+      });
+    }
+  });
+
+  it('8d. quem não era admin global não perde vínculo ao trocar de perfil global', async () => {
+    await cleanDatabase(ctx.prisma);
+    const administradora = await garantirAdministradora();
+    const viewerGlobal = await ctx.prisma.profile.create({
+      data: { slug: 'viewer', name: 'Visualizador' },
+    });
+    const user = await criarUser('funcionario-da-administradora@acme.dev');
+    await criarMembership(
+      user.id,
+      administradora,
+      'member',
+      await perfilDa(administradora, 'funcionario'),
+    );
+
+    await ctx.prisma.user.update({ where: { id: user.id }, data: { profileId: viewerGlobal.id } });
+
+    await expect(
+      ctx.prisma.tenantMembership.count({ where: { userId: user.id, tenantId: administradora } }),
+    ).resolves.toBe(1);
+  });
+
+  it('8e. trocar de um perfil global admin para outro perfil global admin mantém o vínculo', async () => {
+    await cleanDatabase(ctx.prisma);
+    const administradora = await garantirAdministradora();
+    const [adminA, adminB] = await Promise.all([
+      ctx.prisma.profile.create({ data: { slug: 'admin-a', name: 'Admin A', isAdmin: true } }),
+      ctx.prisma.profile.create({ data: { slug: 'admin-b', name: 'Admin B', isAdmin: true } }),
+    ]);
+    const user = await criarUser('troca-de-admin@acme.dev', { profileId: adminA.id });
+
+    await ctx.prisma.user.update({ where: { id: user.id }, data: { profileId: adminB.id } });
+
+    await expect(
+      ctx.prisma.tenantMembership.count({ where: { userId: user.id, tenantId: administradora } }),
+    ).resolves.toBe(1);
+  });
+
   it('9. a administradora é única: o segundo INSERT true viola o índice', async () => {
     await cleanDatabase(ctx.prisma);
     await garantirAdministradora();
