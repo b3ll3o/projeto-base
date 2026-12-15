@@ -40,7 +40,7 @@ pendência envelheceu: '@eslint/js' está em '^10.0.1' (major 10) e a pendência
 '.tooling/scripts/ci/dependencias-major-pendentes.json' diz que a major 10 NÃO sobe agora.
 ```
 
-O gate **exige** a pendência enquanto a major não sobe (`check-dependency-freshness.ts:317`:
+O gate **exige** a pendência enquanto a major não sobe (`check-dependency-freshness.ts:319`:
 "major não declarada … Ou declare a pendência com o motivo, ou suba a major"). Um PR de
 major que a pendência declara **não pode** ficar verde sozinho: ou a major sobe **com** a
 remoção da pendência, ou o PR fecha.
