@@ -279,6 +279,12 @@ export async function cleanDatabase(prisma: PrismaClient): Promise<void> {
   // um profile ainda referenciado por um usuário rebenta; apagando as users
   // primeiro não existe referência pendente. As `authorizations` caem por
   // cascade (`Profile` → `Authorization` é `onDelete: Cascade`).
-  await prisma.profile.deleteMany({});
-  await prisma.tenant.deleteMany({});
+  // pt-BR (2026-12-14, plano `usuario-sempre-em-empresa`): a empresa que
+  // administra o sistema e o trio dela NÃO são dado de teste — são parte do
+  // schema, e elas nascem na migration de dados. Todo spec passa a ter o
+  // mesmo estado de produção, e a trigger de `users` tem o que vincular.
+  await prisma.profile.deleteMany({
+    where: { NOT: { tenant: { administradoraDoSistema: true } } },
+  });
+  await prisma.tenant.deleteMany({ where: { administradoraDoSistema: false } });
 }

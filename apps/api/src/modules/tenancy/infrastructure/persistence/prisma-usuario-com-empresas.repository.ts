@@ -83,8 +83,8 @@ export class PrismaUsuarioComEmpresasRepository implements UsuarioComEmpresasRep
             orderBy: [{ tenant: { name: 'asc' } }, { id: 'asc' }],
             select: {
               role: true,
+              profileId: true,
               tenant: { select: { id: true, name: true, slug: true } },
-              profile: { select: { slug: true, tenantId: true } },
             },
           },
         },
@@ -93,6 +93,17 @@ export class PrismaUsuarioComEmpresasRepository implements UsuarioComEmpresasRep
       // `null` = a pessoa não existe NO ESCOPO PEDIDO (não existe, foi apagada,
       // ou não é membro da empresa do escopo). É resposta, não defeito.
       if (usuario === null) return null;
+
+      // ⚠️ O perfil vem numa SEGUNDA query, e não no `select` da membership:
+      // com a relação OBRIGATÓRIA (`profile_id` NOT NULL), o Prisma LANÇA
+      // "Field profile is required to return data, got 'null' instead" quando a
+      // RLS esconde o perfil de outra empresa — e o contrato é `perfil: null`,
+      // não 500. Um `findMany` devolve só o que a policy deixa ver.
+      const perfis = await tx.profile.findMany({
+        where: { id: { in: usuario.memberships.map((membership) => membership.profileId) } },
+        select: { id: true, slug: true, tenantId: true },
+      });
+      const perfilPorId = new Map(perfis.map((perfil) => [perfil.id, perfil]));
 
       return {
         id: usuario.id,
@@ -107,7 +118,7 @@ export class PrismaUsuarioComEmpresasRepository implements UsuarioComEmpresasRep
           // `domain/perfil-efetivo.ts`: um `profile_id` apontando para o perfil
           // de OUTRA empresa não resolve perfil nenhum, e a tela mostraria um
           // perfil que a API não resolve para aquela empresa.
-          perfil: slugEfetivo(membership.profile, membership.tenant.id),
+          perfil: slugEfetivo(perfilPorId.get(membership.profileId) ?? null, membership.tenant.id),
         })),
       };
     });

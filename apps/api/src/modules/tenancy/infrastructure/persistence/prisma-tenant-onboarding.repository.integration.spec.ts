@@ -233,10 +233,20 @@ describe('PrismaTenantOnboardingRepository — entrada na empresa (Fase 5)', () 
       repo.provisionarEmpresaPropria(u, { nome: 'ACME', slug: 'acme' }),
     ).rejects.toBeInstanceOf(EmpresaJaExisteException);
 
-    expect(await ctx.prisma.tenant.count()).toBe(1);
+    // As contagens medem o que o TESTE criou: a administradora do sistema e o
+    // trio dela são parte do schema e sobrevivem ao `cleanDatabase`.
+    expect(await ctx.prisma.tenant.count({ where: { administradoraDoSistema: false } })).toBe(1);
     expect(await ctx.prisma.user.count({ where: { id: u.id } })).toBe(0);
-    expect(await ctx.prisma.profile.count()).toBe(0);
-    expect(await ctx.prisma.tenantMembership.count()).toBe(0);
+    expect(
+      await ctx.prisma.profile.count({
+        where: { NOT: { tenant: { administradoraDoSistema: true } } },
+      }),
+    ).toBe(0);
+    expect(
+      await ctx.prisma.tenantMembership.count({
+        where: { tenant: { administradoraDoSistema: false } },
+      }),
+    ).toBe(0);
   });
 
   // pt-BR (Fase 5, revisão): ESTE é o teste que sustenta a transação, e o
@@ -287,10 +297,24 @@ describe('PrismaTenantOnboardingRepository — entrada na empresa (Fase 5)', () 
     // membership órfã — o estado "conta sem empresa / perfil sem dono" que o
     // cabeçalho deste arquivo diz que a transação impede. `authorization` é
     // a assertion mais afiada: são 7 linhas que nenhuma das outras mede.
-    expect(await ctx.prisma.tenant.count()).toBe(0);
-    expect(await ctx.prisma.profile.count()).toBe(0);
-    expect(await ctx.prisma.authorization.count()).toBe(0);
-    expect(await ctx.prisma.tenantMembership.count()).toBe(0);
+    // (2026-12-14) Fora a administradora do sistema, que é parte do schema: as
+    // contagens medem o que a transação que falhou poderia ter deixado.
+    expect(await ctx.prisma.tenant.count({ where: { administradoraDoSistema: false } })).toBe(0);
+    expect(
+      await ctx.prisma.profile.count({
+        where: { NOT: { tenant: { administradoraDoSistema: true } } },
+      }),
+    ).toBe(0);
+    expect(
+      await ctx.prisma.authorization.count({
+        where: { profile: { NOT: { tenant: { administradoraDoSistema: true } } } },
+      }),
+    ).toBe(0);
+    expect(
+      await ctx.prisma.tenantMembership.count({
+        where: { tenant: { administradoraDoSistema: false } },
+      }),
+    ).toBe(0);
     // A conta preexistente é de outra pessoa e não pode ser tocada.
     expect(await ctx.prisma.user.count()).toBe(1);
   });
@@ -315,6 +339,12 @@ describe('PrismaTenantOnboardingRepository — entrada na empresa (Fase 5)', () 
     const u = usuario(email);
     await repo.provisionarEmpresaPropria(u, { nome: slug, slug });
     return { dono: u, tenant: await ctx.prisma.tenant.findUniqueOrThrow({ where: { slug } }) };
+  }
+
+  /** O id de um perfil do trio da empresa — o `funcionario` é o padrão de quem entra. */
+  async function perfilDa(tenantId: string, slug: string): Promise<string> {
+    const p = await ctx.prisma.profile.findFirstOrThrow({ where: { tenantId, slug } });
+    return p.id;
   }
 
   it('o convite emitido volta pelo token, e não por (empresa, email)', async () => {
@@ -566,7 +596,7 @@ describe('PrismaTenantOnboardingRepository — entrada na empresa (Fase 5)', () 
 
   // ───────────────────────── aceite ─────────────────────────
 
-  it('o aceite cria a membership SEM perfil e marca o convite como usado', async () => {
+  it('o aceite cria a membership com o perfil `funcionario` e marca o convite como usado', async () => {
     await cleanDatabase(ctx.prisma);
     const { tenant } = await empresaComDono('acme', 'dono@acme.dev');
     await repo.emitirConvite({
@@ -595,10 +625,11 @@ describe('PrismaTenantOnboardingRepository — entrada na empresa (Fase 5)', () 
     const membership = await ctx.prisma.tenantMembership.findUniqueOrThrow({
       where: { userId_tenantId: { userId: ana.id, tenantId: tenant.id } },
     });
-    // `profile_id` NULL: quem entra por convite não tem perfil até o admin da
-    // empresa atribuir. A Fase 4 já mediu que NULL resolve para zero permissões.
+    // (2026-12-14) Quem entra por convite não fica sem perfil: o
+    // `criar_membership` resolve o `funcionario` da empresa quando o perfil
+    // não vem — e a coluna é NOT NULL.
     expect(membership.role).toBe('member');
-    expect(membership.profileId).toBeNull();
+    expect(membership.profileId).toBe(await perfilDa(tenant.id, 'funcionario'));
 
     const usado = await repo.buscarConvitePorHash(hash('secreto'));
     expect(usado?.acceptedAt).toBeInstanceOf(Date);
@@ -685,7 +716,8 @@ describe('PrismaTenantOnboardingRepository — entrada na empresa (Fase 5)', () 
       where: { userId_tenantId: { userId: ana.id, tenantId: tenant.id } },
     });
     expect(membership.role).toBe('gerente');
-    expect(membership.profileId).toBeNull();
+    // O PAPEL é o do convite; o PERFIL é o padrão de quem entra (`funcionario`).
+    expect(membership.profileId).toBe(await perfilDa(tenant.id, 'funcionario'));
   });
 
   it('aceitar o MESMO convite duas vezes falha e não duplica membership', async () => {
@@ -729,7 +761,7 @@ describe('PrismaTenantOnboardingRepository — entrada na empresa (Fase 5)', () 
     ).toBe(1);
   });
 
-  it('a membership criada por convite NÃO herda perfil de empresa nenhuma', async () => {
+  it('a membership criada por convite NÃO herda o perfil do dono', async () => {
     await cleanDatabase(ctx.prisma);
     const { tenant } = await empresaComDono('acme', 'dono@acme.dev');
     await repo.emitirConvite({
@@ -755,7 +787,12 @@ describe('PrismaTenantOnboardingRepository — entrada na empresa (Fase 5)', () 
       tokenHash: convite!.tokenHash,
     });
 
-    expect(await memberships.findProfileId(ana.id, tenant.id)).toBeNull();
+    // (2026-12-14) O perfil é o `funcionario` da empresa — e não o `gerente`
+    // de quem convidou: o aceite não promove ninguém.
+    await expect(memberships.findProfileId(ana.id, tenant.id)).resolves.toBe(
+      await perfilDa(tenant.id, 'funcionario'),
+    );
+    expect(await perfilDa(tenant.id, 'funcionario')).not.toBe(await perfilDa(tenant.id, 'gerente'));
   });
 
   // ───────────────────────── conta nova por convite ─────────────────────────
@@ -790,7 +827,7 @@ describe('PrismaTenantOnboardingRepository — entrada na empresa (Fase 5)', () 
       where: { userId_tenantId: { userId: id, tenantId: tenant.id } },
     });
     expect(membership.role).toBe('member');
-    expect(membership.profileId).toBeNull();
+    expect(membership.profileId).toBe(await perfilDa(tenant.id, 'funcionario'));
     expect((await repo.buscarConvitePorHash(hash('secreto')))?.acceptedAt).toBeInstanceOf(Date);
   });
 
@@ -999,10 +1036,23 @@ describe('PrismaTenantOnboardingRepository — entrada na empresa (Fase 5)', () 
         repo.abrirEmpresaParaUsuario(u.id, { nome: 'ACME', slug: 'acme' }),
       ).rejects.toBeInstanceOf(EmpresaJaExisteException);
 
-      expect(await ctx.prisma.tenant.count()).toBe(1);
-      expect(await ctx.prisma.profile.count()).toBe(0);
-      expect(await ctx.prisma.authorization.count()).toBe(0);
-      expect(await ctx.prisma.tenantMembership.count()).toBe(0);
+      // Fora a administradora do sistema, que é parte do schema.
+      expect(await ctx.prisma.tenant.count({ where: { administradoraDoSistema: false } })).toBe(1);
+      expect(
+        await ctx.prisma.profile.count({
+          where: { NOT: { tenant: { administradoraDoSistema: true } } },
+        }),
+      ).toBe(0);
+      expect(
+        await ctx.prisma.authorization.count({
+          where: { profile: { NOT: { tenant: { administradoraDoSistema: true } } } },
+        }),
+      ).toBe(0);
+      expect(
+        await ctx.prisma.tenantMembership.count({
+          where: { tenant: { administradoraDoSistema: false } },
+        }),
+      ).toBe(0);
     });
 
     it('conclui sob a sessão da APLICAÇÃO (as policies valem)', async () => {

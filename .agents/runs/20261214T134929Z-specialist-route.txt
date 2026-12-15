@@ -1,0 +1,5 @@
+
+> @repo/review-router-tooling@0.1.0 specialist:route /home/leo/Documentos/projetos/base/tooling/scripts
+> tsx specialist-router.ts "--demand=/tmp/demanda.txt" "--paths=/tmp/paths.txt" "--matrix=/home/leo/Documentos/projetos/base/.agents/specs/conventions/specialist-routing.md" "--output=/home/leo/Documentos/projetos/base/.agents/runs/20261214T134929Z-specialist-route.yaml"
+
+exit=0

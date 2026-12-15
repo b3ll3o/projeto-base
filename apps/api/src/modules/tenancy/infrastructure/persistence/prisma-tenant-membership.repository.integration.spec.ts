@@ -92,7 +92,7 @@ describe('PrismaTenantMembershipRepository.atribuirPerfil — Postgres (Fase 6)'
 
   it('grava o perfil na membership DAQUELA empresa e a leitura devolve esse id', async () => {
     const { pessoa, acme, globex } = await cenarioDuasEmpresas();
-    const outro = await criarPerfil(acme, 'operador-acme');
+    const outro = await criarPerfil(acme, 'coordenador-acme');
 
     await expect(repo.atribuirPerfil(pessoa, acme, outro)).resolves.toBe(true);
 
@@ -121,23 +121,6 @@ describe('PrismaTenantMembershipRepository.atribuirPerfil — Postgres (Fase 6)'
     await expect(repo.findProfileId(pessoa, acme)).resolves.toBe(adminGlobal);
   });
 
-  // O erro que o unitário SÓ pode comentar: `profile` é relação to-one
-  // anulável, então `profile: { OR: [...] }` não casa com `profileId === null`.
-  // Aqui o fato é medido — a remoção tem de funcionar, e é o que a pessoa usa
-  // para devolver alguém a zero permissões dentro da empresa.
-  it('REMOVER (profileId null) funciona de verdade — o filtro de dona não pode virar no-op', async () => {
-    const { pessoa, acme } = await cenarioDuasEmpresas();
-
-    await expect(repo.atribuirPerfil(pessoa, acme, null)).resolves.toBe(true);
-
-    const linha = await ctx.prisma.tenantMembership.findFirst({
-      where: { userId: pessoa, tenantId: acme },
-      select: { profileId: true },
-    });
-    expect(linha?.profileId).toBeNull();
-    await expect(repo.findProfileId(pessoa, acme)).resolves.toBeNull();
-  });
-
   it('pessoa que não é membro da empresa: false, e nenhuma linha criada', async () => {
     const { acme } = await cenarioDuasEmpresas();
     const stranger = await criarConta('ninguem@acme.dev');
@@ -154,16 +137,17 @@ describe('PrismaTenantMembershipRepository.atribuirPerfil — Postgres (Fase 6)'
     const alvo = await criarConta('saindo@acme.dev');
     const gestor = await criarPerfil(acme, 'operador-acme');
     await ctx.prisma.tenantMembership.create({
-      data: { userId: alvo, tenantId: acme, role: 'member', profileId: null },
+      data: { userId: alvo, tenantId: acme, role: 'member', profileId: gestor },
     });
     await ctx.prisma.user.update({ where: { id: alvo }, data: { deletedAt: AGORA } });
 
-    await expect(repo.atribuirPerfil(alvo, acme, gestor)).resolves.toBe(false);
+    const outro = await criarPerfil(acme, 'coordenador-acme');
+    await expect(repo.atribuirPerfil(alvo, acme, outro)).resolves.toBe(false);
     const linha = await ctx.prisma.tenantMembership.findFirst({
       where: { userId: alvo, tenantId: acme },
       select: { profileId: true },
     });
-    expect(linha?.profileId).toBeNull();
+    expect(linha?.profileId).toBe(gestor);
   });
 
   // ─────────── a ORDEM da lista de empresas ───────────
@@ -220,39 +204,6 @@ describe('PrismaTenantMembershipRepository.atribuirPerfil — Postgres (Fase 6)'
     const empresas = await repo.listarEmpresasDoUsuario(pessoa);
 
     expect(empresas.map((empresa) => empresa.slug)).toEqual(['recente', 'antiga']);
-  });
-
-  it('a membership SEM perfil efetivo vai para o FIM, mesmo sendo a mais recente', async () => {
-    // ⚠️ Quem ainda não recebeu perfil não pode fazer nada na empresa, e o
-    // funil não pode levá-lo para lá. A data sozinha colocaria a empresa
-    // vazia na frente — que é a origem do 403 sem causa nomeada.
-    await cleanDatabase(ctx.prisma);
-    const pessoa = await criarConta('ana@acme.dev');
-    const comPerfil = await criarEmpresa('com-perfil');
-    const semPerfil = await criarEmpresa('sem-perfil');
-    const perfil = await criarPerfil(comPerfil, 'coordenador');
-    await ctx.prisma.tenantMembership.create({
-      data: {
-        userId: pessoa,
-        tenantId: comPerfil,
-        role: 'gerente',
-        profileId: perfil,
-        createdAt: new Date('2026-01-01T00:00:00.000Z'),
-      },
-    });
-    await ctx.prisma.tenantMembership.create({
-      data: {
-        userId: pessoa,
-        tenantId: semPerfil,
-        role: 'member',
-        profileId: null,
-        createdAt: new Date('2026-06-01T00:00:00.000Z'),
-      },
-    });
-
-    const empresas = await repo.listarEmpresasDoUsuario(pessoa);
-
-    expect(empresas.map((empresa) => empresa.slug)).toEqual(['com-perfil', 'sem-perfil']);
   });
 
   it('a membership apontada para o perfil de OUTRA empresa vai para o FIM', async () => {

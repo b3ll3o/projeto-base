@@ -200,6 +200,7 @@ a API compara expectedVersion com a linha:
 
 `tenant_memberships` é a **credencial** que a RLS de `users` mede — quem pode
 escrever nela fabrica autorização. A trava é uma função assinada ([`./seguranca.md`](./seguranca.md) §1).
+O `profile_id` é `NOT NULL` (a função resolve o `funcionario` quando o perfil não vem) e `tenants.administradora_do_sistema` marca a empresa de que o admin do sistema é gerente ([ADR-0015](../adr/0015-toda-pessoa-em-empresa-com-perfil.md)).
 
 ---
 
@@ -295,4 +296,4 @@ encurtar).
 ---
 
 **Mantido por:** projeto-base contributors
-**Versão do documento:** 1.0.0
+**Versão do documento:** 1.1.0

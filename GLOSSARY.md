@@ -17,12 +17,13 @@
 
 | Termo | Definição | Onde aparece |
 |---|---|---|
-| **Conta** (`user`) | Identidade **global** da pessoa. Login resolve por `users.email`, que é `UNIQUE`; a conta não pertence a uma empresa. | `model User` em [`apps/api/prisma/schema.prisma`](./apps/api/prisma/schema.prisma) · [ADR-0004](./docs/adr/0004-tenancy-multi-empresa.md) |
+| **Conta** (`user`) | Identidade **global** da pessoa. Login resolve por `users.email`, que é `UNIQUE`; a empresa a que a pessoa pertence é a **membership**, não a conta. | `model User` em [`apps/api/prisma/schema.prisma`](./apps/api/prisma/schema.prisma) · [ADR-0004](./docs/adr/0004-tenancy-multi-empresa.md) |
 | **Empresa** (`tenant`) | A organização que os dados protegem. Tem `slug` global (é o identificador de URL). Sem soft-delete: apagar cascateia perfis, memberships e convites. | `model Tenant` em [`schema.prisma`](./apps/api/prisma/schema.prisma) · [ADR-0004](./docs/adr/0004-tenancy-multi-empresa.md) |
-| **Membership** | Vínculo entre **uma conta** e **uma empresa**, com o `role` e o perfil efetivo que a pessoa veste **naquela** empresa. Uma conta pode estar em N empresas, mas só uma vez em cada. | `model TenantMembership` em [`schema.prisma`](./apps/api/prisma/schema.prisma) · [ADR-0004](./docs/adr/0004-tenancy-multi-empresa.md) |
+| **Membership** | Vínculo entre **uma conta** e **uma empresa**, com o `role` e o perfil efetivo que a pessoa veste **naquela** empresa. Uma conta pode estar em N empresas, mas só uma vez em cada. O perfil é obrigatório: quem entra sem um recebe o `funcionario` da empresa. | `model TenantMembership` em [`schema.prisma`](./apps/api/prisma/schema.prisma) · [ADR-0004](./docs/adr/0004-tenancy-multi-empresa.md) |
 | **Perfil** (`profile`) | Agregado de permissões. `slug` imutável e `name` editável; `tenantId` nulo = perfil global. `isAdmin` é bypass total; `isSystem` protege contra delete. | `model Profile` em [`schema.prisma`](./apps/api/prisma/schema.prisma) · [ADR-0005](./docs/adr/0005-rbac-por-perfil.md) |
 | **Permissão** (`permission_key`) | A permissão que um perfil carrega. No repo é a `permission_key` da relação `authorizations` — string de pontos (`users.read`), comparada por igualdade exata, **sem hierarquia**. | [`permissions-catalog.ts`](./apps/api/src/shared/auth/permissions-catalog.ts) · `model Authorization` em [`schema.prisma`](./apps/api/prisma/schema.prisma) · [ADR-0005](./docs/adr/0005-rbac-por-perfil.md) |
 | **Administrador do sistema** | O ator que atravessa empresas: `tenantId === null` **e** `isAdmin`. O bucket de sistema **sem** `isAdmin` não administra — é o que o `viewer` global veste. | [`eh-administrador-de-sistema.ts`](./apps/api/src/shared/auth/eh-administrador-de-sistema.ts) · [ADR-0005](./docs/adr/0005-rbac-por-perfil.md) |
+| **Empresa administradora do sistema** | A única empresa com `tenants.administradora_do_sistema = true` (slug `sistema`), criada pela migration de dados. O administrador do sistema é `gerente` nela. | `model Tenant` em [`schema.prisma`](./apps/api/prisma/schema.prisma) · [ADR-0015](./docs/adr/0015-toda-pessoa-em-empresa-com-perfil.md) |
 | **Bucket de sistema** | O recorte de dados **sem empresa** — perfis globais, contas de sistema. É alcançado pela **credencial** `app_system` (`SYSTEM_DATABASE_URL`), nunca por um valor que a sessão escolhe. | [`escopo.ts`](./apps/api/src/shared/infrastructure/prisma/escopo.ts) · [ADR-0004](./docs/adr/0004-tenancy-multi-empresa.md) |
 | **Escopo de empresa** | O recorte de dados **de uma empresa**, aplicado no banco pelo GUC de sessão `app.tenant_id` e pelas policies de RLS. Rota sem escopo lê **zero linhas** — fail-closed por omissão. | [`escopo.ts`](./apps/api/src/shared/infrastructure/prisma/escopo.ts) · [`dados.md`](./docs/system-design/dados.md) · [ADR-0004](./docs/adr/0004-tenancy-multi-empresa.md) |
 | **Ator** (`ator`) | A identidade autenticada mínima que as travas leem: `userId`, `tenantId` e `isAdmin`. Vem do `req.user` publicado pelo `JwtAuthGuard`; `tenantId` ausente vira `null`, e `isAdmin` ausente vira `false`. | [`eh-administrador-de-sistema.ts`](./apps/api/src/shared/auth/eh-administrador-de-sistema.ts) |
@@ -86,4 +87,4 @@ termo sem caminho é um termo inventado.
 
 **Mantido por:** projeto-base contributors
 **Licença:** MIT
-**Versão do documento:** 1.30.0
+**Versão do documento:** 1.31.0

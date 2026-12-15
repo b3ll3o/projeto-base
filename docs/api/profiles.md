@@ -178,12 +178,18 @@ não dá `admin.audit`. O guard compara string exata — sem match, nega.
 
 ### 3.7 `PUT /admin/users/{id}/profile` — vestir um perfil
 
-Request — `{ "profileId": "0190a8b6-…" }`. `profileId: null` **limpa** o perfil
-do usuário (é o mesmo PUT; não existe DELETE para isso). Response `200`:
-`{ "ok": true }`.
+Request — `{ "profileId": "0190a8b6-…" }`. Sem `X-Tenant-Id`, `profileId: null`
+**limpa** o perfil GLOBAL do usuário (é o mesmo PUT; não existe DELETE para
+isso). Response `200`: `{ "ok": true }`.
 
 ⚠️ O corpo é validado por Zod (issue #185): `profileId` ausente é o mesmo que
-`null` (o usuário fica sem perfil), e um `profileId` que não é uuid → `400`.
+`null`, e um `profileId` que não é uuid → `400`.
+
+⚠️ (2026-12-14) **Com `X-Tenant-Id`, `profileId` nulo ou ausente → `400
+VALIDATION_ERROR`**: dentro da empresa ninguém fica sem perfil (a coluna
+`tenant_memberships.profile_id` é `NOT NULL`; quem entra por convite recebe o
+`funcionario`). Sem header, `null` continua válido — `users.profile_id` NULL é o
+estado normal de quem tem perfil só por empresa.
 
 ⚠️ **O `:id` do usuário é UUID** e o do perfil também. A comparação de
 propriedade (ninguém altera o próprio perfil dentro da empresa) normaliza

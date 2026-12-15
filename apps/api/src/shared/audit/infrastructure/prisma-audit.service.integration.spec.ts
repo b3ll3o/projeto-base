@@ -543,10 +543,18 @@ describe('PrismaAuditService (Testcontainers)', () => {
           { id: BOB, name: 'Bob', email: 'bob@globex.dev', passwordHash: HASH_REAL, version: 1 },
         ],
       });
+      const [perfilAcme, perfilGlobex] = await Promise.all([
+        ctx.prisma.profile.create({
+          data: { slug: 'funcionario', name: 'Funcionário', tenantId: ACME },
+        }),
+        ctx.prisma.profile.create({
+          data: { slug: 'funcionario', name: 'Funcionário', tenantId: GLOBEX },
+        }),
+      ]);
       await ctx.prisma.tenantMembership.createMany({
         data: [
-          { userId: ALICE, tenantId: ACME, role: 'member', profileId: null },
-          { userId: BOB, tenantId: GLOBEX, role: 'member', profileId: null },
+          { userId: ALICE, tenantId: ACME, role: 'member', profileId: perfilAcme.id },
+          { userId: BOB, tenantId: GLOBEX, role: 'member', profileId: perfilGlobex.id },
         ],
       });
       await ctx.prisma.userHistory.createMany({

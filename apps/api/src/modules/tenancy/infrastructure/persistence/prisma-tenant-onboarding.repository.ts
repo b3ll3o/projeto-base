@@ -521,8 +521,9 @@ export class PrismaTenantOnboardingRepository implements TenantOnboardingPort {
           // `role` da entrada transformaria o aceite em escalada — qualquer um
           // com um token próprio criaria o próprio gerente.
           atual.role,
-          // `profile_id` NULL: quem entra por convite não tem perfil até o
-          // admin da empresa atribuir (Fase 4: NULL = zero permissões).
+          // `profile_id` NULL é o ARGUMENTO, e é a função `criar_membership`
+          // que resolve o `funcionario` da empresa: quem entra por convite já
+          // entra com o perfil padrão (a coluna é NOT NULL desde 2026-12-14).
           null,
         );
       } catch (erro) {

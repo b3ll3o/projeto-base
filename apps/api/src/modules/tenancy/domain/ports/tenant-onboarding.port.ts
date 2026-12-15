@@ -157,10 +157,10 @@ export interface TenantOnboardingPort {
   /**
    * `tenant_memberships` + `invitations.accepted_at`, tudo ou nada.
    *
-   * `profile_id` fica `NULL` de propósito: quem entra por convite não tem
-   * perfil nenhum até o gerente da empresa atribuir. A Fase 4 já documentou e
-   * testado que membership sem perfil resolve para ZERO permissões — que é o
-   * estado certo para quem acabou de ser convidado.
+   * `profile_id` chega `NULL` ao banco de propósito, e é a função
+   * `criar_membership` que resolve o perfil `funcionario` DAQUELA empresa: quem
+   * entra por convite já entra com o perfil padrão (a coluna é NOT NULL desde
+   * 2026-12-14), e o gerente troca depois se quiser.
    */
   entrarPorConvite(convite: ConviteParaAceitar): Promise<void>;
 

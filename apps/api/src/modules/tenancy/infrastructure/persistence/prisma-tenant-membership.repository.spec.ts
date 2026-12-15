@@ -120,10 +120,6 @@ describe('PrismaTenantMembershipRepository.findProfileId', () => {
     };
     expect(where['userId']).toBe(USER);
     expect(where['tenantId']).toBe(ACME);
-    // Membership sem perfil atribuído não pode devolver perfil nenhum: sem isto,
-    // `profileId: null` resolveria o perfil "de sistema" e um convite aceito
-    // nasceria com privilégio.
-    expect(where['profileId']).toEqual({ not: null });
     // ⚠️ A propriedade de isolamento: o perfil tem de ser DAQUELA empresa ou
     // global. Sem este filtro, apontar `profile_id` para o perfil da vizinha
     // concede as permissões dela — e nada mais denuncia.
@@ -140,7 +136,7 @@ describe('PrismaTenantMembershipRepository.findProfileId', () => {
     await expect(repo.findProfileId(USER, ACME)).resolves.toBe(PERFIL);
   });
 
-  it('membership sem perfil (convite aceito) resolve null', async () => {
+  it('nenhuma membership que case resolve null', async () => {
     // O `findFirst` devolvendo `null` é o banco respondendo "nenhuma membership
     // casou"; o contrato é que isso vire perfil NENHUM, não perfil de sistema.
     await expect(repo.findProfileId(USER, ACME)).resolves.toBeNull();
@@ -240,19 +236,6 @@ describe('PrismaTenantMembershipRepository.atribuirPerfil', () => {
   it('conta zero = false, para o chamador recusar em vez de responder 200 à toa', async () => {
     prisma.tenantMembership.updateMany.mockResolvedValue({ count: 0 });
     await expect(repo.atribuirPerfil(USER, ACME, PERFIL)).resolves.toBe(false);
-  });
-
-  // Remover não tem perfil para conferir DONA, então o pré-acerto nem roda.
-  // Um filtro de DONA no caminho da remoção (relação to-one anulável) daria
-  // `count` 0 e a remoção viraria recusa falso — o usuário nunca consegue
-  // limpar o perfil que o próprio dono lhe deu.
-  it('remover (profileId null) dispensa o pré-acerto de DONA, senão vira recusa falsa', async () => {
-    await expect(repo.atribuirPerfil(USER, ACME, null)).resolves.toBe(true);
-    const where = whereDaUltimaEscrita();
-    expect(where).toEqual({ userId: USER, tenantId: ACME, user: { deletedAt: null } });
-    expect(where).not.toHaveProperty('profile');
-    expect(where).not.toHaveProperty('profileId');
-    expect(prisma.profile.findFirst).not.toHaveBeenCalled();
   });
 
   // O port promete que o filtro de DONA mora AQUI, e não no chamador. Sem isto,

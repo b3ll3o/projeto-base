@@ -22,10 +22,10 @@ export interface TenantMembershipRepositoryPort {
    * Os dois escopos, e por que um método só:
    *
    * - `tenantId` presente → o perfil vem da **membership** daquela empresa
-   *   (`tenant_memberships.profile_id`). É aqui que "perfil diferente por
-   *   empresa" acontece. `null` quando não há membership, ou quando a
-   *   membership ainda não tem perfil atribuído (convite aceito) — nos dois
-   *   casos o resultado é **zero permissões**, nunca um perfil de sistema.
+   *   (`tenant_memberships.profile_id`, NOT NULL desde 2026-12-14). É aqui que
+   *   "perfil diferente por empresa" acontece. `null` quando não há membership
+   *   naquela empresa, ou quando o perfil apontado é de outra — nos dois casos
+   *   o resultado é **zero permissões**, nunca um perfil de sistema.
    * - `tenantId === null` → o bucket **GLOBAL** (`users.profile_id`), que é o
    *   que existe para os perfis de sistema do seed (`tenant_id IS NULL`, D3).
    *   Usuário soft-deleted resolve `null` aqui também (fail-closed).
@@ -65,12 +65,13 @@ export interface TenantMembershipRepositoryPort {
    *
    * É a escrita que faltava desde a Fase 2: até aqui os únicos escritores eram
    * `provisionarEmpresaPropria` e `consumirEEntrar`, que gravam o `gerente` na
-   * própria transação ou `null`. Sem este método a conta criada pelo convite
-   * entrava na empresa com `profile_id` NULL — resolvido pela leitura como
-   * ZERO permissões, e a conta não podia fazer nada.
+   * própria transação. Sem este método a conta criada pelo convite entrava na
+   * empresa com `profile_id` NULL — resolvido pela leitura como ZERO
+   * permissões, e a conta não podia fazer nada.
    *
    * `profileId` é o mesmo conjunto que a LEITURA aceita: perfil da própria
-   * empresa ou global (`null` = "sem perfil", para remover).
+   * empresa ou global. Não é anulável: desde 2026-12-14 a coluna é NOT NULL e
+   * dentro da empresa ninguém fica sem perfil — remover é 400 no use case.
    *
    * ⚠️ A checagem de DONA do valor NOVO **não pode** morar no `where` de um
    * `updateMany`, e é uma armadilha de ORM, não de regra: o `where` casaria
@@ -88,7 +89,7 @@ export interface TenantMembershipRepositoryPort {
    * entregar ao cliente a existência de um perfil alheio. O status HTTP é do
    * use case.
    */
-  atribuirPerfil(userId: string, tenantId: string, profileId: string | null): Promise<boolean>;
+  atribuirPerfil(userId: string, tenantId: string, profileId: string): Promise<boolean>;
 
   /**
    * As empresas a que o usuário pertence, com o papel dele em cada uma.

@@ -13,7 +13,7 @@
 //   - listar / obterPorId / obterPorSlug
 
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { Logger } from '@nestjs/common';
+import { BadRequestException, Logger } from '@nestjs/common';
 import {
   ProfileUseCases,
   AuthorizationUseCases,
@@ -231,16 +231,12 @@ class InMemoryMembershipRepo implements TenantMembershipRepositoryPort {
   }
 
   /** Fase 6: o que o `findProfileId` devolveria depois da escrita. */
-  atribuirPerfil(userId: string, tenantId: string, profileId: string | null): Promise<boolean> {
+  atribuirPerfil(userId: string, tenantId: string, profileId: string): Promise<boolean> {
     const chave = `${tenantId}:${userId}`;
     if (!this.#membros.has(chave)) {
       return Promise.resolve(false);
     }
-    if (profileId === null) {
-      this.#porEmpresa.delete(chave);
-    } else {
-      this.#porEmpresa.set(chave, profileId);
-    }
+    this.#porEmpresa.set(chave, profileId);
     return Promise.resolve(true);
   }
 
@@ -1596,17 +1592,57 @@ describe('Fase 6 — atribuir perfil POR EMPRESA', () => {
     ).rejects.toThrow(ProfilePrivilegeEscalationException);
   });
 
-  it('R4: remover o perfil de um alvo que é admin NA EMPRESA exige admin (o lockout de B4, no bucket certo)', async () => {
+  it('R4: tirar de um alvo que é admin NA EMPRESA o perfil admin exige admin (o lockout de B4, no bucket certo)', async () => {
     const doAtor = perfilDe(ACME, ['admin.manage-users']);
     const adminDaEmpresa = perfilDe(ACME, ['admin.manage-users'], true);
+    // ⚠️ O perfil NOVO é não-admin e da empresa: `null` deixou de ser um valor
+    // aceito dentro da empresa (400), e a remoção é o MESMO lockout com outro
+    // verbo. Subconjunto do perfil do ator, senão R3 dispararia antes e o
+    // teste mediria a trava errada.
+    const comum = perfilDe(ACME, ['admin.manage-users']);
     users.prime(userComProfile(ATOR_ID, null));
     users.prime(userComProfile(ALVO_ID, null));
     memberships.prime(ATOR_ID, ACME, doAtor.id().value);
     memberships.prime(ALVO_ID, ACME, adminDaEmpresa.id().value);
 
-    await expect(uc.atribuirProfileAoUser(ALVO_ID, null, atorDaAcme())).rejects.toThrow(
-      ProfilePrivilegeEscalationException,
+    const erro = await uc.atribuirProfileAoUser(ALVO_ID, comum.id().value, atorDaAcme()).then(
+      () => null,
+      (e: unknown) => e as ProfilePrivilegeEscalationException,
     );
+    // `motivo` é o que dá DENTE: R1/R2/R3 lançam a MESMA classe.
+    expect(erro?.motivo).toBe(
+      'só um ator com isAdmin retira de um membro o profile admin da empresa',
+    );
+  });
+
+  it('dentro da empresa ninguém fica sem perfil: `null` é 400 e não chega a escrever', async () => {
+    const doAtor = perfilDe(ACME, ['admin.manage-users']);
+    const comum = perfilDe(ACME, ['users.read']);
+    users.prime(userComProfile(ATOR_ID, null));
+    users.prime(userComProfile(ALVO_ID, null));
+    memberships.prime(ATOR_ID, ACME, doAtor.id().value);
+    memberships.prime(ALVO_ID, ACME, comum.id().value);
+    const escrever = vi.spyOn(memberships, 'atribuirPerfil');
+
+    const erro = await uc.atribuirProfileAoUser(ALVO_ID, null, atorDaAcme()).then(
+      () => null,
+      (e: unknown) => e as BadRequestException,
+    );
+    expect(erro).toBeInstanceOf(BadRequestException);
+    expect(erro?.getResponse()).toEqual({
+      code: 'VALIDATION_ERROR',
+      detail: 'toda pessoa da empresa tem um perfil: informe profileId',
+    });
+    // A recusa é ANTES da escrita: um 400 que gravasse `NULL` deixaria a
+    // membership sem perfil, que é o estado que a regra proíbe.
+    expect(escrever).not.toHaveBeenCalled();
+
+    // Sem header (bucket global) `null` continua válido — é o estado normal de
+    // quem tem perfil só por empresa.
+    await expect(
+      uc.atribuirProfileAoUser(ALVO_ID, null, { userId: ATOR_ID, tenantId: null, isAdmin: true }),
+    ).resolves.toBeUndefined();
+    expect(escrever).not.toHaveBeenCalled();
   });
 
   it('R5: ninguém tira o próprio perfil na empresa — e hoje não há como readmitir gerente', async () => {

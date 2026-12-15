@@ -147,8 +147,22 @@ describe('RLS — isolamento de empresa no Postgres (Fase 9)', () => {
     return u.id;
   }
 
+  /** O `funcionario` da empresa — é o perfil que toda membership carrega. */
+  async function perfilDa(tenantId: string): Promise<string> {
+    const existente = await ctx.prisma.profile.findFirst({
+      where: { tenantId, slug: 'funcionario' },
+    });
+    if (existente !== null) return existente.id;
+    const criado = await ctx.prisma.profile.create({
+      data: { slug: 'funcionario', name: 'Funcionário', tenantId },
+    });
+    return criado.id;
+  }
+
   async function associar(userId: string, tenantId: string): Promise<void> {
-    await ctx.prisma.tenantMembership.create({ data: { userId, tenantId } });
+    await ctx.prisma.tenantMembership.create({
+      data: { userId, tenantId, profileId: await perfilDa(tenantId) },
+    });
   }
 
   /**
@@ -241,27 +255,37 @@ describe('RLS — isolamento de empresa no Postgres (Fase 9)', () => {
     `;
     expect(doDono.length).toBeGreaterThan(0);
 
-    // CONTROLE POSITIVO: uma tabela de negócio que MANTÉM os 4 verbos. Uso
-    // `tenants` e não `tenant_memberships` porque a `20261020000004` tirou o
-    // `INSERT` de `tenant_memberships` de propósito — usar aqui a tabela que o
-    // conserto mexe deixa o controle positivo preso ao conserto, e um controle
-    // positivo que falha junto com o defeito não é controle: é mais uma
-    // asserção que acusa a mesma coisa duas vezes.
+    // CONTROLE POSITIVO: uma tabela de negócio que MANTÉM os verbos de
+    // tabela. Uso `tenants` e não `tenant_memberships` porque a
+    // `20261020000004` tirou o `INSERT` de `tenant_memberships` de propósito —
+    // usar aqui a tabela que o conserto mexe deixa o controle positivo preso
+    // ao conserto, e um controle positivo que falha junto com o defeito não é
+    // controle: é mais uma asserção que acusa a mesma coisa duas vezes.
+    //
+    // ⚠️ (2026-12-14) O `UPDATE` de TABELA saiu daqui: a
+    // `20261214000000` revogou o `UPDATE` de `tenants` e concedeu só as
+    // colunas que já existiam, para que a aplicação não escreva
+    // `administradora_do_sistema`. A vista de coluna vem logo abaixo.
     const negocio = await ctx.prisma.$queryRaw<Array<{ privilege_type: string }>>`
       SELECT privilege_type FROM information_schema.table_privileges
       WHERE grantee = ${PAPEL_DE_RUNTIME} AND table_schema = 'public'
         AND table_name = 'tenants'
     `;
-    // Uma linha por tipo de privilégio — MEDIDO: 4 (DELETE, INSERT, SELECT,
-    // UPDATE). O que importa é que NÃO é zero: as tabelas de negócio seguem com
-    // o que a RLS espera, e o `REVOKE` não vazou para elas.
+    // Uma linha por tipo de privilégio — MEDIDO: 3 (DELETE, INSERT, SELECT). O
+    // que importa é que NÃO é zero: as tabelas de negócio seguem com o que a
+    // RLS espera, e o `REVOKE` não vazou para elas.
     expect(negocio.length).toBeGreaterThan(0);
-    expect(negocio.map((p) => p.privilege_type).sort()).toEqual([
-      'DELETE',
-      'INSERT',
-      'SELECT',
-      'UPDATE',
-    ]);
+    expect(negocio.map((p) => p.privilege_type).sort()).toEqual(['DELETE', 'INSERT', 'SELECT']);
+
+    const colunasDeTenant = await ctx.prisma.$queryRaw<Array<{ column_name: string }>>`
+      SELECT column_name FROM information_schema.column_privileges
+      WHERE grantee = ${PAPEL_DE_RUNTIME} AND table_schema = 'public'
+        AND table_name = 'tenants' AND privilege_type = 'UPDATE'
+      ORDER BY column_name
+    `;
+    // `administradora_do_sistema` NÃO entra: é a coluna que a aplicação não
+    // pode escrever.
+    expect(colunasDeTenant.map((c) => c.column_name)).toEqual(['name', 'updated_at', 'version']);
 
     // E o que as `20261020000004` e `20261020000005` tiraram, medido:
     // `tenant_memberships` sobrou com `SELECT` e nada mais. Se o `REVOKE` tivesse
@@ -1214,8 +1238,14 @@ describe('RLS — isolamento de empresa no Postgres (Fase 9)', () => {
     // PASSO 1: a Alice cria a membership do BRUNO na EMPRESA DELA. O
     // `user_id` é dado do cliente e o `tenant_id` é o escopo dela, que é
     // válido — `no_escopo_atual(tenant_id, false)` não tem o que reprovar.
+    // ⚠️ O `profileId` é VÁLIDO e da própria empresa: sem ele o Prisma
+    // recusaria a chamada por validação, e o `BARRADO` abaixo mediria um
+    // argumento faltando em vez da policy.
+    const perfilDaAcme = await perfilDa(acmeId);
     const subiu = await comEscopo(acmeId, (tx) =>
-      tx.tenantMembership.create({ data: { userId: bruno, tenantId: acmeId } }),
+      tx.tenantMembership.create({
+        data: { userId: bruno, tenantId: acmeId, profileId: perfilDaAcme },
+      }),
     )
       .then(() => 'SUBIU')
       .catch((e: unknown) => `BARRADO: ${(e as { code?: string }).code ?? 'erro'}`);

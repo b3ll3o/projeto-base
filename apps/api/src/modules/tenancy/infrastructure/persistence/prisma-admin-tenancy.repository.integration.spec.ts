@@ -115,7 +115,7 @@ describe('PrismaAdminTenancyRepository — o inventário do bucket de SISTEMA (P
     userId: string,
     tenantId: string,
     role: string,
-    profileId: string | null,
+    profileId: string,
   ): Promise<void> {
     await ctx.prisma.tenantMembership.create({ data: { userId, tenantId, role, profileId } });
   }
@@ -162,8 +162,15 @@ describe('PrismaAdminTenancyRepository — o inventário do bucket de SISTEMA (P
   it('devolve a empresa COM o membro, e a empresa SEM membro aparece com lista vazia', async () => {
     const { empresas } = await repo.listarInventario();
 
-    // A ordem é FUNCIONAL (a tela lista por nome), e a query a garante.
-    expect(empresas.map((e) => e.slug)).toEqual(['acme', 'globex', 'vazia']);
+    // A ordem é FUNCIONAL (a tela lista por nome), e a query a garante. A
+    // administradora do sistema (`sistema`) é parte do schema e sobrevive ao
+    // `cleanDatabase`: ela fica fora desta lista, que mede as empresas que o
+    // teste criou.
+    expect(empresas.filter((e) => e.slug !== 'sistema').map((e) => e.slug)).toEqual([
+      'acme',
+      'globex',
+      'vazia',
+    ]);
 
     const acme = empresas.find((e) => e.slug === 'acme');
     expect(acme?.membros.map((m) => m.email).sort()).toEqual([
@@ -359,7 +366,9 @@ describe('PrismaAdminTenancyRepository — o inventário do bucket de SISTEMA (P
     // devolve NENHUMA. Se as duas devolvessem o mesmo, a credencial não
     // estaria decidindo nada — e a lista do admin voltaria a depender do GUC.
     expect(noRuntime).toBe(0);
-    expect(noSistema).toBe(3);
+    // TODAS as empresas — as que o teste criou e a administradora do sistema,
+    // que a migration de dados cria e o `cleanDatabase` preserva.
+    expect(noSistema).toBe(await ctx.prisma.tenant.count());
   });
 
   it('o escopo de SISTEMA é o que ABRE a lista: com o escopo da EMPRESA, a outra não aparece', async () => {
@@ -375,6 +384,10 @@ describe('PrismaAdminTenancyRepository — o inventário do bucket de SISTEMA (P
     // Sem este par, "devolveu tudo" seria indistinguível de "a policy não
     // existe".
     const { empresas } = await repo.listarInventario();
-    expect(empresas.map((e) => e.slug)).toEqual(['acme', 'globex', 'vazia']);
+    expect(empresas.filter((e) => e.slug !== 'sistema').map((e) => e.slug)).toEqual([
+      'acme',
+      'globex',
+      'vazia',
+    ]);
   });
 });

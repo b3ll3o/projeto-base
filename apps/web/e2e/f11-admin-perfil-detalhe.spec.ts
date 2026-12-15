@@ -90,7 +90,8 @@ test.describe('F11 — Detalhe de perfil (admin)', () => {
     // Sem a empresa, quem chega por um link colado não sabe de quem é o perfil.
     await expect(page.locator('main')).toContainText('Empresa: Globex');
 
-    // O slug "gerente" é de DUAS empresas: a tela não escolhe por conta própria.
+    // O slug "gerente" é de VÁRIAS empresas (a administradora também tem um):
+    // a tela não escolhe por conta própria.
     const resposta = await page.goto(appUrl('/admin/profiles/gerente'));
     expect(resposta?.status()).toBe(404);
   });

@@ -73,12 +73,16 @@ describe('o conteúdo do email não cruza empresa', () => {
           '$argon2id$v=19$m=65536,t=3,p=4$c2FsdHNhbHRzYWx0c2FsdHNhbHQ$ZGlnZXN0ZGlnZXN0ZGlnZXN0ZGlnZXN0ZGlnZXN0',
       },
     });
+    const perfil = await ctx.prisma.profile.create({
+      data: { slug: 'gerente', name: 'Gerente', tenantId: t.id, isAdmin: true, isSystem: true },
+    });
     await ctx.prisma.tenantMembership.create({
       data: {
         userId: (await ctx.prisma.user.findFirstOrThrow({ where: { email: `dono@${slug}.com` } }))
           .id,
         tenantId: t.id,
         role: 'gerente',
+        profileId: perfil.id,
       },
     });
     return t.id;

@@ -921,7 +921,10 @@
         "parameters": [],
         "responses": {
           "200": {
-            "description": ""
+            "description": "Perfil atribuído"
+          },
+          "400": {
+            "description": "Payload inválido, ou `profileId` ausente dentro da empresa"
           }
         },
         "security": [

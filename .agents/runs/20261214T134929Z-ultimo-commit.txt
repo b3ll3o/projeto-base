@@ -1,0 +1,109 @@
+commit 212ed76536bf6758e1d249594249c1e80bcf16f7
+Author:     Leonardo Andreazzi <andreazzi-leonardo@hotmail.com>
+AuthorDate: Sat Dec 12 03:42:34 2026 -0300
+Commit:     GitHub <noreply@github.com>
+CommitDate: Sat Dec 12 03:42:34 2026 -0300
+
+    fix(infra,ci): a homologação volta sozinha e avisa quando cai (#221)
+    
+    * fix(infra,ci): a homologação volta sozinha e avisa quando cai
+    
+    O site de homologação ficou ~2 dias em 502: o `compose up -d` abortava com
+    `dependency failed to start: container projeto-base-api is unhealthy`, o `web`
+    ficava em `Created` e nada religava nem avisava.
+    
+    - `start_period` do healthcheck da `api`: 20s -> 240s (o boot medido leva
+      ~155s entre migrate e `prepara-papeis`)
+    - `worker`: `healthcheck: disable: true` — ele herdava o probe HTTP da imagem
+      da `api` e vivia `unhealthy` sem servir HTTP
+    - `infra/vps/garante-no-ar.{sh,service,timer}`: timer systemd de 1 min que
+      religa a stack na segunda falha consecutiva de health, sem disputar com um
+      deploy em curso
+    - `.github/workflows/monitor-homologacao.yml`: cron de 5 min que confere
+      `GET /login` e abre, atualiza ou fecha issue quando o site cai
+    - `deploy.yml`: retry de conexão SSH (`ConnectionAttempts=3`, `ServerAlive*`)
+    - runbook: a §3 de `deploy-vps.md` (no teto de 300 linhas) foi para o irmão
+      `deploy-vps-monitoramento.md`, com incidente, timer, monitor e diagnóstico
+    - specs de regressão do incidente em `tooling/scripts/`
+    
+    Co-Authored-By: Claude Code <noreply@anthropic.com>
+    
+    * fix(infra,ci): o deploy volta a ter destino e a recuperação da homologação só age com a stack inteira no ar
+    
+    A revisão do PR #221 achou 43 itens (1 P0, 4 ALTO, 18 MÉDIO, 20 BAIXO). Este
+    commit corrige o P0, os 4 ALTO e os 18 MÉDIO, e os BAIXO que cabiam no mesmo
+    diff; o resto fica declarado no comentário do PR.
+    
+    - `deploy.yml`: as 5 linhas de comentário no meio do `ssh … \` faziam o shell
+      engolir o resto do comando — o `ssh` rodava sem destino (exit 255) e a linha
+      seguinte virava um comando `-o …` (exit 127), só no merge em `main`. Medido com
+      o trecho real: `SSH ARGS: [-o ConnectTimeout=10]`, `exit=127`; `bash -n` não
+      acusa. O comentário foi para antes do comando
+    - `check-workflow-run-continuation` (gate novo): reprova comentário dentro de
+      continuação por `\` em bloco `run:` de workflow — o instrumento da classe que
+      deixou o P0 passar (regra sem instrumento é defeito)
+    - `garante-no-ar.sh`:
+      - sucesso exige `web` E `api` no ar (o `/api/health` do web responde 200 sem
+        consultar a api), e sai ≠ 0 sem remover o marcador quando a api não volta
+      - api em `starting` só espera o health do Docker: reiniciar durante o boot
+        zera o relógio e ela nunca chega ao ar; container ausente vira `up -d api`
+      - `up -d --no-deps web` no lugar de `timeout 180 … up -d web` (180 s era menor
+        que a janela de ~270 s da api)
+      - lock `flock` que o deploy segura (receita no §5.2 do runbook), com o `pgrep`
+        como defesa secundária
+      - marcador por serviço (falha do web seguida de uma da api não são
+        consecutivas) e saída checada em `restart api`, `up -d web` e `restart web`
+    - `garante-no-ar.service`: `NoNewPrivileges`, `PrivateTmp`, `ProtectHome`,
+      `ProtectSystem=full`; comentário do pior caso refeito (~750 s)
+    - `monitor-homologacao.yml`: `--retry 2 --retry-delay 5`, stderr do curl no
+      corpo da issue, só issues do próprio monitor (`--author`), e sem comentário a
+      cada tick — issue aberta já é o estado
+    - specs: espera da api com dente (stub de `curl` com estado), ordem
+      `restart api` → `up -d web`, `--env-file` e `-f <override>` em toda chamada ao
+      compose, defaults sem env, units systemd, `start_period` fixo em 240 e
+      `depends_on` sem exigir `api` como primeira chave; `fileParallelism: false`
+      nos specs de compose (os dois apagavam o mesmo `.env.production` em paralelo)
+    - runbook: o que mudou no script, comandos copiáveis, `ssh deployer@vps`, o
+      dispatch só depois do merge, e a legenda ⏳ pendente; `REDIS_URL` já foi
+      aplicada na VPS em 2026-12-11 e o que falta é o `SMTP_*`
+    - docs: `monitor-homologacao.yml` no inventário de `STACK.md`, os dois mapas por
+      ambiente alcançam o runbook novo, e a tabela do `runbook-specialist` re-medida
+      (6 arquivos)
+    
+    Co-Authored-By: Claude Code <noreply@anthropic.com>
+    
+    * fix(infra,ci): o monitor retenta de verdade e a recuperação tem teto em cada espera
+    
+    Segunda rodada de revisão (revisor independente, escopo estreito) sobre o commit
+    anterior. Cinco achados, quatro corrigidos aqui; o quinto (o lock só vale com o
+    invólucro do §5.2 instalado) já estava declarado no runbook e ficou mais
+    explícito.
+    
+    - `monitor-homologacao.yml`: MEDIDO (curl 8.5.0, servidor que responde 503 e
+      depois 200) — com `-o /dev/null` e `--retry`, o curl sai com `rc=23` e
+      `saida` vazia, sem retentar; com `-o curl-corpo.txt` retenta as 3 vezes e
+      imprime o código final. Era o oposto do que o `--retry` prometia
+    - `garante-no-ar.sh`:
+      - o laço do `starting` ganhou teto (60 × 5 s): em crash-loop o
+        `restart: unless-stopped` devolve o health para `starting` a cada restart,
+        e sem teto o systemd mataria o unit em `TimeoutStartSec` sem tocar no `web`
+      - depois do laço o estado é reavaliado: `unhealthy` (o boot falhou) vira
+        `restart api`, container ausente vira `up -d api`; `healthy` ou ainda
+        `starting` não são mexidos
+      - `timeout 180` no `up -d --no-deps web`: sem teto próprio, um pull de imagem
+        ou um daemon lento estoura o `TimeoutStartSec` no meio da remediação
+    - `garante-no-ar.service`: `TimeoutStartSec=1200` — o pior caso agora é ~960 s
+      (laço 300 + espera da api 300 + `up` 180 + web 60 + 120)
+    - specs: 20 testes (eram 17); laço sem teto 1 de 20 cai, decisão pelo estado
+      anterior ao laço 7, sem o `timeout` 2
+    - runbook: o teto do laço, a reavaliação, o `timeout`, e a correção de uma claim
+      falsa — boot acima de ~270 s o timer **não** resolve (o Docker marca a `api`
+      `unhealthy` e ele a reinicia para sempre); o conserto é aumentar o
+      `start_period`
+    
+    Co-Authored-By: Claude Code <noreply@anthropic.com>
+    
+    ---------
+    
+    Co-authored-by: CEO Agent <ceo@paperclip.ai>
+    Co-authored-by: Claude Code <noreply@anthropic.com>

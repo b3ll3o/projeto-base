@@ -37,6 +37,7 @@ Como as skills de engenharia devem consumir a documentação de domínio deste r
   - `0012-orcamento-de-tempo-no-banco.md` — o `statement_timeout` de 8 s no papel de runtime
   - `0013-segundo-cerebro-no-vault-do-obsidian.md` — o vault do Obsidian (segundo cérebro) fica na máquina, fora do repo; o repo é dono do fato, o vault é dono do rascunho
   - `0014-email-transacional.md` — o email sai por uma outbox no Postgres (gravada na mesma transação da mutação) e uma fila no Redis que carrega só o identificador
+  - `0015-toda-pessoa-em-empresa-com-perfil.md` — toda pessoa pertence a uma empresa e tem perfil nela; o admin do sistema é gerente da empresa que administra o sistema
 
 O `GLOSSARY.md` **existe** ([`../../GLOSSARY.md`](../../GLOSSARY.md)). Ele cresce
 **lazy**: um termo entra quando é de fato resolvido. **Se um termo que o repo usa
