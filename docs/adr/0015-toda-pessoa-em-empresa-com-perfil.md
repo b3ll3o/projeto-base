@@ -73,6 +73,24 @@ levaria para lá com `isAdmin` no escopo dela. A conta continua; sem empresa, o
 login a leva a criar uma. Só sai o vínculo com a forma que a promoção cria
 (`role = 'gerente'` e o perfil `gerente` da administradora).
 
+**A demissão é decidida antes da guarda de `deleted_at`** (migration
+`20261214000004`, aditiva). Soft-delete e troca de perfil na MESMA escrita
+(`save` lista `profile_id`) saíam pela guarda, e o vínculo nunca era removido;
+o restore, que repete o perfil, sai pela guarda de cima — e o ex-admin ficava
+na empresa do sistema. A conta apagada continua não sendo promovida; só a
+demissão vem antes. A mesma migration estreita `criar_membership`: o perfil
+EXPLÍCITO tem de ser da empresa do argumento ou global, o mesmo conjunto que a
+leitura e a escrita aceitam — a função é `SECURITY DEFINER`, e a RLS não barra
+quem a função já é.
+
+Essas duas correções não podiam ser feitas editando a `20261214000002` e a
+`20261214000003`: MEDIDO em 2026-12-15, `prisma migrate deploy` com o arquivo
+editado responde `No pending migrations to apply` e sai com 0 — quem já
+aplicou não recebe a função nova, em silêncio. A exceção é o `UPDATE` de
+reparo na `20261214000002`: ele só alcança quem ainda não a aplicou —
+exatamente quem está na janela do deploy —, e em quem já aplicou é inócuo (a
+coluna já é `NOT NULL`).
+
 ### 3. A API recusa "sem perfil" dentro da empresa
 
 `PUT /admin/users/:id/profile` **com `X-Tenant-Id`** e `profileId` nulo ou
@@ -83,7 +101,9 @@ ausente responde `400 VALIDATION_ERROR`. Sem header, `null` continua válido:
 
 A lista passa de tabela para `Card` (`components/ui/card.tsx`), como
 `/admin/profiles`, `/users` e `/empresa/[id]`. No escopo da empresa o `<select>`
-não oferece "— sem perfil —"; no escopo do sistema continua oferecendo.
+não oferece "— sem perfil —" como remoção; no escopo do sistema continua
+oferecendo. Na empresa a opção vazia só aparece, sem efeito (`value=""`), para
+rotular quem não tem perfil na lista — perfil global ou fora da empresa.
 
 ## O que ficou fora
 
@@ -93,6 +113,13 @@ não oferece "— sem perfil —"; no escopo do sistema continua oferecendo.
 - **`users.profile_id`** (perfil global) continua anulável.
 - **A empresa administradora não pode ser apagada** por caminho da aplicação —
   nada no produto apaga empresa.
+- **O reparo de `profile_id` não bumpa `version`** (passo 5 da
+  `20261214000001` e o `UPDATE` da `20261214000002`): a coluna não é usada
+  para lock na membership.
+- **O passo 3 da `20261214000001` alcança um `gerente` pré-existente** de
+  empresa sem `funcionario`: ele ganha as chaves do catálogo que ainda não
+  tinha (`ON CONFLICT DO NOTHING`, só acrescenta). O produto cria o trio
+  sempre junto, então o estado não existe hoje.
 
 ## Consequências
 
@@ -112,10 +139,11 @@ não oferece "— sem perfil —"; no escopo do sistema continua oferecendo.
 - [`apps/api/prisma/migrations/20261214000001_empresa_administradora_do_sistema_backfill/`](../../apps/api/prisma/migrations/20261214000001_empresa_administradora_do_sistema_backfill/)
 - [`apps/api/prisma/migrations/20261214000002_membership_perfil_obrigatorio/`](../../apps/api/prisma/migrations/20261214000002_membership_perfil_obrigatorio/)
 - [`apps/api/prisma/migrations/20261214000003_demissao_desvincula_administrador/`](../../apps/api/prisma/migrations/20261214000003_demissao_desvincula_administrador/)
+- [`apps/api/prisma/migrations/20261214000004_perfil_explicito_e_demissao_de_apagado/`](../../apps/api/prisma/migrations/20261214000004_perfil_explicito_e_demissao_de_apagado/)
 - [`docs/api/profiles.md`](../api/profiles.md) — o contrato do `PUT`.
 
 ---
 
 **Mantido por:** projeto-base contributors
 **Licença:** MIT
-**Versão do documento:** 1.0.0
+**Versão do documento:** 1.1.0

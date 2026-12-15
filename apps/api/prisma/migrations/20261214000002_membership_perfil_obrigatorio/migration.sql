@@ -85,6 +85,18 @@ BEGIN
 END;
 $$;
 
+-- O reparo do `profile_id` também mora AQUI, e não só no passo 5 da
+-- `20261214000001`: entre as duas migrations o app continua no ar, e um
+-- convite aceito nessa janela chama a `criar_membership` ANTIGA, que grava
+-- `profile_id` NULL. Sem esta repetição, a guarda abaixo abortaria em toda
+-- reaplicação — a `000001` já está marcada como aplicada e não roda de novo.
+UPDATE tenant_memberships m
+   SET profile_id = p.id, updated_at = now()
+  FROM profiles p
+ WHERE m.profile_id IS NULL
+   AND p.tenant_id = m.tenant_id
+   AND p.slug = 'funcionario';
+
 -- A guarda vem ANTES do `ALTER`: um `SET NOT NULL` que aborta no meio do
 -- deploy deixa a coluna num estado que ninguém leu. A mensagem nomeia a
 -- causa — o backfill `20261214000001` não rodou, ou a empresa não tem

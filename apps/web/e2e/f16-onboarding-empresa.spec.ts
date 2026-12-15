@@ -214,9 +214,11 @@ test.describe('F16 — Onboarding de empresa', () => {
   });
 
   test('o administrador de SISTEMA não é levado a criar empresa', async ({ page, irPara }) => {
-    // O admin de sistema administra a PLATAFORMA e não pertence a empresa
-    // nenhuma — é a exceção da regra. É semeado pelo banco porque não existe
-    // rota HTTP que crie um profile `isAdmin` (ver `support/rbac.ts`).
+    // O admin de sistema administra a PLATAFORMA, e a SESSÃO dele segue sem
+    // empresa — é a exceção da regra; a membership de `gerente` na empresa
+    // administradora (que o trigger cria) não muda esse destino. É semeado
+    // pelo banco porque não existe rota HTTP que crie um profile `isAdmin`
+    // (ver `support/rbac.ts`).
     const admin = await semearAdmin();
     await clearCookies(page);
     await irPara('/login');

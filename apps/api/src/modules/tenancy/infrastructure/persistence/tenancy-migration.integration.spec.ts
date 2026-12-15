@@ -26,6 +26,7 @@ import { createHash, createHmac } from 'node:crypto';
 /** O HASH do token — é o que a linha do convite carrega (T11). */
 const hash = (token: string): string => createHash('sha256').update(token).digest('hex');
 import { Prisma } from '@prisma/client';
+import { execSync } from 'node:child_process';
 import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { dirname, resolve } from 'node:path';
@@ -793,6 +794,33 @@ describe('A empresa administradora e o perfil obrigatório (2026-12-14)', () => 
     expect(detalhe).toMatch(/23514/);
   });
 
+  it('4b. criar_membership com perfil de OUTRA empresa é recusado; o global é aceito', async () => {
+    await cleanDatabase(ctx.prisma);
+    const acme = await criarEmpresa('acme');
+    const globex = await criarEmpresa('globex');
+    const user = await criarUser('alheio@acme.dev');
+    const global = await ctx.prisma.profile.create({ data: { slug: 'viewer', name: 'Leitor' } });
+
+    // A função é `SECURITY DEFINER` e o ÚNICO caminho de INSERT em
+    // `tenant_memberships`: sem esta conferência, um argumento errado grava o
+    // perfil da vizinha, e a RLS não tem como barrar quem a função já é.
+    const gerenteDaGlobex = await perfilDa(globex, 'gerente');
+    const detalhe = await detalheDoErro(() =>
+      criarMembership(user.id, acme, 'member', gerenteDaGlobex),
+    );
+    expect(detalhe).toMatch(/perfil de outra empresa/);
+    expect(detalhe).toMatch(/23514/);
+    await expect(ctx.prisma.tenantMembership.count({ where: { userId: user.id } })).resolves.toBe(
+      0,
+    );
+
+    // O perfil GLOBAL é aceito: é o mesmo conjunto que a leitura
+    // (`findProfileId`) e a escrita (`atribuirPerfil`) aceitam.
+    await criarMembership(user.id, acme, 'member', global.id);
+    const repo = new PrismaTenantMembershipRepository(ctx.prisma as never);
+    await expect(repo.findProfileId(user.id, acme)).resolves.toBe(global.id);
+  });
+
   it('5. promover a admin global vincula gerente na administradora, sem duplicar', async () => {
     await cleanDatabase(ctx.prisma);
     const administradora = await garantirAdministradora();
@@ -950,6 +978,7 @@ describe('A empresa administradora e o perfil obrigatório (2026-12-14)', () => 
     const viewerGlobal = await ctx.prisma.profile.create({
       data: { slug: 'viewer', name: 'Visualizador' },
     });
+    const acme = await criarEmpresa('acme');
 
     // Rebaixado para um perfil global sem `is_admin`, e depois para nenhum.
     for (const [email, novoPerfil] of [
@@ -960,14 +989,22 @@ describe('A empresa administradora e o perfil obrigatório (2026-12-14)', () => 
       await expect(
         ctx.prisma.tenantMembership.count({ where: { userId: user.id, tenantId: administradora } }),
       ).resolves.toBe(1);
+      // Um vínculo com a MESMA forma (`gerente` com o perfil `gerente`) numa
+      // empresa COMUM: sem ele, o `DELETE` sem `t.administradora_do_sistema`
+      // passaria — o caso só mede a saída do vínculo que a promoção cria.
+      await criarMembership(user.id, acme, 'gerente', await perfilDa(acme, 'gerente'));
 
       await ctx.prisma.user.update({ where: { id: user.id }, data: { profileId: novoPerfil } });
 
-      // Sem o vínculo, a pessoa volta a ser uma conta comum (o login a leva a
-      // criar empresa) — e a CONTA continua lá.
-      await expect(ctx.prisma.tenantMembership.count({ where: { userId: user.id } })).resolves.toBe(
-        0,
-      );
+      // Sai o vínculo na ADMINISTRADORA, e só ele: sem empresa, a pessoa
+      // volta a ser uma conta comum (o login a leva a criar empresa) — e a
+      // CONTA continua lá.
+      await expect(
+        ctx.prisma.tenantMembership.count({ where: { userId: user.id, tenantId: administradora } }),
+      ).resolves.toBe(0);
+      await expect(
+        ctx.prisma.tenantMembership.count({ where: { userId: user.id, tenantId: acme } }),
+      ).resolves.toBe(1);
       await expect(ctx.prisma.user.findUnique({ where: { id: user.id } })).resolves.toMatchObject({
         profileId: novoPerfil,
       });
@@ -1009,6 +1046,38 @@ describe('A empresa administradora e o perfil obrigatório (2026-12-14)', () => 
     await expect(
       ctx.prisma.tenantMembership.count({ where: { userId: user.id, tenantId: administradora } }),
     ).resolves.toBe(1);
+  });
+
+  it('8f. a demissão com a conta soft-deleted também remove o vínculo', async () => {
+    await cleanDatabase(ctx.prisma);
+    const administradora = await garantirAdministradora();
+    const adminGlobal = await ctx.prisma.profile.create({
+      data: { slug: 'admin', name: 'Administrador', isAdmin: true },
+    });
+    const viewerGlobal = await ctx.prisma.profile.create({
+      data: { slug: 'viewer', name: 'Visualizador' },
+    });
+    const user = await criarUser('apagado-no-meio@acme.dev', { profileId: adminGlobal.id });
+    await expect(
+      ctx.prisma.tenantMembership.count({ where: { userId: user.id, tenantId: administradora } }),
+    ).resolves.toBe(1);
+
+    // Soft-delete e troca de perfil na MESMA escrita — é o que o `save` faz.
+    await ctx.prisma.user.update({
+      where: { id: user.id },
+      data: { deletedAt: new Date(), profileId: viewerGlobal.id },
+    });
+    // Restore: o `save` lista `profile_id` de novo, e o perfil não mudou.
+    await ctx.prisma.user.update({
+      where: { id: user.id },
+      data: { deletedAt: null, profileId: viewerGlobal.id },
+    });
+
+    // Sem o ramo da demissão antes da guarda de `deleted_at`, o ex-admin
+    // voltaria `gerente` da empresa do sistema com `is_admin` global falso.
+    await expect(
+      ctx.prisma.tenantMembership.count({ where: { userId: user.id, tenantId: administradora } }),
+    ).resolves.toBe(0);
   });
 
   it('9. a administradora é única: o segundo INSERT true viola o índice', async () => {
@@ -1083,6 +1152,9 @@ describe('A empresa administradora e o perfil obrigatório (2026-12-14)', () => 
         'funcionario',
         'gerente',
       ]);
+      // O `is_admin` do trio é o que dá bypass ao `gerente`: sem esta
+      // asserção, o backfill criando o `gerente` SEM a flag passaria.
+      expect(perfisDaLegada.find((p) => p.slug === 'gerente')?.isAdmin).toBe(true);
       await expect(
         ctx.prisma.authorization.count({
           where: { profile: { tenantId: legada.id, slug: 'gerente' } },
@@ -1093,14 +1165,23 @@ describe('A empresa administradora e o perfil obrigatório (2026-12-14)', () => 
         ctx.prisma.tenantMembership.count({ where: { userId: apagado.id } }),
       ).resolves.toBe(0);
 
+      // O `updated_at` entra na comparação: sem ele, um `ON CONFLICT DO
+      // UPDATE` SEM o `WHERE ... IS DISTINCT FROM` reescreveria toda
+      // membership de admin global e as contagens seguiriam iguais.
       const antes = {
-        memberships: await ctx.prisma.tenantMembership.count(),
+        memberships: await ctx.prisma.tenantMembership.findMany({
+          select: { id: true, updatedAt: true },
+          orderBy: { id: 'asc' },
+        }),
         perfis: await ctx.prisma.profile.count(),
         autorizacoes: await ctx.prisma.authorization.count(),
       };
       await ctx.prisma.$executeRawUnsafe(sql);
       expect({
-        memberships: await ctx.prisma.tenantMembership.count(),
+        memberships: await ctx.prisma.tenantMembership.findMany({
+          select: { id: true, updatedAt: true },
+          orderBy: { id: 'asc' },
+        }),
         perfis: await ctx.prisma.profile.count(),
         autorizacoes: await ctx.prisma.authorization.count(),
       }).toEqual(antes);
@@ -1161,6 +1242,13 @@ describe('A empresa administradora e o perfil obrigatório (2026-12-14)', () => 
     await expect(ctx.prisma.profile.count({ where: { tenantId: administradora } })).resolves.toBe(
       3,
     );
+    // As 12 autorizações do trio (8 + 3 + 1) também sobrevivem: um
+    // `authorization.deleteMany({})` no `cleanDatabase` passaria sem esta.
+    await expect(
+      ctx.prisma.authorization.count({
+        where: { profile: { tenant: { administradoraDoSistema: true } } },
+      }),
+    ).resolves.toBe(12);
     await expect(
       ctx.prisma.tenant.count({ where: { administradoraDoSistema: false } }),
     ).resolves.toBe(0);
@@ -1169,5 +1257,67 @@ describe('A empresa administradora e o perfil obrigatório (2026-12-14)', () => 
     ).resolves.toBe(0);
     await expect(ctx.prisma.tenantMembership.count()).resolves.toBe(0);
     await expect(ctx.prisma.user.count()).resolves.toBe(0);
+  });
+
+  it('12. a migration 000002 conserta a membership que nasceu sem perfil na janela do deploy', async () => {
+    await cleanDatabase(ctx.prisma);
+    const acme = await criarEmpresa('acme');
+    const globex = await criarEmpresa('globex');
+    const outra = await criarEmpresa('outra');
+    const user = await criarUser('janela@acme.dev');
+
+    // A JANELA: a `000001` já commitou — o reparo dela não roda de novo — e o
+    // app no ar aceita um convite pela `criar_membership` ANTIGA, que grava
+    // `profile_id` NULL. A `000002` tem de consertar essa linha, e não
+    // abortar para sempre na guarda.
+    await ctx.prisma.$executeRawUnsafe(
+      'ALTER TABLE "tenant_memberships" ALTER COLUMN "profile_id" DROP NOT NULL',
+    );
+    await ctx.prisma.$executeRawUnsafe(
+      `INSERT INTO tenant_memberships (id, user_id, tenant_id, role, created_at, updated_at, version)
+       VALUES (gen_random_uuid(), '${user.id}'::uuid, '${acme}'::uuid, 'member', now(), now(), 1)`,
+    );
+    // O `migrate deploy` de verdade é quem aplica o arquivo — o
+    // `$executeRawUnsafe` não aceita vários statements. As migrations voltam a
+    // ser pendentes apagando a linha que as marca como aplicadas: a `000002`
+    // recria o trigger com a função DELA, e só reaplicando a `000003` e a
+    // `000004` o banco termina com as funções vigentes — o mesmo estado de um
+    // banco novo, e não um estado intermediário que o resto da suíte herdaria.
+    await ctx.prisma.$executeRawUnsafe(
+      `DELETE FROM _prisma_migrations
+        WHERE migration_name IN (
+          '20261214000002_membership_perfil_obrigatorio',
+          '20261214000003_demissao_desvincula_administrador',
+          '20261214000004_perfil_explicito_e_demissao_de_apagado'
+        )`,
+    );
+    execSync('pnpm exec prisma migrate deploy', {
+      cwd: process.cwd(),
+      env: { ...process.env, DATABASE_URL: ctx.uriDoBanco, DIRECT_DATABASE_URL: ctx.uriDoBanco },
+      stdio: 'inherit',
+    });
+
+    const m = await ctx.prisma.tenantMembership.findFirstOrThrow({
+      where: { userId: user.id, tenantId: acme },
+    });
+    expect(m.profileId).toBe(await perfilDa(acme, 'funcionario'));
+    // E a coluna voltou a ser obrigatória: a migration inteira rodou.
+    expect(
+      await detalheDoErro(() =>
+        ctx.prisma.$executeRawUnsafe(
+          `INSERT INTO tenant_memberships (id, user_id, tenant_id, role, created_at, updated_at, version)
+         VALUES (gen_random_uuid(), '${user.id}'::uuid, '${acme}'::uuid, 'member', now(), now(), 1)`,
+        ),
+      ),
+    ).toMatch(/23502/);
+    // A `criar_membership` vigente é a da `000004`: sem esta asserção, o caso
+    // passaria com a pasta dela fora do disco — o `DELETE` continuaria válido,
+    // e o deploy aplicaria só a `000002` e a `000003`. O perfil é o de uma
+    // TERCEIRA empresa: o da `globex` passaria na conferência, que aceita o
+    // perfil da empresa do argumento.
+    const gerenteDaOutra = await perfilDa(outra, 'gerente');
+    expect(
+      await detalheDoErro(() => criarMembership(user.id, globex, 'member', gerenteDaOutra)),
+    ).toMatch(/perfil de outra empresa/);
   });
 });
