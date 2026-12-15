@@ -359,3 +359,4 @@ Trimestral, revisar: as `pendente` que viraram `citada` saem desta lista quando
 a convenção que as absorveu for escrita.
 | `definicao-vigente-de-funcao-sql-e-a-ultima` | `pendente` | — | — |
 | `migrate-deploy-nao-valida-checksum` | `citada` | `docs/adr/0015-toda-pessoa-em-empresa-com-perfil.md` | `não recebe a função nova, em silêncio` |
+| `check-run-vermelho-antigo-nao-e-substituido` | `citada` | `.agents/specs/conventions/pr-review.md` | `SHA não é substituído pelo verde` |
