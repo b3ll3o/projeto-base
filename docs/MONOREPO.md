@@ -85,7 +85,7 @@ Quando precisar compartilhar código entre apps:
 > **acidental** — nasceu na instalação da suíte e2e, sem comentário nem motivo em
 > commit ou PR — e nada dependia dele: não há imagem do Playwright no repo, não
 > há `playwright install` com versão, e a revisão do browser mora **dentro do
-> pacote**. Virou caret — hoje é `^1.65.0`, e o lock resolve `1.65.0`. A exceção
+> pacote**. Virou caret — hoje é `^1.66.0`, e o lock resolve `1.66.0`. A exceção
 > é o `effect: 3.22.1` dos `overrides` da raiz — pin de **resolução**, não de
 > dependência direta. MEDIDO (2026-12-07):
 > `grep -rnE '"[^"]+": "[0-9]+\.[0-9]+\.[0-9]+"' --include=package.json package.json apps/*/package.json packages/*/package.json tooling/scripts/package.json | grep -v '"version":'`

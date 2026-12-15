@@ -85,6 +85,15 @@ o gate acusa "major não declarada" se a pendência sair antes do bump.
 `pnpm-lock.yaml` (os dois sobem `@babel/runtime` 7.29.17 → 7.29.19): mergeia um, espera o
 CI do outro re-rodar, mergeia o segundo.
 
+**O que a execução mediu e o plano não previa:** publicar a revisão **como review**
+(`gh pr review --comment`) é o que vira o gate no head do PR — o `gh pr comment` dispara o
+gate no SHA da `main`, não no do PR. E um `review-comment` **vermelho antigo no mesmo SHA**
+não é substituído pelo verde: o ruleset continuou acusando
+`Required status check "review-comment" is failing` (MEDIDO: `PUT /pulls/224/merge` → 405)
+com o verde de 2026-12-15 e o vermelho de 2026-12-14 no mesmo commit. Só um SHA novo limpa:
+`@dependabot rebase` (o Dependabot não aceita push de maintainer neste repo —
+`maintainerCanModify: false`). Cada rebase re-rodou o CI inteiro.
+
 ### 2.5 #227 — **fechar com a medida**; a causa fica rastreada em issue nova
 
 O site responde: `curl -sS -m 25 -o /dev/null -w '%{http_code} %{time_total}'
