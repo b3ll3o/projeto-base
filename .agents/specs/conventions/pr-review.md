@@ -115,14 +115,24 @@ despachados para um `console.log`.
 
 | Evento | O que acontece |
 |---|---|
-| PR **aberto** / **reaberto** / **sincronizado** | o workflow `pr-review.yml` roda o gate → **vermelho** (não há revisão ainda) |
+| PR **aberto** / **reaberto** / **sincronizado** / **pronto para revisão** (`ready_for_review`) sem revisão publicada | o workflow `pr-review.yml` roda o gate → **vermelho** (não há revisão ainda) |
 | **Review submetida** (`pull_request_review`) | o workflow roda de novo → **verde** se o marcador estiver lá |
-| Branch avançou depois da revisão | o gate volta a **vermelho**: o PR mudou depois de revisado |
+| Branch avançou depois da revisão | o gate roda no SHA novo → **verde** se o marcador continua lá (MEDIDO 2026-12-15, #224 e #223: o gate lê o marcador, não o SHA) |
 
 O evento `pull_request_review` é o que fecha o laço. Sem ele, o gate ficaria
 vermelho para sempre depois da primeira execução — posting a revisão não
 dispara o `ci.yml`, que só escuta `pull_request` (`opened`, `synchronize`,
 `reopened`, `edited`).
+
+A review precisa ser **submetida**, não comentada. MEDIDO 2026-12-15 (PR #224):
+o `gh pr comment` dispara o `pr-review.yml` no SHA da `main` — o check run fica
+verde numa run que o ruleset não vê no head do PR; o `gh pr review --comment` é
+o que liga o check run ao head. E um `review-comment` vermelho antigo no mesmo
+SHA não é substituído pelo verde: com o vermelho de 2026-12-14 e o verde de
+2026-12-15 no mesmo commit, `PUT /pulls/224/merge` respondia 405,
+`Required status check "review-comment" is failing`. Só um SHA novo limpa:
+`@dependabot rebase` no PR do Dependabot (neste repo, `maintainerCanModify:
+false`), ou um commit novo em branch própria.
 
 ## O que o comentário publicado tem de conter
 
