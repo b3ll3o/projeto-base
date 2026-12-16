@@ -60,6 +60,17 @@ Pino está emitindo structured JSON. Quando a observabilidade exigir
 correlação logs↔traces em backend deLogs (Datadog/Honeycomb/Loki),
 revisar.
 
+### 2026-12-16 — Delegação passa a ser "quando a delegação paga"
+
+**Decisão:** o anti-padrão "implementar manualmente tarefa que é deste agent —
+SEMPRE despachar" virou "reimplementar à mão o método deste agent quando a
+delegação paga". A regra `evolucao-agents.md` foi reescrita no mesmo PR: o
+agent continua dono do método, mas tarefa pequena que cabe no contexto atual
+não é mais obrigada a virar subagent.
+
+**Consequências:** o agent pode ser invocado para uma pergunta pontual sem
+que o controller seja acusado de anti-pattern por responder direto.
+
 ## Padrões Descobertos
 
 - `AuditContextStore` (baseado em `node:async_hooks.AsyncLocalStorage`) é

@@ -17,6 +17,23 @@ description: Memória acumulada do agent review-router — aprendizados sobre cl
 - Classificador: `tooling/scripts/review-router.ts` (TDD, 17 testes)
 - Lint: `tooling/scripts/lint-review-routing.ts`
 
+## Decisões Tomadas
+
+### 2026-12-16 — O diff inteiro vai ao classificador; o corte é marcado
+
+**Contexto:** o Passo 1 cortava o diff com `head -c 51200` antes do
+`review:route`. O classificador só marca truncamento acima de
+`DIFF_MAX_LENGTH` (50.000 caracteres), e `classify()` descartava o flag
+`truncated` — os `diff_patterns` do fim do diff sumiam sem aviso e reviewers
+deixavam de ser despachados.
+
+**Decisão:** o agent grava o diff inteiro em `.agents/runs/review-router-diff.txt`
+e o passa por stdin; `classify()` devolve `truncated` no YAML. O Passo 3 roda
+de `tooling/scripts` com paths `../../` (o script da raiz faz `cd` para lá).
+
+**Consequências:** diff acima de 50k aparece como `truncated: true` no
+despacho, e o controller decide se re-roda com o diff completo.
+
 ## Learnings (acumular conforme uso)
 
 ### Pilot Run #001 (2026-09-22)
