@@ -360,3 +360,4 @@ a convenção que as absorveu for escrita.
 | `definicao-vigente-de-funcao-sql-e-a-ultima` | `pendente` | — | — |
 | `migrate-deploy-nao-valida-checksum` | `citada` | `docs/adr/0015-toda-pessoa-em-empresa-com-perfil.md` | `não recebe a função nova, em silêncio` |
 | `check-run-vermelho-antigo-nao-e-substituido` | `citada` | `.agents/specs/conventions/pr-review.md` | `SHA não é substituído pelo verde` |
+| `timer-garante-no-ar-nao-e-instalado-pelo-deploy` | `citada` | `docs/runbooks/deploy-vps-monitoramento.md` | `instala o timer (MEDIDO 2026-12-15` |

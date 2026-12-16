@@ -22,7 +22,7 @@ LOCK="${GARANTE_NO_AR_LOCK:-/run/deploy-projeto-base.lock}"
 
 # `-m 2`: cada tentativa custa até 2 s de curl + 2 s de sleep, então `espera … 75`
 # é ~300 s de parede — o teto que o `.service` precisa para não matar o unit no meio.
-saude() { curl -fsS -m 2 -o /dev/null "$1"; }
+saude() { curl -fsS -m "${2:-2}" -o /dev/null "$1"; }
 compose() { docker compose --env-file .env.production -f docker-compose.yml -f "$OVERRIDE" "$@"; }
 estadoDaApi() { docker inspect -f '{{.State.Health.Status}}' "$CONTAINER_API" 2>/dev/null; }
 espera() {
@@ -46,8 +46,11 @@ falha() {
 
 web_ok=1
 api_ok=1
-saude "$WEB_URL" || web_ok=0
-saude "$API_URL" || api_ok=0
+# 30 s no probe que DECIDE AGIR e no critério final de sucesso: MEDIDO 2026-12-15,
+# com a VPS em 95 %st a api respondeu em 11,9 s e o `-m 2` reiniciaria uma api
+# saudável a cada 2 minutos.
+saude "$WEB_URL" 30 || web_ok=0
+saude "$API_URL" 30 || api_ok=0
 if [ "$web_ok" = 1 ] && [ "$api_ok" = 1 ]; then
   rm -f "$MARCADOR".web "$MARCADOR".api
   exit 0
@@ -119,7 +122,7 @@ timeout 180 docker compose --env-file .env.production -f docker-compose.yml -f "
   falha "compose up -d web"
 espera "$WEB_URL" 15 || compose restart web || falha "compose restart web"
 # Sucesso é a stack inteira no ar: o `/api/health` do web responde 200 sem a api.
-if espera "$WEB_URL" 30 && saude "$API_URL"; then
+if espera "$WEB_URL" 30 && saude "$API_URL" 30; then
   rm -f "$MARCADOR".web "$MARCADOR".api
   echo "[garante-no-ar] stack religada"
   exit 0

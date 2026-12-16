@@ -36,6 +36,11 @@ interface Cenario {
   curlFalha?: string;
   /** Quantas vezes o `curl` falha antes de passar (ausente = sempre). */
   curlFalhaVezes?: number;
+  /** Atraso (s) que o health leva para responder: o `curl` estoura o próprio
+   * `-m` quando o orçamento é menor que o atraso (exit 28), como numa VPS sem CPU. */
+  curlLatencia?: number;
+  /** Substring do argv do `curl` a que a latência se aplica (vazio = todas). */
+  curlLatenciaSo?: string;
   /** O que `docker inspect` responde (vazio = container ausente). */
   estadoApi?: string;
   /** Quantas respostas `starting` o `docker inspect` dá antes do estado final. */
@@ -69,6 +74,8 @@ function rodar(c: Cenario = {}): number {
     CONTADOR_INSPECT: join(raiz, 'contador-inspect'),
     CURL_FALHA: c.curlFalha ?? '',
     CURL_FALHA_VEZES: c.curlFalhaVezes === undefined ? '' : String(c.curlFalhaVezes),
+    CURL_LATENCIA: c.curlLatencia === undefined ? '' : String(c.curlLatencia),
+    CURL_LATENCIA_SO: c.curlLatenciaSo ?? '',
     DOCKER_ESTADO_API: c.estadoApi === undefined ? 'unhealthy' : c.estadoApi,
     DOCKER_STARTING_ATE: String(c.startingAte ?? 0),
     DOCKER_FALHA: c.dockerFalha ?? '',
@@ -149,6 +156,13 @@ beforeEach(() => {
       '  echo $((n + 1)) > "$CONTADOR_CURL"',
       '  if [ -z "$CURL_FALHA_VEZES" ] || [ "$n" -lt "$CURL_FALHA_VEZES" ]; then exit 7; fi',
       ';; esac; fi',
+      // Resposta lenta: o `curl` real sai 28 quando o `-m` é menor que o
+      // atraso. Sem `-m` não há orçamento e a resposta lenta passa.
+      'if [ -n "$CURL_LATENCIA" ]; then',
+      '  case "$*" in *"$CURL_LATENCIA_SO"*) ;; *) exit 0 ;; esac',
+      '  m=""; ant=""; for a in "$@"; do [ "$ant" = "-m" ] && m="$a"; ant="$a"; done',
+      '  [ -n "$m" ] && [ "$m" -lt "$CURL_LATENCIA" ] && exit 28',
+      'fi',
       'exit 0',
     ].join('\n'),
   );
@@ -180,6 +194,50 @@ describe('garante-no-ar.sh', () => {
     expect(rodar()).toBe(0);
     expect(linhasDocker()).toEqual([]);
     expect(existsSync(marcador('web'))).toBe(false);
+    expect(existsSync(marcador('api'))).toBe(false);
+  });
+
+  it('com a api lenta (12 s, VPS sem CPU), não marca nem reinicia', () => {
+    // MEDIDO 2026-12-15: 95 %st, `/api/v1/health` em 11,9 s. Com o probe de 2 s
+    // a api saudável era lida como fora e a 2ª falha a reiniciava.
+    expect(rodar({ curlLatencia: 12 })).toBe(0);
+    expect(rodar({ curlLatencia: 12 })).toBe(0);
+    expect(linhasDocker()).toEqual([]);
+    expect(existsSync(marcador('api'))).toBe(false);
+    expect(existsSync(marcador('web'))).toBe(false);
+  });
+
+  it('os dois probes que decidem agir têm `-m` e cabem no `TimeoutStartSec` do unit', () => {
+    // Sem `-m` o `curl` real espera para sempre e o unit morre em
+    // `TimeoutStartSec` sem religar nada (o stub só registra o argv). Com `-m`
+    // grande demais, os probes sozinhos estouram o teto do unit.
+    expect(rodar({ curlLatencia: 9999 })).toBe(0);
+    expect(linhasDocker()).toEqual([]);
+    expect(existsSync(marcador('api'))).toBe(true);
+    expect(existsSync(marcador('web'))).toBe(true);
+    const orcamentos = linhasCurl()
+      .slice(0, 2)
+      .map((l) => l.match(/-m (\d+)/)?.[1]);
+    expect(orcamentos).not.toContain(undefined);
+    const service = readFileSync(join(UNITS, 'garante-no-ar.service'), 'utf-8');
+    // O pior caso da remediação é lido do próprio unit (`= ~N s`), para a conta
+    // do spec não envelhecer em silêncio quando o script mudar.
+    const piorCaso = Number(service.match(/= ~(\d+) s/)?.[1]);
+    const teto = Number(service.match(/TimeoutStartSec=(\d+)/)?.[1]);
+    expect(piorCaso).toBeGreaterThan(0);
+    expect(teto).toBeGreaterThan(0);
+    const soma = orcamentos.reduce((s, m) => s + Number(m), 0);
+    expect(soma + piorCaso).toBeLessThanOrEqual(teto);
+  });
+
+  it('a api lenta que voltou conta como stack religada', () => {
+    // 2 falhas (1 por execução) e depois a api responde em 12 s: o critério
+    // final de sucesso usa o mesmo orçamento de 30 s do probe que decide agir.
+    // Com `-m 2` a api saudável era reportada como "stack NAO voltou".
+    const c = { curlFalha: '8080', curlFalhaVezes: 2, curlLatencia: 12, curlLatenciaSo: '8080' };
+    rodar(c);
+    expect(rodar(c)).toBe(0);
+    expect(comandosCompose()).toEqual(['restart api', 'up -d --no-deps web']);
     expect(existsSync(marcador('api'))).toBe(false);
   });
 

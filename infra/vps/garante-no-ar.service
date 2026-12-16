@@ -7,7 +7,10 @@ Requires=docker.service
 Type=oneshot
 # Pior caso do script: ~300 s do laço do boot (`starting`) + ~300 s de espera da
 # api (75 × 4 s) + 180 s do `timeout` no `up -d web` + ~60 s + ~120 s de
-# espera/restart do web = ~960 s.
+# espera/restart do web + 28 s do `saude` final da api (`-m 30`) = ~988 s.
+# Mais os 60 s dos dois probes iniciais (`-m 30`), ~1048 s.
+# A conta vale com dockerd responsivo: `docker inspect` e `compose` sem `timeout`
+# só têm o `TimeoutStartSec`, e com o dockerd lento o unit morre sem religar nada.
 TimeoutStartSec=1200
 # O unit roda como root e mexe no compose do checkout: sem privilégio novo, sem
 # /tmp e sem $HOME próprios, e `/etc` + `/usr` somente leitura (`full`; o
