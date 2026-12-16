@@ -54,6 +54,7 @@ Ler `.agents/runs/<timestamp>-review-<n>.yaml`. Validar schema:
 - `reviewers_dispatched[]` não-vazio OU todos com `skipped: true` (e reasons documentados)
 - `findings_aggregated.totals` presente
 - `classification_evidence[]` presente (rastreabilidade)
+- `classification.truncated` presente (true = o fim do diff não foi lido)
 
 ## Passo 4: Triage (controller)
 

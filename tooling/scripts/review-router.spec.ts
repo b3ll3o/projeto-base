@@ -77,6 +77,22 @@ describe('review-router classifier', () => {
       expect(result.blocking).toBe(true);
       expect(result.reviewers).toContain('monorepo-specialist');
     });
+
+    it('classify propaga truncated quando o diff passa de 50k, com ou sem diff_patterns', () => {
+      const bigDiff = 'x'.repeat(60_000) + '\nbcrypt here';
+      const comPadroes = classify(
+        { paths: [], commits: [], diff: bigDiff },
+        { diff_patterns: [{ regex: 'bcrypt', reviewers_added: ['security-auditor'] }] },
+      );
+      const semPadroes = classify({ paths: [], commits: [], diff: bigDiff });
+      expect(comPadroes.truncated).toBe(true);
+      expect(semPadroes.truncated).toBe(true);
+    });
+
+    it('classify devolve truncated false para diff pequeno', () => {
+      const result = classify({ paths: [], commits: [], diff: 'const x = 1;' });
+      expect(result.truncated).toBe(false);
+    });
   });
 
   describe('matchPathGlobs()', () => {

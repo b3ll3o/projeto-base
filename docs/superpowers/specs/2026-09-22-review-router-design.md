@@ -106,7 +106,7 @@ context:
 
 1. `git diff --name-only $BASE..HEAD` → `paths[]`
 2. `git log --pretty=%s $BASE..HEAD` → `commits[]`
-3. `git diff $BASE..HEAD | head -c 51200` → `diff` (cap 50KB)
+3. `git diff $BASE..HEAD` → `diff` (inteiro; o classificador corta em 50k e marca `truncated`)
 4. `Read review-routing.md` → matriz YAML
 5. `pnpm tsx tooling/scripts/review-router.ts --paths=... --diff-stdin < diff.txt` → `classification.yaml`
 6. Resolver `domains[]` → `reviewers[]` via matriz; aplicar skip rules

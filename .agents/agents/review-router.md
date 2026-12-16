@@ -1,6 +1,6 @@
 ---
 name: review-router
-description: Orquestrador de revisão pós-task. Classifica diff (paths + commit type + diff content), consulta matriz externa (.agents/specs/conventions/review-routing.md), despacha specialists em paralelo via Agent tool, agrega findings com detecção de consensus, retorna YAML ao controller. Use sempre após implementer DONE (substitui decisão ad-hoc).
+description: Orquestrador de revisão pós-task. Classifica diff (paths + commit type + diff content), consulta matriz externa (.agents/specs/conventions/review-routing.md), despacha specialists em paralelo via Agent tool, agrega findings com detecção de consensus, retorna YAML ao controller. Use quando a revisão precisa de roteamento por diff (substitui decisão ad-hoc).
 type: specialist
 tools: Read, Glob, Grep, Bash, Agent
 ---
@@ -38,9 +38,11 @@ context:
 ### Passo 1: Coletar sinais
 
 ```bash
-git diff --name-only $BASE..HEAD > .agents/runs/review-router-paths.txt
-git log --pretty=%s $BASE..HEAD > .agents/runs/review-router-commits.txt
-git diff $BASE..HEAD > .agents/runs/review-router-diff.txt  # diff inteiro; quem trunca e marca é o review:route
+RUN="${TMPDIR:-/tmp}/review-router-$(date -u +%Y%m%dT%H%M%SZ)"  # fora do repo: o diff pode carregar segredo
+mkdir -p "$RUN"
+git diff --name-only "$BASE"...HEAD > "$RUN/paths.txt"
+git log --pretty=%s "$BASE"...HEAD > "$RUN/commits.txt"
+git diff "$BASE"...HEAD > "$RUN/diff.txt"  # diff inteiro; quem trunca e marca é o review:route
 ```
 
 ### Passo 2: Ler matriz
@@ -52,12 +54,11 @@ Read: .agents/specs/conventions/review-routing.md
 ### Passo 3: Invocar classificador headless
 
 ```bash
-cd tooling/scripts   # os paths abaixo são relativos a este diretório
-pnpm review:route \
-  --paths=../../.agents/runs/review-router-paths.txt \
-  --commits=../../.agents/runs/review-router-commits.txt \
+(cd tooling/scripts && pnpm review:route \
+  --paths="$RUN/paths.txt" \
+  --commits="$RUN/commits.txt" \
   --matrix=../../.agents/specs/conventions/review-routing.md \
-  < ../../.agents/runs/review-router-diff.txt
+  < "$RUN/diff.txt")
 # stdin: diff content
 # stdout: classification YAML
 # truncated: true no YAML = o diff passou de 50k e o fim não foi lido
@@ -107,6 +108,7 @@ classification:
   scope: medium
   domains_detected: [nestjs, prisma]
   matrix_version: 1
+  truncated: false   # true = o diff passou de 50k e o fim não foi lido; despachar reviewer extra para o fim
 
 reviewers_dispatched: [...]
 

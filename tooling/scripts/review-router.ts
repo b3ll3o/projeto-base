@@ -119,7 +119,9 @@ export function classify(
   // matches (gap P1 #1 da matrix Seção 6). Movido para o topo do escopo para
   // ambas as fontes poderem escrever nele.
   let blocking = false;
-  let truncated = false;
+  // Do tamanho do diff, não do matcher: sem `diff_patterns` o fim do diff
+  // também não foi lido, e o YAML não pode dizer que foi.
+  const truncated = input.diff.length > DIFF_MAX_LENGTH;
 
   if (rules?.path_globs) {
     const pathMatches = matchPathGlobs(input.paths, rules.path_globs);
@@ -153,7 +155,6 @@ export function classify(
     dpResult.reviewers.forEach((r) => reviewers.add(r));
     dpResult.evidence.forEach((e) => evidence.push(e));
     if (dpResult.blocking) blocking = true;
-    truncated = dpResult.truncated;
   }
 
   return {

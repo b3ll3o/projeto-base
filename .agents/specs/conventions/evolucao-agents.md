@@ -12,7 +12,8 @@
        ▼
    Algum agent já cobre o pedido?
        │
-       ├─ SIM → Despachar via agents:coordinate (§1 Dispatch · §5 Outputs)
+       ├─ SIM → Delegação paga? (regra 1) → NÃO: fazer direto
+       │                                  → SIM: Despachar via agents:coordinate (§1 Dispatch · §5 Outputs)
        │
        └─ NÃO → 2. PESQUISAR referências canônicas na internet
                   │
@@ -31,7 +32,7 @@
 
 ## Regra de Bloqueio por `gap_detected`
 
-Quando `specialist-router` retorna `gap_detected: true`, controller **DEVE** bloquear planning e despachar `agent-architect` para criar o specialist ausente. **Inegociável** — alinhado com "Never implement manually when an appropriate agent exists".
+Quando `specialist-router` retorna `gap_detected: true`, controller **DEVE** bloquear planning e despachar `agent-architect` para criar o specialist ausente. **Inegociável** — sem specialist para a demanda, não há a quem despachar.
 
 **Fluxo:**
 

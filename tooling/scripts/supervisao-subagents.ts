@@ -653,7 +653,7 @@ export function formatarRelatorio(supervisao: Supervisao): string {
   linhas.push(
     '| agent | papel | falou | entradas | trabalho | relógio | prazo | erros de tool | eco de credencial | req | entrada | cache esc. | cache leit. | saída |',
   );
-  linhas.push('|---|---|---|---|---|---|---|---|---|---|---|---|---|');
+  linhas.push('|---|---|---|---|---|---|---|---|---|---|---|---|---|---|');
   for (const t of supervisao.transcripts) {
     linhas.push(
       `| \`${t.agentId || '(sem id)'}\` | ${t.papel} | ${t.falou ? 'sim' : '**NÃO**'} | ${t.entradas} | ` +

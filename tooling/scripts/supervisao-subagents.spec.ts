@@ -223,23 +223,24 @@ describe('analisarTranscript()', () => {
 });
 
 describe('analisarTranscript() — uso por classe de cobrança', () => {
-  it('soma o usage uma vez por message.id', () => {
-    const comUso = (id: string, saida: number) =>
-      JSON.stringify({
-        type: 'assistant',
-        timestamp: '2026-12-02T13:42:23.555Z',
-        agentId: 'agent-abc',
-        message: {
-          id,
-          content: [{ type: 'text', text: 'oi' }],
-          usage: {
-            input_tokens: 10,
-            cache_creation_input_tokens: 100,
-            cache_read_input_tokens: 1000,
-            output_tokens: saida,
-          },
+  const comUso = (id: string | undefined, saida: unknown, tipo = 'assistant') =>
+    JSON.stringify({
+      type: tipo,
+      timestamp: '2026-12-02T13:42:23.555Z',
+      agentId: 'agent-abc',
+      message: {
+        id,
+        content: [{ type: 'text', text: 'oi' }],
+        usage: {
+          input_tokens: 10,
+          cache_creation_input_tokens: 100,
+          cache_read_input_tokens: 1000,
+          output_tokens: saida,
         },
-      });
+      },
+    });
+
+  it('soma o usage uma vez por message.id', () => {
     const transcript = [
       promptDoController(),
       comUso('msg_1', 5),
@@ -253,6 +254,47 @@ describe('analisarTranscript() — uso por classe de cobrança', () => {
       cacheLeitura: 2000,
       saida: 12,
     });
+  });
+
+  it('sem message.id, cada linha conta como uma requisição', () => {
+    const transcript = [promptDoController(), comUso(undefined, 5), comUso(undefined, 7)].join(
+      '\n',
+    );
+    expect(analisarTranscript(transcript).uso).toEqual({
+      requisicoes: 2,
+      entrada: 20,
+      cacheCriacao: 200,
+      cacheLeitura: 2000,
+      saida: 12,
+    });
+  });
+
+  it('usage fora de assistant e usage não-numérico contam como zero', () => {
+    const transcript = [
+      promptDoController(),
+      comUso('msg_1', 5, 'user'),
+      comUso('msg_2', 'x'),
+    ].join('\n');
+    expect(analisarTranscript(transcript).uso).toEqual({
+      requisicoes: 1,
+      entrada: 10,
+      cacheCriacao: 100,
+      cacheLeitura: 1000,
+      saida: 0,
+    });
+  });
+
+  it('a tabela do relatório tem o mesmo número de células no cabeçalho e no separador', () => {
+    const transcript = [promptDoController(), comUso('msg_1', 5), comUso('msg_2', 7)].join('\n');
+    const relatorio = formatarRelatorio({
+      projeto: 'base',
+      sessao: null,
+      transcripts: [analisarTranscript(transcript)],
+      achados: [],
+    });
+    const linhas = relatorio.split('\n').filter((l) => l.startsWith('|'));
+    expect(linhas[0]?.split('|') ?? []).toHaveLength((linhas[1]?.split('|') ?? []).length);
+    expect(linhas[2]).toContain('| 2 | 20 | 200 | 2000 | 12 |');
   });
 });
 

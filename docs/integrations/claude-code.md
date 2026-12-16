@@ -49,16 +49,12 @@ done
 # 3. hooks: o bloco "hooks" de .agents/settings.json vai para o settings de usuário.
 #    Os hooks NÃO precisam de symlink: o comando registrado aponta para o
 #    caminho do repo (`${CLAUDE_PROJECT_DIR:-$PWD}/.agents/hooks/<script>`).
-node -e '
-const fs = require("fs");
-const p = process.env.HOME + "/.claude/settings.json";
-const s = require("./.agents/settings.json");
-const cur = fs.existsSync(p) ? JSON.parse(fs.readFileSync(p, "utf8")) : {};
-const hooks = { ...(cur.hooks || {}) };
-for (const [ev, list] of Object.entries(s.hooks)) hooks[ev] = [...(hooks[ev] || []), ...list];
-fs.writeFileSync(p, JSON.stringify({ ...cur, hooks }, null, 2) + "\n");
-'
+#    O comando de merge está em .agents/README.md (seção de hooks): só
+#    acrescenta as entradas ausentes, faz backup em settings.json.bak e
+#    grava de forma atômica. Não copie uma versão própria aqui.
 ```
+
+O comando de merge dos hooks é o de [`.agents/README.md`](../../.agents/README.md); ele é a fonte única — uma cópia aqui já divergiu uma vez (concatena em vez de deduplicar).
 
 > ⚠️ **O binding é por máquina, e vale para todo projeto aberto nela.** As
 > skills deste repo passam a aparecer nos outros projetos. Para desligar:

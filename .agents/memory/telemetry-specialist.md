@@ -62,11 +62,15 @@ revisar.
 
 ### 2026-12-16 — Delegação passa a ser "quando a delegação paga"
 
+**Contexto:** a regra 1 da `evolucao-agents.md` passou a mandar despachar só
+quando a delegação paga; a regra 3 continua proibindo, sem condição,
+reimplementar à mão o que a skill do agent descreve.
+
 **Decisão:** o anti-padrão "implementar manualmente tarefa que é deste agent —
-SEMPRE despachar" virou "reimplementar à mão o método deste agent quando a
-delegação paga". A regra `evolucao-agents.md` foi reescrita no mesmo PR: o
-agent continua dono do método, mas tarefa pequena que cabe no contexto atual
-não é mais obrigada a virar subagent.
+SEMPRE despachar" virou "reimplementar à mão o que a skill deste agent já
+descreve". O escopo do anti-padrão encolheu de tarefa para método: o agent
+continua dono do método, mas pergunta pontual não é mais obrigada a virar
+subagent.
 
 **Consequências:** o agent pode ser invocado para uma pergunta pontual sem
 que o controller seja acusado de anti-pattern por responder direto.
