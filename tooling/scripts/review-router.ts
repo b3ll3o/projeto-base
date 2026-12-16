@@ -21,6 +21,8 @@ export interface ClassifyResult {
    * O CLI usa esse flag para propagar exit code 3 (bloqueio de merge).
    */
   blocking: boolean;
+  /** True quando o diff passou de DIFF_MAX_LENGTH e o fim não foi lido. */
+  truncated: boolean;
 }
 
 export interface EvidenceItem {
@@ -117,6 +119,7 @@ export function classify(
   // matches (gap P1 #1 da matrix Seção 6). Movido para o topo do escopo para
   // ambas as fontes poderem escrever nele.
   let blocking = false;
+  let truncated = false;
 
   if (rules?.path_globs) {
     const pathMatches = matchPathGlobs(input.paths, rules.path_globs);
@@ -150,6 +153,7 @@ export function classify(
     dpResult.reviewers.forEach((r) => reviewers.add(r));
     dpResult.evidence.forEach((e) => evidence.push(e));
     if (dpResult.blocking) blocking = true;
+    truncated = dpResult.truncated;
   }
 
   return {
@@ -157,6 +161,7 @@ export function classify(
     reviewers: Array.from(reviewers),
     evidence,
     blocking,
+    truncated,
   };
 }
 

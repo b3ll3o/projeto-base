@@ -38,9 +38,9 @@ context:
 ### Passo 1: Coletar sinais
 
 ```bash
-git diff --name-only $BASE..HEAD
-git log --pretty=%s $BASE..HEAD
-git diff $BASE..HEAD | head -c 51200  # cap 50KB
+git diff --name-only $BASE..HEAD > .agents/runs/review-router-paths.txt
+git log --pretty=%s $BASE..HEAD > .agents/runs/review-router-commits.txt
+git diff $BASE..HEAD > .agents/runs/review-router-diff.txt  # diff inteiro; quem trunca e marca é o review:route
 ```
 
 ### Passo 2: Ler matriz
@@ -52,9 +52,15 @@ Read: .agents/specs/conventions/review-routing.md
 ### Passo 3: Invocar classificador headless
 
 ```bash
-pnpm review:route --paths=paths.txt --matrix=.agents/specs/conventions/review-routing.md
+cd tooling/scripts   # os paths abaixo são relativos a este diretório
+pnpm review:route \
+  --paths=../../.agents/runs/review-router-paths.txt \
+  --commits=../../.agents/runs/review-router-commits.txt \
+  --matrix=../../.agents/specs/conventions/review-routing.md \
+  < ../../.agents/runs/review-router-diff.txt
 # stdin: diff content
 # stdout: classification YAML
+# truncated: true no YAML = o diff passou de 50k e o fim não foi lido
 ```
 
 ### Passo 4: Resolver domínios → reviewers

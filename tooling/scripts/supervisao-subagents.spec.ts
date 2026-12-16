@@ -222,6 +222,40 @@ describe('analisarTranscript()', () => {
   });
 });
 
+describe('analisarTranscript() — uso por classe de cobrança', () => {
+  it('soma o usage uma vez por message.id', () => {
+    const comUso = (id: string, saida: number) =>
+      JSON.stringify({
+        type: 'assistant',
+        timestamp: '2026-12-02T13:42:23.555Z',
+        agentId: 'agent-abc',
+        message: {
+          id,
+          content: [{ type: 'text', text: 'oi' }],
+          usage: {
+            input_tokens: 10,
+            cache_creation_input_tokens: 100,
+            cache_read_input_tokens: 1000,
+            output_tokens: saida,
+          },
+        },
+      });
+    const transcript = [
+      promptDoController(),
+      comUso('msg_1', 5),
+      comUso('msg_1', 5),
+      comUso('msg_2', 7),
+    ].join('\n');
+    expect(analisarTranscript(transcript).uso).toEqual({
+      requisicoes: 2,
+      entrada: 20,
+      cacheCriacao: 200,
+      cacheLeitura: 2000,
+      saida: 12,
+    });
+  });
+});
+
 describe('acharNaAnalise()', () => {
   it('acusa o agent que não falou E terminou em api-request', () => {
     const analise = analisarTranscript([promptDoController(), entrada('api-request')].join('\n'));

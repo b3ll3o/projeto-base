@@ -83,14 +83,14 @@ Os **hooks** não precisam de symlink: o comando registrado em
 `.agents/settings.json` aponta para o caminho do repo.
 
 O bloco `hooks` vai para o `~/.claude/settings.json` — **mesclado**, sem
-sobrescrever o que já lá estiver. O merge **concatena** as listas de cada
+sobrescrever o que já lá estiver. O merge **acrescenta só as entradas que ainda não estão lá**, nas listas de cada
 evento (substituir o array inteiro apagaria os hooks que o usuário já tinha
 registrado — foi o defeito da primeira versão deste comando). O merge é feito
 com `node`, que o repo já exige (`engines: node >= 22.6`); `jq` **não** é
 dependência do repo (ver [FINDINGS.md](./FINDINGS.md) §3):
 
 ```bash
-node -e 'const fs=require("fs"),p=process.env.HOME+"/.claude/settings.json",s=require("./.agents/settings.json"),cur=fs.existsSync(p)?JSON.parse(fs.readFileSync(p,"utf8")):{},hooks={...(cur.hooks||{})};for(const[ev,list]of Object.entries(s.hooks))hooks[ev]=[...(hooks[ev]||[]),...list];fs.writeFileSync(p,JSON.stringify({...cur,hooks},null,2)+"\n")'
+node -e 'const fs=require("fs"),p=process.env.HOME+"/.claude/settings.json",s=require("./.agents/settings.json"),cur=fs.existsSync(p)?JSON.parse(fs.readFileSync(p,"utf8")):{},hooks={...(cur.hooks||{})};for(const[ev,list]of Object.entries(s.hooks)){const ja=hooks[ev]||[];hooks[ev]=[...ja,...list.filter(n=>!ja.some(c=>JSON.stringify(c)===JSON.stringify(n)))];}fs.writeFileSync(p,JSON.stringify({...cur,hooks},null,2)+"\n")'
 ```
 
 > **O symlink é do diretório, não do arquivo** — o `SKILL.md` tem `references/`

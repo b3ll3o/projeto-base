@@ -33,7 +33,14 @@ dispatch:
     fallback_agent: <nome> | null
     retry_policy: "none" | "once" | "until_success"
     max_retries: 0..3
+
+  tempo:                        # Opcional — o destino não tem relógio
+    prazo_segundos: 300         # o prazo da tarefa, quando o repo define um
+    decorrido_segundos: 0       # relógio desde o início da tarefa, contado por quem despacha
 ```
+
+Quando `tempo` está presente, o `prompt` renderizado termina com
+`Prazo: 300 s. Decorrido: 40 s.` (os valores do bloco).
 
 ## Exemplo Real
 
@@ -82,6 +89,8 @@ Os campos abaixo são **estáveis** desde a v1.0.0 — mudanças incompatíveis 
 - `dispatch.expected_output.{format,schema}`
 - `dispatch.success_criteria[]`
 - `dispatch.on_failure.{fallback_agent,retry_policy,max_retries}`
+
+`dispatch.tempo.{prazo_segundos,decorrido_segundos}` é **opcional e aditivo** — não faz parte dos campos estáveis da v1.0.0.
 
 ---
 

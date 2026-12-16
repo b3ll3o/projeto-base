@@ -238,9 +238,9 @@ on_failure:
   max_retries: 0
 ```
 
-E o despacho vai ao Agent tool com `subagent_type: <to>`,
-`model: "sonnet"` (desvia da cota do MiniMax — MEDIDO 2026-11-09) e o
-`dispatch` acima renderizado como `prompt`.
+E o despacho vai ao Agent tool com `subagent_type: <to>`, `model: "sonnet"`
+(desvia da cota do MiniMax — MEDIDO 2026-11-09) e o `dispatch` acima como
+`prompt`, com `tempo` (prazo do papel, §2) no fim — schema em `dispatch.md`.
 
 ⚠️ **A linha "o que JÁ está medido" é a que salva.** O subagent não
 recomeça a tarefa: ele entrega só a parte que falta. Isso corta o custo de
