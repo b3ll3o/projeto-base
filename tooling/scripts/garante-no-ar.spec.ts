@@ -29,6 +29,8 @@ const UNITS = join(new URL('../../infra/vps', import.meta.url).pathname);
 
 let raiz: string;
 let chamadas: string;
+/** Relógio virtual (s): `sleep` e `curl` que estoura o `-m` avançam o tempo. */
+let relogio: string;
 
 /** Variáveis que mudam o comportamento dos stubs (o resto é fixo). */
 interface Cenario {
@@ -36,6 +38,11 @@ interface Cenario {
   curlFalha?: string;
   /** Quantas vezes o `curl` falha antes de passar (ausente = sempre). */
   curlFalhaVezes?: number;
+  /** Atraso (s) que o health leva para responder: o `curl` estoura o próprio
+   * `-m` quando o orçamento é menor que o atraso (exit 28), como numa VPS sem CPU. */
+  curlLatencia?: number;
+  /** Substring do argv do `curl` a que a latência se aplica (vazio = todas). */
+  curlLatenciaSo?: string;
   /** O que `docker inspect` responde (vazio = container ausente). */
   estadoApi?: string;
   /** Quantas respostas `starting` o `docker inspect` dá antes do estado final. */
@@ -65,10 +72,13 @@ function rodar(c: Cenario = {}): number {
     ...process.env,
     PATH: `${join(raiz, 'bin')}:${process.env.PATH}`,
     CHAMADAS: chamadas,
+    RELOGIO: relogio,
     CONTADOR_CURL: join(raiz, 'contador-curl'),
     CONTADOR_INSPECT: join(raiz, 'contador-inspect'),
     CURL_FALHA: c.curlFalha ?? '',
     CURL_FALHA_VEZES: c.curlFalhaVezes === undefined ? '' : String(c.curlFalhaVezes),
+    CURL_LATENCIA: c.curlLatencia === undefined ? '' : String(c.curlLatencia),
+    CURL_LATENCIA_SO: c.curlLatenciaSo ?? '',
     DOCKER_ESTADO_API: c.estadoApi === undefined ? 'unhealthy' : c.estadoApi,
     DOCKER_STARTING_ATE: String(c.startingAte ?? 0),
     DOCKER_FALHA: c.dockerFalha ?? '',
@@ -87,6 +97,8 @@ function rodar(c: Cenario = {}): number {
       GARANTE_NO_AR_LOCK: join(raiz, 'lock'),
     });
   }
+  // Cada execução começa em t=0: o que `piorCaso()` mede é uma execução só.
+  writeFileSync(relogio, '0');
   const r = spawnSync('bash', [SCRIPT], { encoding: 'utf-8', env });
   return r.status ?? -1;
 }
@@ -99,6 +111,20 @@ function linhas(prefixo: string): string[] {
 
 const linhasDocker = (): string[] => linhas('docker');
 const linhasCurl = (): string[] => linhas('curl');
+
+/** Parede que a última execução gastou: o relógio virtual mais o `timeout` do
+ * compose, que o stub não consome. `docker inspect` e `compose` sem `timeout`
+ * ficam de fora — limite declarado no unit. */
+function piorCaso(): number {
+  const timeouts = linhas('timeout').map((l) => Number(l.split(' ')[1]));
+  return Number(readFileSync(relogio, 'utf-8')) + timeouts.reduce((s, n) => s + n, 0);
+}
+
+/** Todo `curl` tem `-m`: sem ele o `curl` real espera para sempre e o unit morre
+ * em `TimeoutStartSec` sem religar nada (o stub só registra o argv). */
+function todoCurlTemOrcamento(): void {
+  expect(linhasCurl().map((l) => l.match(/-m (\d+)/)?.[1])).not.toContain(undefined);
+}
 
 function marcador(servico: 'web' | 'api'): string {
   return join(raiz, `marcador.${servico}`);
@@ -119,14 +145,25 @@ function comandosCompose(): string[] {
 beforeEach(() => {
   raiz = mkdtempSync(join(tmpdir(), 'garante-no-ar-'));
   chamadas = join(raiz, 'chamadas.txt');
+  relogio = join(raiz, 'relogio');
+  writeFileSync(relogio, '0');
   mkdirSync(join(raiz, 'bin'));
   mkdirSync(join(raiz, 'app'));
   writeFileSync(join(raiz, 'app', 'docker-compose.yml'), 'services: {}\n');
   writeFileSync(join(raiz, 'app', '.env.production'), '');
   writeFileSync(join(raiz, 'override.yml'), 'services: {}\n');
   writeFileSync(chamadas, '');
-  // `sleep` stub mantém a espera instantânea; sem ele o spec duraria minutos.
-  stub('sleep', 'echo "sleep $*" >> "$CHAMADAS"\nexit 0');
+  // `sleep` stub mantém a espera instantânea (sem ele o spec duraria minutos) e
+  // avança o relógio virtual: é ele que faz o laço com teto de parede terminar.
+  stub(
+    'sleep',
+    [
+      'echo "sleep $*" >> "$CHAMADAS"',
+      'echo $(( $(cat "$RELOGIO") + $1 )) > "$RELOGIO"',
+      'exit 0',
+    ].join('\n'),
+  );
+  stub('date', 'cat "$RELOGIO"');
   // `timeout` stub repassa ao comando; `TIMEOUT_ESTOURA` simula o estouro (124).
   stub(
     'timeout',
@@ -149,6 +186,16 @@ beforeEach(() => {
       '  echo $((n + 1)) > "$CONTADOR_CURL"',
       '  if [ -z "$CURL_FALHA_VEZES" ] || [ "$n" -lt "$CURL_FALHA_VEZES" ]; then exit 7; fi',
       ';; esac; fi',
+      // Resposta lenta: o `curl` real sai 28 quando o `-m` é menor que o
+      // atraso. Sem `-m` não há orçamento e a resposta lenta passa.
+      'if [ -n "$CURL_LATENCIA" ]; then',
+      '  case "$*" in *"$CURL_LATENCIA_SO"*) ;; *) exit 0 ;; esac',
+      '  m=""; ant=""; for a in "$@"; do [ "$ant" = "-m" ] && m="$a"; ant="$a"; done',
+      '  if [ -n "$m" ] && [ "$m" -lt "$CURL_LATENCIA" ]; then',
+      '    echo $(( $(cat "$RELOGIO") + m )) > "$RELOGIO"',
+      '    exit 28',
+      '  fi',
+      'fi',
       'exit 0',
     ].join('\n'),
   );
@@ -180,6 +227,81 @@ describe('garante-no-ar.sh', () => {
     expect(rodar()).toBe(0);
     expect(linhasDocker()).toEqual([]);
     expect(existsSync(marcador('web'))).toBe(false);
+    expect(existsSync(marcador('api'))).toBe(false);
+  });
+
+  it('com a api lenta (12 s, VPS sem CPU), não marca nem reinicia', () => {
+    // MEDIDO 2026-12-15: 95 %st, `/api/v1/health` em 11,9 s. Com o probe de 2 s
+    // a api saudável era lida como fora e a 2ª falha a reiniciava.
+    expect(rodar({ curlLatencia: 12 })).toBe(0);
+    expect(rodar({ curlLatencia: 12 })).toBe(0);
+    expect(linhasDocker()).toEqual([]);
+    expect(existsSync(marcador('api'))).toBe(false);
+    expect(existsSync(marcador('web'))).toBe(false);
+  });
+
+  it('o pior caso de cada caminho de remediação cabe no `TimeoutStartSec` do unit', () => {
+    // O spec simula a parede: cada `curl` que estoura gasta o `-m` inteiro e cada
+    // `sleep` gasta o seu. O teto é o do unit; o `= ~N s` do comentário dele é o
+    // teto aritmético e não pode ficar abaixo do que o script executa.
+    const service = readFileSync(join(UNITS, 'garante-no-ar.service'), 'utf-8');
+    const declarado = Number(service.match(/= ~(\d+) s/)?.[1]);
+    const teto = Number(service.match(/TimeoutStartSec=(\d+)/)?.[1]);
+    expect(declarado).toBeGreaterThan(0);
+    expect(teto).toBeGreaterThan(0);
+    // Tudo estoura: a api fica em `starting` para sempre (60 × 5 s) e o web não
+    // volta nem depois do restart.
+    rodar({ curlLatencia: 9999, startingAte: 999 });
+    expect(rodar({ curlLatencia: 9999, startingAte: 999 })).toBe(1);
+    todoCurlTemOrcamento();
+    expect(piorCaso()).toBeLessThanOrEqual(declarado);
+    writeFileSync(chamadas, '');
+    // Web no ar, api em boot para sempre e sem responder: o `saude` final da api
+    // roda e gasta o orçamento dele.
+    rodar({ curlLatencia: 9999, curlLatenciaSo: '8080', startingAte: 999 });
+    expect(rodar({ curlLatencia: 9999, curlLatenciaSo: '8080', startingAte: 999 })).toBe(1);
+    todoCurlTemOrcamento();
+    expect(piorCaso()).toBeLessThanOrEqual(declarado);
+    writeFileSync(chamadas, '');
+    // Web que só volta na última tentativa da espera final (91 falhas: 2 probes +
+    // 30 + 59), api em boot para sempre e sem responder: o `&&` não curto-circuita
+    // e o `saude` final da api gasta o orçamento dele depois do caminho longo.
+    const c = {
+      curlFalha: '8081',
+      curlFalhaVezes: 91,
+      curlLatencia: 9999,
+      curlLatenciaSo: '8080',
+      startingAte: 999,
+    };
+    rodar(c);
+    expect(rodar(c)).toBe(1);
+    todoCurlTemOrcamento();
+    expect(piorCaso()).toBeLessThanOrEqual(declarado);
+    expect(declarado).toBeLessThanOrEqual(teto);
+  });
+
+  it('a api lenta que voltou conta como stack religada', () => {
+    // 2 falhas (1 por execução) e depois a api responde em 12 s: o critério
+    // final de sucesso usa o mesmo orçamento de 30 s do probe que decide agir.
+    // Com `-m 2` a api saudável era reportada como "stack NAO voltou".
+    const c = { curlFalha: '8080', curlFalhaVezes: 2, curlLatencia: 12, curlLatenciaSo: '8080' };
+    rodar(c);
+    expect(rodar(c)).toBe(0);
+    expect(comandosCompose()).toEqual(['restart api', 'up -d --no-deps web']);
+    // 2 probes + 1 tentativa da espera + o `saude` final. Com `-m 2` na espera a
+    // api saudável de 12 s falharia as 75 tentativas (≈300 s) e o journal diria
+    // "api NAO voltou" antes do veredito certo.
+    expect(linhasCurl().filter((l) => l.includes('8080'))).toHaveLength(4);
+    expect(existsSync(marcador('api'))).toBe(false);
+  });
+
+  it('a espera pós-remediação cobre o boot medido da api (~155 s)', () => {
+    // No boot (migrate + prepara-papeis) a conexão é recusada: cada tentativa
+    // falha na hora e custa só o `sleep`. A api volta na 80ª chamada (2 probes +
+    // 78 tentativas ≈ 156 s); com 9 tentativas a espera desistiria em ~18 s.
+    rodar({ curlFalha: '8080', curlFalhaVezes: 80 });
+    expect(rodar({ curlFalha: '8080', curlFalhaVezes: 80 })).toBe(0);
+    expect(comandosCompose()).toEqual(['restart api', 'up -d --no-deps web']);
     expect(existsSync(marcador('api'))).toBe(false);
   });
 

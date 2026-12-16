@@ -42,18 +42,24 @@ O que mudou desde então:
 
 ## §2. Auto-recuperação — o timer `garante-no-ar` ✅ medido (spec com stubs), 📖 (units)
 
-> **⏳ PENDENTE na VPS.** Os units só passam a existir depois de instalados à mão
-> (§2.1). Até lá `systemctl status garante-no-ar.service` responde
-> `Unit … could not be found` e **nada religa a stack sozinho**.
+> **✅ Instalado na VPS em 2026-12-15**, à mão (§2.1;
+> `ssh deployer@vps 'systemctl is-enabled garante-no-ar.timer'` → `enabled`). O script de deploy **não**
+> instala o timer (MEDIDO 2026-12-15: `ssh deployer@vps 'grep -c "garante\|systemctl\|install -m" /usr/local/bin/deploy-projeto-base'` → 0).
+> Sem o timer, **nada religa a stack sozinho**.
 
 `infra/vps/garante-no-ar.sh` roda a cada minuto pelo `garante-no-ar.timer`. Ele
 **religa a stack**; não é um alerta.
 
 O que ele faz, em ordem:
 
-1. `curl` em `http://127.0.0.1:8081/api/health` (web) e
+1. `curl` com `-m 30` em `http://127.0.0.1:8081/api/health` (web) e
    `http://127.0.0.1:8080/api/v1/health` (api). Os dois passando: remove os
-   marcadores e sai.
+   marcadores e sai. O orçamento é 30 s porque **lenta até 30 s não é fora**:
+   MEDIDO 2026-12-15 (`ssh deployer@vps 'top -b -n 2 -d 3 | grep "^%Cpu"; curl -o /dev/null -w "%{time_total}\n" -m 40 http://127.0.0.1:8080/api/v1/health'`)
+   a VPS estava em 95 %st e a api respondeu em 11,9 s — com um probe de 2 s o
+   timer reiniciaria uma api saudável a cada 2 minutos. A espera da `api`
+   pós-remediação (item 4) também dá 30 s por tentativa; as do `web` seguem com
+   `-m 2`. O critério final de sucesso (item 6) usa 30 s.
 2. Deploy em curso: sai sem agir (o health da `api` falha de propósito durante o
    boot). A defesa principal é o lock `/run/deploy-projeto-base.lock` (`flock`,
    §5.2) — enquanto o §5.2 não for aplicado, vale só a secundária: `pgrep -f '/deploy-projeto-base [0-9a-f]{40}$'` — o
@@ -78,7 +84,10 @@ O que ele faz, em ordem:
      falhou) → `docker compose … restart api` — `up -d` não reinicia container
      unhealthy.
 
-   Depois espera a `api` responder por até ~300 s.
+   Depois espera a `api` responder por até ~300 s de **parede**, com 30 s por
+   tentativa: no boot a conexão é recusada e cada tentativa custa ~2 s (o boot
+   medido de ~155 s cabe), e uma `api` saudável porém lenta passa na primeira
+   tentativa em vez de gastar as 75 tentativas de 2 s.
 5. `timeout 180 docker compose … up -d --no-deps web`. Sem `--no-deps` o `up`
    esperaria a `api` saudável por até ~270 s e o systemd mataria o unit no meio,
    com o `web` voltando a ficar em `Created`; o `timeout` é o teto do próprio
@@ -87,7 +96,7 @@ O que ele faz, em ordem:
 6. Sucesso = `web` **e** `api` respondendo: remove os marcadores e sai 0. Se a
    `api` não voltou, sai ≠ 0 e mantém os marcadores — o `/api/health` do web
    responde 200 sem consultar a `api`, então o `web` no ar não prova a stack no
-   ar. Pior caso ~960 s — por isso o `TimeoutStartSec=1200` do unit.
+   ar. Pior caso ~1090 s (60 s dos probes iniciais + ~1030 s da remediação) — por isso o `TimeoutStartSec=1200` do unit; o spec mede um piso desse teto a partir do que o script executa (`pnpm vitest run --root tooling/scripts garante-no-ar.spec.ts`). A conta vale com **dockerd responsivo**: `docker inspect` e `compose` sem `timeout` só têm o `TimeoutStartSec`, e com o dockerd lento (MEDIDO 2026-12-15: `ssh deployer@vps 'time docker ps'` passou de 60 s) o unit morre sem religar nada.
 
 Todo `docker compose` do script leva `--env-file .env.production -f
 docker-compose.yml -f /etc/projeto-base/docker-compose.vps.yml`, e nenhum usa
@@ -106,6 +115,11 @@ install -m 755 infra/vps/garante-no-ar.sh /usr/local/bin/garante-no-ar-projeto-b
 install -m 644 infra/vps/garante-no-ar.service infra/vps/garante-no-ar.timer /etc/systemd/system/
 systemctl daemon-reload && systemctl enable --now garante-no-ar.timer
 ```
+
+A cópia instalada em 2026-12-15/16 é a do commit `b0817a32` — a versão anterior
+à revisão do PR #231, sem as correções dela. Depois do merge, reinstale e
+confira que é a do repo: `ssh deployer@vps sha256sum /usr/local/bin/garante-no-ar-projeto-base`
+tem de imprimir o mesmo que `sha256sum infra/vps/garante-no-ar.sh`.
 
 ### §2.2 Operação
 
@@ -163,7 +177,7 @@ gh run list --workflow=monitor-homologacao.yml --limit 5
 | `Bootstrap falhou: ALLOWED_ORIGINS` | o compose rodou **sem** `--env-file` | §1.4 de [`deploy-vps.md`](./deploy-vps.md) |
 | `Permission denied (publickey)` | a chave do secret não é a de `ci-deploy-projeto-base` | `ssh-keygen -lf ~/.ssh/ci_deploy_vps.pub` e compare com o `authorized_keys` |
 | `Host key verification failed` | a linha do `known_hosts` está sem o prefixo de host, ou o host foi recriado | §1.1 de [`deploy-vps.md`](./deploy-vps.md) |
-| `ssh: connect to host port 22: Connection timed out` | a VPS não respondeu em 3 × 10 s — o host pode estar roubando a CPU do guest (MEDIDO 2026-12-15: 95 %st, load 46 em 2 vCPU, handshake SSH de ~40 s) | `ssh deployer@vps 'top -b -n 1'`: `%st` alto na linha `%Cpu(s)` é do provedor (migrar/redimensionar a VPS), não do repo. Conferir se o timer do §2 existe (`systemctl list-unit-files \| grep garante`): quem instala o timer é o deploy, então um deploy que não entrou deixa a homologação sem auto-recuperação. Re-disparar com `gh workflow run deploy.yml` **só depois do merge em `main`** — o dispatch instala o SHA de `main`, não o da branch |
+| `ssh: connect to host port 22: Connection timed out` | a VPS não respondeu em 3 × 10 s — o host pode estar roubando a CPU do guest (MEDIDO 2026-12-15: 95 %st, load 46 em 2 vCPU, handshake SSH de ~40 s) | `ssh deployer@vps 'top -b -n 1'`: `%st` alto na linha `%Cpu(s)` é do provedor (migrar/redimensionar a VPS), não do repo. Conferir se o timer do §2 existe (`systemctl list-unit-files \| grep garante`): quem instala o timer é o operador, à mão (§2.1) — o script de deploy não instala —, então um deploy que não entrou **não** é o que deixa a homologação sem auto-recuperação. Re-disparar com `gh workflow run deploy.yml` **só depois do merge em `main`** — o dispatch instala o SHA de `main`, não o da branch |
 | `deploy: commit <sha> nao encontrado` | o SHA não está no `origin` baixado | o workflow passa `github.sha` do push — se a branch foi reescrita, o SHA sumiu |
 | `sudo: a password is required` | o `sudoers` não tem a linha, ou o script mudou de caminho | `/etc/sudoers.d/deploy-projeto-base` — o caminho tem que bater com o do `command=` |
 | `sh: 1: ./node_modules/.bin/prisma: not found` | o seed subiu com `-v`, que substitui o `node_modules` da imagem | §4.2 de [`deploy-vps.md`](./deploy-vps.md) |
