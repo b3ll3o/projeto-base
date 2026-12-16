@@ -20,15 +20,20 @@ MARCADOR="${GARANTE_NO_AR_MARCADOR:-/run/garante-no-ar-projeto-base.falha}"
 # O `flock` solta sozinho quando o processo morre: não existe lock órfão.
 LOCK="${GARANTE_NO_AR_LOCK:-/run/deploy-projeto-base.lock}"
 
-# `-m 2`: cada tentativa custa até 2 s de curl + 2 s de sleep, então `espera … 75`
-# é ~300 s de parede — o teto que o `.service` precisa para não matar o unit no meio.
 saude() { curl -fsS -m "${2:-2}" -o /dev/null "$1"; }
 compose() { docker compose --env-file .env.production -f docker-compose.yml -f "$OVERRIDE" "$@"; }
 estadoDaApi() { docker inspect -f '{{.State.Health.Status}}' "$CONTAINER_API" 2>/dev/null; }
+# Espera até `teto` s de parede, cada tentativa com `orcamento` s de curl. O
+# relógio decide: no boot a conexão é recusada e cada tentativa custa só o
+# `sleep`, então o teto inteiro é tolerado; uma api que aceita a conexão e nunca
+# responde para no teto + um curl — o que o `.service` precisa para não matar o
+# unit no meio. `date` é o relógio que o spec controla; `$SECONDS` (monotônico) é
+# o teto que não anda para trás quando o NTP ajusta o relógio da VPS.
 espera() {
-  local url="$1" tentativas="$2" i
-  for i in $(seq 1 "$tentativas"); do
-    saude "$url" && return 0
+  local url="$1" teto="$2" orcamento="${3:-2}" fim inicio=$SECONDS
+  fim=$(( $(date +%s || echo 0) + teto ))
+  while [ "$(date +%s)" -lt "$fim" ] && [ "$SECONDS" -lt "$((inicio + teto))" ]; do
+    saude "$url" "$orcamento" && return 0
     sleep 2
   done
   return 1
@@ -41,6 +46,11 @@ segundaFalha() {
 }
 falha() {
   echo "[garante-no-ar] $1 falhou" >&2
+  exit 1
+}
+# Sem `date` a espera não tem relógio e desistiria sem sondar: falha alto.
+command -v date >/dev/null || {
+  echo "[garante-no-ar] date ausente" >&2
   exit 1
 }
 
@@ -112,7 +122,7 @@ if [ "$agir_api" = 1 ]; then
     # `up -d` não reinicia container unhealthy; por isso o `restart` explícito.
     *) compose restart api || falha "compose restart api" ;;
   esac
-  espera "$API_URL" 75 || echo "[garante-no-ar] api NAO voltou em ~300s" >&2
+  espera "$API_URL" 300 30 || echo "[garante-no-ar] api NAO voltou em ~300s" >&2
 fi
 
 # `--no-deps`: sem ele o `up -d web` espera a `api` ficar saudável (até ~270 s)
@@ -120,9 +130,9 @@ fi
 # `timeout`: o compose é chamado direto (o `timeout` não chama função de shell).
 timeout 180 docker compose --env-file .env.production -f docker-compose.yml -f "$OVERRIDE" up -d --no-deps web ||
   falha "compose up -d web"
-espera "$WEB_URL" 15 || compose restart web || falha "compose restart web"
+espera "$WEB_URL" 60 || compose restart web || falha "compose restart web"
 # Sucesso é a stack inteira no ar: o `/api/health` do web responde 200 sem a api.
-if espera "$WEB_URL" 30 && saude "$API_URL" 30; then
+if espera "$WEB_URL" 120 && saude "$API_URL" 30; then
   rm -f "$MARCADOR".web "$MARCADOR".api
   echo "[garante-no-ar] stack religada"
   exit 0
