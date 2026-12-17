@@ -258,6 +258,28 @@ describe('checkCiRegistryMirror', () => {
     expect(r.errors.join('\n')).toMatch(/RYUK_CONTAINER_IMAGE/);
   });
 
+  it('acusa o passo de teste que sobrescreve o prefixo no próprio env', () => {
+    plantarWorkflow(
+      'ci.yml',
+      VERDE.replace(
+        '      - run: pnpm turbo run test:integration test:e2e --filter=@projeto/api\n',
+        '      - run: pnpm turbo run test:integration test:e2e --filter=@projeto/api\n' +
+          '        env:\n' +
+          '          TESTCONTAINERS_HUB_IMAGE_NAME_PREFIX: docker.io/library/\n',
+      ),
+    );
+    const r = checkCiRegistryMirror({ repoRoot: raiz });
+    expect(r.errors).toHaveLength(1);
+    expect(r.errors[0]).toMatch(/TESTCONTAINERS_HUB_IMAGE_NAME_PREFIX 'docker\.io\/library\/'/);
+  });
+
+  it('acusa o buildkitd que espelha outro registry e deixa o docker.io sem mirror', () => {
+    plantarWorkflow('ci.yml', VERDE.replace('[registry."docker.io"]', '[registry."ghcr.io"]'));
+    const r = checkCiRegistryMirror({ repoRoot: raiz });
+    expect(r.errors).toHaveLength(1);
+    expect(r.errors[0]).toMatch(/buildkitd-config-inline/);
+  });
+
   it('verde com as variáveis no env do workflow', () => {
     const semEnvDoJob = VERDE.replace(
       '      TESTCONTAINERS_HUB_IMAGE_NAME_PREFIX: mirror.gcr.io/library/\n      RYUK_CONTAINER_IMAGE: mirror.gcr.io/testcontainers/ryuk:0.11.0\n',
