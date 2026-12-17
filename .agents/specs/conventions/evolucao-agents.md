@@ -57,7 +57,7 @@ Quando `specialist-router` retorna `gap_detected: true`, controller **DEVE** blo
 
 1. **Despachar quando a delegação paga**: contexto fresco que o principal pode descartar, trabalho paralelo independente, ou escopo que não cabe no contexto atual. Tarefa pequena, que cabe no contexto atual, ou cujo despacho custa mais que a tarefa: fazer direto, via `agents:coordinate` só quando houver handoff
 2. **NUNCA criar código sem antes** verificar se algum agent já cobre o domínio
-3. **O agent apropriado é o dono do método** — não reimplementar à mão o que a skill dele já descreve; implementação direta de tarefa pequena não é anti-pattern
+3. **O agent apropriado é o dono do método** — não reimplementar à mão o que ele já descreve; implementação direta de tarefa pequena não é anti-pattern
 4. **Cada agent TEM arquivo de memória** em `.agents/memory/<agent-name>.md` com:
    - Decisões tomadas em execuções anteriores
    - Padrões descobertos no domínio

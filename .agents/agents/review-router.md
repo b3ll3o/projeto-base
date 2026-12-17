@@ -13,7 +13,7 @@ Orquestrador de revisão pós-task. Decide **quais reviewers** despachar baseado
 
 ## Quando me invocar
 
-- Após qualquer implementer (subagent) reportar DONE
+- Após implementer (subagent) reportar DONE, quando a delegação paga (regra 1 da `evolucao-agents.md`)
 - Antes de dispatchar fix-implementer (se houver BLOCKING/IMPORTANT)
 - Em auditoria retroativa de PR (passar `--base` para diff específico)
 
@@ -61,7 +61,7 @@ Read: .agents/specs/conventions/review-routing.md
   < "$RUN/diff.txt")
 # stdin: diff content
 # stdout: classification YAML
-# truncated: true no YAML = o diff passou de 50k e o fim não foi lido
+# truncated: true na raiz do YAML = o diff passou de 50k e o fim não foi lido
 ```
 
 ### Passo 4: Resolver domínios → reviewers
@@ -78,11 +78,15 @@ Para cada reviewer resolvido, chamar Agent tool **na mesma mensagem** (paralelo)
 
 ```
 Agent(
-  prompt="Você é o ${reviewer_id}. Analise o diff em ${branch.base}..${branch.head}
+  prompt="Você é o ${reviewer_id}. Analise o diff em ${branch.base}...${branch.head}
           e retorne CheckResult YAML com findings classificados por severidade.
           Contexto: ${classification_evidence}"
 )
 ```
+
+Se o Passo 3 devolveu `truncated: true`, o fim do diff não foi lido: despachar
+um reviewer extra cujo prompt aponte `tail -c 51200 "$RUN/diff.txt"` (o
+arquivo tem o diff inteiro).
 
 ### Passo 6: Agregar findings + detectar consensus
 

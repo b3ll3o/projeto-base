@@ -104,11 +104,11 @@ context:
 
 **Pipeline interno (7 passos):**
 
-1. `git diff --name-only $BASE..HEAD` → `paths[]`
-2. `git log --pretty=%s $BASE..HEAD` → `commits[]`
-3. `git diff $BASE..HEAD` → `diff` (inteiro; o classificador corta em 50k e marca `truncated`)
+1. `git diff --name-only "$BASE"...HEAD` → `paths[]`
+2. `git log --pretty=%s "$BASE"...HEAD` → `commits[]`
+3. `git diff "$BASE"...HEAD` → `diff` (inteiro; o classificador corta em 50k e marca `truncated`)
 4. `Read review-routing.md` → matriz YAML
-5. `pnpm tsx tooling/scripts/review-router.ts --paths=... --diff-stdin < diff.txt` → `classification.yaml`
+5. `(cd tooling/scripts && pnpm review:route --paths=... --commits=... --matrix=... < diff.txt)` → `classification.yaml`
 6. Resolver `domains[]` → `reviewers[]` via matriz; aplicar skip rules
 7. `Agent tool` paralelo (N reviewers) → aggregate CheckResults
 

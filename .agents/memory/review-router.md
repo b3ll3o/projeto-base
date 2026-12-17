@@ -34,9 +34,9 @@ num subshell `(cd tooling/scripts && pnpm review:route ...)` com `--matrix`
 relativo e os demais paths absolutos.
 
 **Consequências:** diff acima de 50k aparece como `truncated: true` no
-despacho (`classification.truncated` no output do agent), e o controller
-despacha um reviewer extra para o fim do diff — o corte é fixo, não há
-flag para desligar.
+despacho (`classification.truncated` no output do agent), e o Passo 5 despacha
+um reviewer extra para o fim do diff — o corte é fixo, não há flag para
+desligar.
 
 ## Learnings (acumular conforme uso)
 

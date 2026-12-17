@@ -10,11 +10,17 @@ const FIM_DE_JOBS = /^[A-Za-z0-9_-]+:/;
 const INICIO_DE_JOB = /^ {2}([A-Za-z0-9_-]+):\s*$/;
 const INICIO_DE_PASSO = /^ {6}- /;
 const USA_BUILDX = /uses:\s*docker\/setup-buildx-action@/;
-const RODA_TESTCONTAINERS = /\btest:(integration|e2e)\b/;
+// `ci:local` também roda `test:integration test:e2e` (package.json), então um
+// job que o use sobe Testcontainers do mesmo jeito.
+const RODA_TESTCONTAINERS = /\b(test:integration|test:e2e|ci:local)\b/;
 const DRIVER_OPTS = /driver-opts:.*image=mirror\.gcr\.io\//;
-const MIRROR_DO_BUILDKITD = /mirrors\s*=\s*\[\s*["']mirror\.gcr\.io["']\s*\]/;
-const PREFIXO = /^\s+TESTCONTAINERS_HUB_IMAGE_NAME_PREFIX:\s*(.*?)\s*$/;
-const RYUK = /^\s+RYUK_CONTAINER_IMAGE:\s*(.*?)\s*$/;
+// O mirror tem de ser o PRIMEIRO da lista: o buildkit tenta na ordem, e com o
+// Hub na frente o `toomanyrequests` volta antes de o mirror ser consultado.
+const MIRROR_DO_BUILDKITD = /mirrors\s*=\s*\[\s*["']mirror\.gcr\.io["']/;
+const CHAVE_DE_ENV = /^([A-Za-z_][A-Za-z0-9_]*):\s*(.*?)\s*$/;
+const RYUK = /^mirror\.gcr\.io\/testcontainers\/ryuk:\S+$/;
+const COMENTARIO = /^\s*#/;
+const viva = (linha: string): boolean => !COMENTARIO.test(linha);
 
 interface Bloco {
   inicio: number; // 1-based, para a mensagem de erro
@@ -37,7 +43,32 @@ function blocos(linhas: string[], inicioDe: RegExp, dentroDe: (linha: string) =>
 }
 
 function semAspas(valor: string): string {
-  return valor.replace(/^["']|["']$/g, '');
+  return valor
+    .replace(/\s+#.*$/, '')
+    .trim()
+    .replace(/^["']|["']$/g, '');
+}
+
+/** As chaves de um bloco `env:` de indentação `base` (0 = workflow, 4 = job). */
+function envDoBloco(linhas: string[], base: number): Record<string, string> {
+  const env: Record<string, string> = {};
+  let dentro = false;
+  for (const linha of linhas) {
+    if (!viva(linha) || linha.trim() === '') continue;
+    const indent = linha.length - linha.trimStart().length;
+    if (indent === base && /^env:\s*$/.test(linha.trim())) {
+      dentro = true;
+      continue;
+    }
+    if (!dentro) continue;
+    if (indent <= base) {
+      dentro = false;
+      continue;
+    }
+    const chave = indent === base + 2 ? CHAVE_DE_ENV.exec(linha.trim()) : null;
+    if (chave?.[1]) env[chave[1]] = semAspas(chave[2] ?? '');
+  }
+  return env;
 }
 
 function confereWorkflow(
@@ -60,40 +91,43 @@ function confereWorkflow(
     const passos = blocos(job.linhas, INICIO_DE_PASSO, () => true);
 
     for (const passo of passos) {
-      if (!passo.linhas.some((l) => USA_BUILDX.test(l))) continue;
+      if (!passo.linhas.some((l) => viva(l) && USA_BUILDX.test(l))) continue;
       buildx++;
       const onde = `${arquivo}:${job.inicio + passo.inicio - 1}`;
-      if (!passo.linhas.some((l) => DRIVER_OPTS.test(l))) {
+      if (!passo.linhas.some((l) => viva(l) && DRIVER_OPTS.test(l))) {
         errors.push(
           `${onde}: o passo docker/setup-buildx-action não puxa o buildkit pelo mirror — acrescente 'driver-opts: image=${MIRROR}/moby/buildkit:buildx-stable-1'`,
         );
       }
-      if (!passo.linhas.some((l) => MIRROR_DO_BUILDKITD.test(l))) {
+      if (!passo.linhas.some((l) => viva(l) && MIRROR_DO_BUILDKITD.test(l))) {
         errors.push(
           `${onde}: o passo docker/setup-buildx-action não espelha o docker.io no buildkitd — acrescente 'buildkitd-config-inline' com [registry."docker.io"] mirrors = ["${MIRROR}"]`,
         );
       }
     }
 
-    if (!job.linhas.some((l) => RODA_TESTCONTAINERS.test(l))) continue;
+    if (!job.linhas.some((l) => viva(l) && RODA_TESTCONTAINERS.test(l))) continue;
     testes++;
     const onde = `${arquivo}:${job.inicio}: o job '${nome}' roda teste com Testcontainers`;
-    const prefixo = job.linhas.map((l) => PREFIXO.exec(l)?.[1]).find((v) => v !== undefined);
+    // O `env:` de um passo não vale para o passo que roda o teste: só o do job
+    // (indentação 4) e o do workflow (indentação 0) alcançam todos os passos.
+    const env = { ...envDoBloco(linhas, 0), ...envDoBloco(job.linhas, 4) };
+    const prefixo = env['TESTCONTAINERS_HUB_IMAGE_NAME_PREFIX'];
     if (prefixo === undefined) {
       errors.push(`${onde} e não declara TESTCONTAINERS_HUB_IMAGE_NAME_PREFIX: ${MIRROR}/library/`);
-    } else if (semAspas(prefixo) !== `${MIRROR}/library/`) {
+    } else if (prefixo !== `${MIRROR}/library/`) {
       errors.push(
-        `${onde} com TESTCONTAINERS_HUB_IMAGE_NAME_PREFIX '${semAspas(prefixo)}' — tem de ser '${MIRROR}/library/': sem o 'library/' a imagem oficial não existe nesse caminho do mirror`,
+        `${onde} com TESTCONTAINERS_HUB_IMAGE_NAME_PREFIX '${prefixo}' — tem de ser '${MIRROR}/library/': sem o 'library/' a imagem oficial não existe nesse caminho do mirror`,
       );
     }
-    const ryuk = job.linhas.map((l) => RYUK.exec(l)?.[1]).find((v) => v !== undefined);
+    const ryuk = env['RYUK_CONTAINER_IMAGE'];
     if (ryuk === undefined) {
       errors.push(
         `${onde} e não declara RYUK_CONTAINER_IMAGE: ${MIRROR}/testcontainers/ryuk:<tag>`,
       );
-    } else if (!semAspas(ryuk).startsWith(`${MIRROR}/testcontainers/ryuk:`)) {
+    } else if (!RYUK.test(ryuk)) {
       errors.push(
-        `${onde} com RYUK_CONTAINER_IMAGE '${semAspas(ryuk)}' — tem de começar com '${MIRROR}/testcontainers/ryuk:'`,
+        `${onde} com RYUK_CONTAINER_IMAGE '${ryuk}' — tem de ser '${MIRROR}/testcontainers/ryuk:<tag>'`,
       );
     }
   }

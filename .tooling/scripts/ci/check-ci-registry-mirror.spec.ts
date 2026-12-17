@@ -143,4 +143,165 @@ describe('checkCiRegistryMirror', () => {
     expect(r.errors.join('\n')).toMatch(/TESTCONTAINERS_HUB_IMAGE_NAME_PREFIX/);
     expect(r.errors.join('\n')).toMatch(/RYUK_CONTAINER_IMAGE/);
   });
+
+  it('verde com os valores entre aspas e com comentário YAML no fim da linha', () => {
+    plantarWorkflow(
+      'ci.yml',
+      VERDE.replace(
+        'TESTCONTAINERS_HUB_IMAGE_NAME_PREFIX: mirror.gcr.io/library/',
+        'TESTCONTAINERS_HUB_IMAGE_NAME_PREFIX: "mirror.gcr.io/library/" # pull-through',
+      ).replace(
+        'RYUK_CONTAINER_IMAGE: mirror.gcr.io/testcontainers/ryuk:0.11.0',
+        "RYUK_CONTAINER_IMAGE: 'mirror.gcr.io/testcontainers/ryuk:0.11.0'",
+      ),
+    );
+    expect(checkCiRegistryMirror({ repoRoot: raiz })).toEqual({ ok: true, errors: [] });
+  });
+
+  it('acusa o driver-opts com a chave presente e a imagem fora do mirror', () => {
+    plantarWorkflow(
+      'ci.yml',
+      VERDE.replace('image=mirror.gcr.io/moby/buildkit', 'image=moby/buildkit'),
+    );
+    const r = checkCiRegistryMirror({ repoRoot: raiz });
+    expect(r.errors).toHaveLength(1);
+    expect(r.errors[0]).toMatch(/driver-opts/);
+  });
+
+  it('acusa as linhas do mirror comentadas', () => {
+    plantarWorkflow(
+      'ci.yml',
+      VERDE.replace(
+        '          driver-opts: image=mirror.gcr.io/moby/buildkit:buildx-stable-1',
+        '          # driver-opts: image=mirror.gcr.io/moby/buildkit:buildx-stable-1',
+      ).replace(
+        '              mirrors = ["mirror.gcr.io"]',
+        '              # mirrors = ["mirror.gcr.io"]',
+      ),
+    );
+    const r = checkCiRegistryMirror({ repoRoot: raiz });
+    expect(r.errors).toHaveLength(2);
+    expect(r.errors.join('\n')).toMatch(/driver-opts/);
+    expect(r.errors.join('\n')).toMatch(/buildkitd-config-inline/);
+  });
+
+  it('acusa o buildkitd sem a linha mirrors', () => {
+    plantarWorkflow('ci.yml', VERDE.replace('              mirrors = ["mirror.gcr.io"]\n', ''));
+    const r = checkCiRegistryMirror({ repoRoot: raiz });
+    expect(r.errors).toHaveLength(1);
+    expect(r.errors[0]).toMatch(/buildkitd-config-inline/);
+  });
+
+  it('o mirror tem de ser o primeiro da lista do buildkitd', () => {
+    plantarWorkflow(
+      'ci.yml',
+      VERDE.replace(
+        'mirrors = ["mirror.gcr.io"]',
+        'mirrors = ["mirror.gcr.io", "registry-1.docker.io"]',
+      ),
+    );
+    expect(checkCiRegistryMirror({ repoRoot: raiz })).toEqual({ ok: true, errors: [] });
+
+    plantarWorkflow(
+      'ci.yml',
+      VERDE.replace(
+        'mirrors = ["mirror.gcr.io"]',
+        'mirrors = ["registry-1.docker.io", "mirror.gcr.io"]',
+      ),
+    );
+    const r = checkCiRegistryMirror({ repoRoot: raiz });
+    expect(r.errors).toHaveLength(1);
+    expect(r.errors[0]).toMatch(/buildkitd-config-inline/);
+  });
+
+  it('acusa o ryuk com registry na frente e o ryuk sem tag', () => {
+    plantarWorkflow(
+      'ci.yml',
+      VERDE.replace(
+        'RYUK_CONTAINER_IMAGE: mirror.gcr.io/testcontainers/ryuk:0.11.0',
+        'RYUK_CONTAINER_IMAGE: docker.io/mirror.gcr.io/testcontainers/ryuk:0.11.0',
+      ),
+    );
+    expect(checkCiRegistryMirror({ repoRoot: raiz }).errors).toHaveLength(1);
+
+    plantarWorkflow(
+      'ci.yml',
+      VERDE.replace(
+        'RYUK_CONTAINER_IMAGE: mirror.gcr.io/testcontainers/ryuk:0.11.0',
+        'RYUK_CONTAINER_IMAGE: mirror.gcr.io/testcontainers/ryuk:',
+      ),
+    );
+    const r = checkCiRegistryMirror({ repoRoot: raiz });
+    expect(r.errors).toHaveLength(1);
+    expect(r.errors[0]).toMatch(/RYUK_CONTAINER_IMAGE/);
+  });
+
+  it('acusa as variáveis num env de passo que não é o que roda o teste', () => {
+    const semEnvDoJob = VERDE.replace(
+      '      TESTCONTAINERS_HUB_IMAGE_NAME_PREFIX: mirror.gcr.io/library/\n      RYUK_CONTAINER_IMAGE: mirror.gcr.io/testcontainers/ryuk:0.11.0\n',
+      '',
+    );
+    plantarWorkflow(
+      'ci.yml',
+      semEnvDoJob.replace(
+        '      - run: pnpm turbo run test:integration test:e2e --filter=@projeto/api\n',
+        '      - run: pnpm install\n' +
+          '        env:\n' +
+          '          TESTCONTAINERS_HUB_IMAGE_NAME_PREFIX: mirror.gcr.io/library/\n' +
+          '          RYUK_CONTAINER_IMAGE: mirror.gcr.io/testcontainers/ryuk:0.11.0\n' +
+          '      - run: pnpm turbo run test:integration test:e2e --filter=@projeto/api\n',
+      ),
+    );
+    const r = checkCiRegistryMirror({ repoRoot: raiz });
+    expect(r.errors).toHaveLength(2);
+    expect(r.errors.join('\n')).toMatch(/TESTCONTAINERS_HUB_IMAGE_NAME_PREFIX/);
+    expect(r.errors.join('\n')).toMatch(/RYUK_CONTAINER_IMAGE/);
+  });
+
+  it('verde com as variáveis no env do workflow', () => {
+    const semEnvDoJob = VERDE.replace(
+      '      TESTCONTAINERS_HUB_IMAGE_NAME_PREFIX: mirror.gcr.io/library/\n      RYUK_CONTAINER_IMAGE: mirror.gcr.io/testcontainers/ryuk:0.11.0\n',
+      '',
+    );
+    plantarWorkflow(
+      'ci.yml',
+      semEnvDoJob.replace(
+        'name: ci\n',
+        'name: ci\n' +
+          'env:\n' +
+          '  TESTCONTAINERS_HUB_IMAGE_NAME_PREFIX: mirror.gcr.io/library/\n' +
+          '  RYUK_CONTAINER_IMAGE: mirror.gcr.io/testcontainers/ryuk:0.11.0\n',
+      ),
+    );
+    expect(checkCiRegistryMirror({ repoRoot: raiz })).toEqual({ ok: true, errors: [] });
+  });
+
+  it('não cobra as variáveis de um job que só menciona test:integration em comentário', () => {
+    plantarWorkflow(
+      'ci.yml',
+      VERDE.replace(
+        '      - run: pnpm turbo run test:integration test:e2e --filter=@projeto/api\n',
+        '      # antes rodava pnpm turbo run test:integration aqui\n      - run: pnpm lint\n',
+      ),
+    );
+    const r = checkCiRegistryMirror({ repoRoot: raiz });
+    expect(r.errors).toHaveLength(1);
+    expect(r.errors[0]).toMatch(/nenhum job com test:integration/);
+  });
+
+  it('cobra as variáveis de um job que roda ci:local — ele também sobe Testcontainers', () => {
+    plantarWorkflow(
+      'ci.yml',
+      VERDE.replace(
+        'pnpm turbo run test:integration test:e2e --filter=@projeto/api',
+        'pnpm ci:local',
+      ).replace(
+        '      TESTCONTAINERS_HUB_IMAGE_NAME_PREFIX: mirror.gcr.io/library/\n      RYUK_CONTAINER_IMAGE: mirror.gcr.io/testcontainers/ryuk:0.11.0\n',
+        '',
+      ),
+    );
+    const r = checkCiRegistryMirror({ repoRoot: raiz });
+    expect(r.errors).toHaveLength(2);
+    expect(r.errors.join('\n')).toMatch(/TESTCONTAINERS_HUB_IMAGE_NAME_PREFIX/);
+  });
 });
