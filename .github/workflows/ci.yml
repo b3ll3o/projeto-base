@@ -186,6 +186,19 @@ jobs:
     needs: preflight
     runs-on: ubuntu-24.04
     timeout-minutes: 20
+    # pt-BR: o runner puxa imagem do Docker Hub sem credencial, e o Hub limita
+    # pull anônimo por IP (`toomanyrequests: too many failed login attempts for
+    # username or IP address`). MEDIDO 2026-12-16 (PR #233): `quality` e
+    # `docker-build-prod` ficaram vermelhos com um commit que passava, e a
+    # rerun imediata repetiu o erro. O `mirror.gcr.io` é o cache pull-through
+    # do Hub: mesma imagem, sem o limite. O prefixo precisa do `library/`
+    # porque o Testcontainers só troca o registry (`postgres:16-alpine` vira
+    # `mirror.gcr.io/library/postgres:16-alpine`); o ryuk não é imagem oficial,
+    # então vem por `RYUK_CONTAINER_IMAGE`. O gate `check-ci-registry-mirror`
+    # cobra os dois.
+    env:
+      TESTCONTAINERS_HUB_IMAGE_NAME_PREFIX: mirror.gcr.io/library/
+      RYUK_CONTAINER_IMAGE: mirror.gcr.io/testcontainers/ryuk:0.11.0
     # pt-BR: os três passos de Playwright (abaixo) somam bootstrap + install +
     # specs, contra um teto de 20 min que existia bem antes deles. MEDIDO
     # 2026-10-08: `gh run view 37796560291 --json jobs` dá o job `quality` em
@@ -268,6 +281,16 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+        with:
+          # pt-BR: o buildkit e as imagens do build (o `node:22-bookworm-slim`
+          # por digest e o frontend `docker/dockerfile:1.7`) saem do
+          # `mirror.gcr.io` pelo mesmo motivo do job `quality`: pull anônimo
+          # do Hub é limitado por IP. O buildkit volta ao Hub se o mirror não
+          # tiver a imagem.
+          driver-opts: image=mirror.gcr.io/moby/buildkit:buildx-stable-1
+          buildkitd-config-inline: |
+            [registry."docker.io"]
+              mirrors = ["mirror.gcr.io"]
       - name: Build api prod (smoke)
         run: docker buildx build -f apps/api/Dockerfile --target prod -t projeto-api:smoke --load .
       - name: Build web prod (smoke)

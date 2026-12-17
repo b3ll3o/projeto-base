@@ -747,6 +747,17 @@ export const PREFLIGHT_CHECKS: CheckSpec[] = [
     file: '.tooling/scripts/ci/check-event-driven.ts',
     id: 'check-event-driven',
   },
+  {
+    // O runner do GitHub puxa imagem do Docker Hub anonimamente e o limite de
+    // pull estoura (MEDIDO 2026-12-16 no PR #233: `toomanyrequests` em
+    // `postgres:16-alpine` e `moby/buildkit:buildx-stable-1`, 3 runs seguidas).
+    // O CI puxa por `mirror.gcr.io`; sem este gate, o próximo job novo que
+    // usar Testcontainers ou buildx volta a puxar do Hub e o CI vermelho
+    // reaparece sem nada errado no PR.
+    name: 'o CI puxa imagem por mirror.gcr.io (buildx e Testcontainers)',
+    file: '.tooling/scripts/ci/check-ci-registry-mirror.ts',
+    id: 'check-ci-registry-mirror',
+  },
 ];
 
 /**

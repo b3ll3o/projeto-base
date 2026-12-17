@@ -313,12 +313,12 @@ o par de números de `check-memory-crystallization.ts` e de `learning-observatio
 | `reviewer-morreu-por-cota-retomar` | `pendente` | — | — |
 | `subagent-escopo-grande-morre-de-429` | `citada` | `.agents/specs/conventions/subagents.md` | `MEDIDO em 2026-12-01, no PR #205` |
 | `rodape-com-contagem-exige-bump` | `gate` | `.tooling/scripts/ci/check-version-footers.ts` | — |
-| `gate` | **1** — `rodape-com-contagem-exige-bump` (a 3ª regra do gate: o conteúdo do footer mudou desde a tag e a versão não) |
+| `gate` | **2** — `rodape-com-contagem-exige-bump` (a 3ª regra do gate: o conteúdo do footer mudou desde a tag e a versão não) e `docker-hub-rate-limit-derruba-ci` (o `check-ci-registry-mirror`: o CI puxa imagem por `mirror.gcr.io`) |
 | `z-array-em-apps-api-src-reprova-a-excecao-do-zod` | `pendente` | — | — |
 | `conflito-de-rodape-de-versao-entre-branches` | `citada` | `.agents/specs/conventions/estrutura-e-versionamento.md` | `o rodapé de número maior` |
 | `scanner-de-regex-em-gate-de-texto` | `citada` | `.tooling/scripts/ci/check-event-driven.ts` | `distinção importa porque uma regex pode conter aspas` |
 
-**O `1` em `gate` é o achado, não uma omissão.** A regra do rodapé — "contagem
+**O `gate` é minoria, e é o achado, não uma omissão.** A regra do rodapé — "contagem
 re-medida sem bump faz um rótulo nomear dois conteúdos" — mede-se por
 comparação com a tag, que é determinística: o gate `check-version-footers`
 ganhou a 3ª regra em 2026-11-19 (PR #172), e é ela que a mede. As candidatas
@@ -328,7 +328,9 @@ mediria não existe — e inventar `gate:` para uma regra sem gate é a mesma
 *documentation-only prevention* que a
 [prevenção hierárquica de `task-observer`](https://github.com/iamneilroberts/claude-skills/blob/main/skills/task-observer/SKILL.md)
 classifica como a mais fraca. `gate:` aqui significa *existe um `.ts` no repo que
-mede isto*, e hoje existe para uma só — o `check-version-footers`.
+mede isto*, e existe para duas — o `check-version-footers` e o `check-ci-registry-mirror`
+(MEDIDO 2026-12-17, PR #233: o pull anônimo do Docker Hub estoura no runner, e o
+CI passou a puxar imagem por `mirror.gcr.io`).
 
 **`pendente` não é o mesmo que regras ignoradas.** Várias são
 **praticadas e nunca enunciadas**: a tabela de dentes usa "o par" em **15** das
@@ -361,3 +363,4 @@ a convenção que as absorveu for escrita.
 | `migrate-deploy-nao-valida-checksum` | `citada` | `docs/adr/0015-toda-pessoa-em-empresa-com-perfil.md` | `não recebe a função nova, em silêncio` |
 | `check-run-vermelho-antigo-nao-e-substituido` | `citada` | `.agents/specs/conventions/pr-review.md` | `SHA não é substituído pelo verde` |
 | `timer-garante-no-ar-nao-e-instalado-pelo-deploy` | `citada` | `docs/runbooks/deploy-vps-monitoramento.md` | `instala o timer (MEDIDO 2026-12-15` |
+| `docker-hub-rate-limit-derruba-ci` | `gate` | `.tooling/scripts/ci/check-ci-registry-mirror.ts` | — |
