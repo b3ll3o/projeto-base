@@ -17,7 +17,10 @@ vi.mock('@testcontainers/postgresql', () => ({
     start = mocks.start;
   },
 }));
-vi.mock('node:child_process', () => ({
+// O resto do `node:child_process` é preservado pelo mesmo motivo do `node:fs`
+// em `host-de-producao-default.spec.ts`.
+vi.mock('node:child_process', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('node:child_process')>()),
   execSync: () => {
     throw new Error('execSync foi chamado');
   },
