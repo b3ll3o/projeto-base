@@ -17,8 +17,7 @@ vi.mock('@testcontainers/postgresql', () => ({
     start = mocks.start;
   },
 }));
-// O resto do `node:child_process` é preservado pelo mesmo motivo do `node:fs`
-// em `host-de-producao-default.spec.ts`.
+// Preserva o resto de `node:child_process`; só `execSync` é trocado.
 vi.mock('node:child_process', async (importOriginal) => ({
   ...(await importOriginal<typeof import('node:child_process')>()),
   execSync: () => {

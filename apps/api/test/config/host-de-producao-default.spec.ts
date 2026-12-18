@@ -6,8 +6,7 @@ import { existsSync } from 'node:fs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { MARCADOR_DE_PRODUCAO, recusarHostDeProducao } from '../host-de-producao.js';
 
-// O resto do `node:fs` é preservado: um segundo import de `node:fs` no grafo
-// quebraria este spec por erro de mock, e o sintoma acusaria a guarda.
+// Preserva o resto de `node:fs`: o grafo do spec não depende da forma do mock.
 vi.mock('node:fs', async (importOriginal) => ({
   ...(await importOriginal<typeof import('node:fs')>()),
   existsSync: vi.fn(() => false),
