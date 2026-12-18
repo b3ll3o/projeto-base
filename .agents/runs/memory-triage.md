@@ -364,3 +364,4 @@ a convenção que as absorveu for escrita.
 | `check-run-vermelho-antigo-nao-e-substituido` | `citada` | `.agents/specs/conventions/pr-review.md` | `SHA não é substituído pelo verde` |
 | `timer-garante-no-ar-nao-e-instalado-pelo-deploy` | `citada` | `docs/runbooks/deploy-vps-monitoramento.md` | `instala o timer (MEDIDO 2026-12-15` |
 | `docker-hub-rate-limit-derruba-ci` | `gate` | `.tooling/scripts/ci/check-ci-registry-mirror.ts` | — |
+| `split-commit-verify-target` | `pendente` | — | — |
