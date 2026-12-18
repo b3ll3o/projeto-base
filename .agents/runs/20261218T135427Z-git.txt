@@ -1,0 +1,208 @@
+?? .agents/runs/20261218T135427Z-git.txt
+--- branch
+fix/234-teste-na-vps-producao
+--- main
+fdf7d4f37cb527d9a8bd3ae57a77279f20f141fe
+--- last
+commit fdf7d4f37cb527d9a8bd3ae57a77279f20f141fe
+Author:     Leonardo Andreazzi <andreazzi-leonardo@hotmail.com>
+AuthorDate: Fri Dec 18 10:52:42 2026 -0300
+Commit:     GitHub <noreply@github.com>
+CommitDate: Fri Dec 18 10:52:42 2026 -0300
+
+    fix(agents,tooling): o review-router marca o diff truncado e o binding não duplica hooks (#233)
+    
+    * fix(agents,tooling): o review-router marca o diff truncado e o binding não duplica hooks
+    
+    - review-router: o agent não corta mais o diff; o classificador trunca em 50k
+      e devolve `truncated` no YAML
+    - README: o merge de hooks em ~/.claude/settings.json só acrescenta a entrada
+      que ainda não está lá
+    - supervisao-subagents: uso por classe de cobrança por transcript (uma vez por
+      `message.id`), no relatório
+    - evolucao-agents e telemetry-specialist: o mandato de delegar vira "quando a
+      delegação paga"
+    - dispatch: bloco opcional `tempo` (prazo e decorrido) no schema canônico
+    
+    Verificado: pnpm tooling:test (535 + 1284 testes); check-doc-size, check-doc-refs,
+    check-version-footers e check-skill-coverage verdes; merge idempotente em HOME
+    falso; `truncated: true` com diff acima de 50k.
+    
+    Co-Authored-By: Claude Code <noreply@anthropic.com>
+    
+    * docs(agents): registra nas memórias as decisões do review-router e do telemetry-specialist
+    
+    O gate de drift agent↔memória cobra: os dois agents mudaram de comportamento
+    e a memória de cada um precisa registrar a decisão.
+    
+    Co-Authored-By: Claude Code <noreply@anthropic.com>
+    
+    * fix(agents,tooling): a revisão do PR 233 fecha os achados P1 e P2
+    
+    A revisão orquestrada (6 specialists, comentário com o marcador no PR 233)
+    acusou 6 P1 e 12 P2. Este commit corrige os P1, os P2 de código e os de
+    doc que o diff passou a contradizer; os nits de baixo risco ficaram de fora.
+    
+    Código:
+    - supervisao-subagents.ts: o separador da tabela tinha 13 células para um
+      cabeçalho de 14, então o relatório deixava de ser tabela GFM.
+    - review-router.ts: `truncated` saía do matcher de diff_patterns, e matriz
+      sem diff_patterns devolvia false para um diff de qualquer tamanho. Agora
+      vem do tamanho do diff.
+    - Testes novos: `classify()` com diff acima e abaixo de 50k; fallback
+      `linha:<n>` sem message.id; usage fora de assistant e não-numérico; número
+      de células da tabela e as 5 colunas novas.
+    
+    Fluxo do review-router:
+    - O diff inteiro ia para `.agents/runs/review-router-diff.txt`, caminho sem
+      regra de ignore e com nome fixo: o próximo `git add -A` commitaria segredo
+      e duas revisões sobrescreveriam o diff uma da outra. Agora vai para
+      `${TMPDIR:-/tmp}/review-router-<ts>/`.
+    - Três pontos no diff (`"$BASE"...HEAD`), como no pr-review-mode.md.
+    - Subshell no `cd tooling/scripts`, para não mudar o cwd das chamadas
+      seguintes.
+    - `classification.truncated` no bloco Outputs e no checklist do SKILL.md.
+    
+    Docs que o diff passou a contradizer:
+    - subagents.md:83 e :174 ainda afirmavam que a evolucao-agents.md proíbe
+      implementação manual.
+    - evolucao-agents.md:34 citava a regra absoluta removida e :15 não tinha o
+      ramo "tarefa pequena → fazer direto".
+    - telemetry-specialist.md:139 enfraquecia a regra 3, que continua sem
+      condição.
+    - docs/integrations/claude-code.md:58 concatenava hooks sem dedupe; agora
+      aponta para o .agents/README.md, que é a fonte única.
+    - spec 2026-09-22-review-router-design.md:109 ainda cortava o diff em 50KB.
+    - dispatch.md: o bloco tempo cita a dona do número (subagents.md §2) e a
+      frase do prompt renderizado virou norma de quem despacha.
+    
+    Binding:
+    - O comando de merge valida a forma das entradas, aborta com settings.json
+      não-objeto, faz backup em settings.json.bak e grava de forma atômica.
+    - Dedupe também contra a própria lista, não só contra o que já estava lá.
+    
+    Medido: pnpm tooling:test 540 + 1284 testes, exit 0; tsc do tooling exit 0;
+    comando documentado do review:route roda da raiz (exit 3, blocking: true,
+    truncated: false); merge em HOME falso duas vezes (PreToolUse 3,
+    PostToolUse 2, .bak criado) e aborta com settings.json inválido.
+    
+    Co-Authored-By: Claude Code <noreply@anthropic.com>
+    
+    * fix(deps): o vite sobe para 6.4.6 por override e a exceção do advisory sai
+    
+    O preflight do pre-push passou a acusar o advisory 1253286 (critical,
+    CVE-2026-140097, "Network-exposed development server permits remote code
+    execution" no vite, corrigido em >= 6.4.6). O lockfile tinha vite@5.4.21,
+    trazido pelo vitest 2.1.9, e o diff do PR #233 não tocava dependência
+    nenhuma. A exceção 1242658 do vite afirmava que corrigir "exigiria o vite 6
+    (major) dentro do vitest 2" — medido: não exige.
+    
+    - `pnpm.overrides` passa a fixar `vite: ^6.4.6`. O vitest continua em
+      2.1.9; o peer de vite 5 fica unmet e o pnpm só avisa.
+    - A exceção 1242658 saiu de `.tooling/scripts/ci/excecoes-de-dependencias.json`,
+      porque o advisory deixou de existir; `advisoriesEsperadas` foi remediado
+      (13 advisories: 1 crítica, 1 alta, 10 moderadas, 1 baixa).
+    
+    Medido com o vite 6.4.6: `pnpm tooling:test` 540 + 1284 testes, exit 0;
+    `pnpm test:unit` (api e web) exit 0; `pnpm ci:preflight` 0 erros;
+    `pnpm ci:local` 14 de 14 tasks, exit 0. O `pnpm audit` mede 1 critical
+    (vitest 1139528, exceção declarada) e 1 high (zod 1243066, exceção declarada).
+    
+    Co-Authored-By: Claude Code <noreply@anthropic.com>
+    
+    * fix(ci,tooling): o CI puxa imagem por mirror.gcr.io e o gate cobra o mirror
+    
+    O pull anônimo do Docker Hub estoura no runner do GitHub: `quality` e
+    `docker-build-prod` falharam com `toomanyrequests` em `postgres:16-alpine` e
+    `moby/buildkit:buildx-stable-1` em 3 runs seguidas do PR #233, sem nada errado
+    no PR.
+    
+    - `quality`: `TESTCONTAINERS_HUB_IMAGE_NAME_PREFIX` e `RYUK_CONTAINER_IMAGE`
+      apontam para `mirror.gcr.io` (integração da API com o mirror: 326 testes
+      verdes, `integration_exit=0`).
+    - `docker-build-prod`: o buildkit sai de `driver-opts` e o `docker.io` é
+      espelhado no buildkitd.
+    - `check-ci-registry-mirror` (novo, 10 testes): acusa o passo do buildx ou o
+      job de teste fora do mirror e acusa o gate inerte; registrado no preflight,
+      no registro de dentes e na Tabela de Checks.
+    - `memory-triage.md`: a memória `docker-hub-rate-limit-derruba-ci` ganha
+      destinação `gate`.
+    
+    Co-Authored-By: Claude Code <noreply@anthropic.com>
+    
+    * fix(agents): as skills citam o code-reviewer do repo, não o do plugin
+    
+    As duas skills apontavam para `feature-dev:code-reviewer`, agent namespaced
+    de plugin que não existe neste repo; o agent do catálogo é `code-reviewer`
+    (`.agents/agents/code-reviewer.md`). Nenhuma outra referência a `feature-dev`
+    sobrou na árvore versionada.
+    
+    Entra também `.agents/runs/20261205T153653Z-git-status.txt`, a captura de
+    `git status` de 2026-12-05 que ficou sem versionar (a de 2026-12-14 já está).
+    
+    Co-Authored-By: Claude Code <noreply@anthropic.com>
+    
+    * fix(ci,agents): o gate do mirror lê o env certo e o merge de hooks não duplica
+    
+    Revisão do que entrou depois da revisão orquestrada do PR #233 (13e679ed,
+    0637353c, 716f093d) e dos nits que ficaram de fora.
+    
+    - `check-ci-registry-mirror`: as chaves do Testcontainers passam a vir do
+      `env:` do job (indentação 4) ou do workflow (0) — `env:` de passo não vale
+      para o passo que roda o teste; linha comentada não conta como mirror; o
+      mirror tem de ser o primeiro da lista do buildkitd; valor com aspas ou
+      comentário YAML no fim é aceito; o ryuk exige tag; `ci:local` também conta
+      como job de Testcontainers. 10 testes novos (20 no total); 8 mutantes
+      medidos, todos derrubados.
+    - `.agents/README.md`: o comando de merge dos hooks gravava cada entrada nova
+      duas vezes (`ja.push(n)` dentro do `filter` e o `concat` do resultado).
+      MEDIDO com HOME falso: `PreToolUse:2 PostToolUse:2` na 1ª execução, contra
+      `PreToolUse:1 PostToolUse:1` depois do conserto, nas duas execuções. A
+      claim "PreToolUse 1, PostToolUse 1 nas duas" do corpo do PR era falsa.
+    - `excecoes-de-dependencias.json`: "O estado de HOJE é o medido em 2026-11-23
+      … 18 advisories … as 3 são as exceções abaixo" e "NENHUMA das 3" mentiam
+      depois do override do vite — `pnpm audit --json` mede
+      `{"info":0,"low":1,"moderate":10,"high":1,"critical":1}` e há 2 exceções.
+    - `telemetry-specialist.md`, `memory/telemetry-specialist.md` e a regra 3 da
+      `evolucao-agents.md` citavam "a skill do agent", que não existe para o
+      telemetry-specialist (`.agents/skills` não tem skill de telemetria).
+    - `review-router.md`: "Após qualquer implementer DONE" passou a "quando a
+      delegação paga"; o Passo 5 usava `base..head` (dois pontos) enquanto o
+      Passo 1 usa três; a promessa do reviewer extra para o diff truncado ganhou
+      instrumento (`tail -c 51200 "$RUN/diff.txt"`).
+    - `2026-09-22-review-router-design.md`: o pipeline ainda usava dois pontos e
+      o flag `--diff-stdin`, que não existe no CLI.
+    
+    `pnpm tooling:test` 1304 testes, exit 0. `pnpm ci:preflight` 0 erros.
+    
+    Co-Authored-By: Claude Code <noreply@anthropic.com>
+    
+    * fix(ci,agents): o gate do mirror cobre o env do passo de teste e a seção do docker.io
+    
+    Revisão do commit f92092db deste PR.
+    
+    - `check-ci-registry-mirror`: o `env:` do passo que roda o teste sobrepõe o do
+      job, então o gate agora o lê — um passo de teste com `docker.io` no próprio
+      `env:` deixava o job verde. O `env:` de um passo que não roda o teste
+      continua sem valer.
+    - O espelho do buildkitd passa a exigir a seção `[registry."docker.io"]` no
+      passo: `mirrors = ["mirror.gcr.io"]` sozinho também casa com
+      `[registry."ghcr.io"]`, e o docker.io ficava sem mirror.
+    - `.agents/README.md`: a prosa citava `engines: node >= 22.6`, e o
+      `package.json` declara `"node": "^22.22.2 || ^24.15.0 || >=26.0.0"`.
+    - O limite conhecido do gate (forma canônica do YAML: `env:` em bloco,
+      `driver-opts` e `mirrors` numa linha) está declarado em comentário
+      `shortcut:` — `env: {A: b}`, valor em bloco e lista multilinha são
+      acusado sem medir.
+    
+    2 testes novos (22 no total); 10 mutantes medidos, todos derrubados.
+    `pnpm tooling:test` 1306 testes, exit 0. `pnpm ci:preflight` 0 erros.
+    
+    Co-Authored-By: Claude Code <noreply@anthropic.com>
+    
+    ---------
+    
+    Co-authored-by: CEO Agent <ceo@paperclip.ai>
+    Co-authored-by: Claude Code <noreply@anthropic.com>
+--- tag
+v1.43.0
