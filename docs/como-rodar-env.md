@@ -22,7 +22,7 @@ chaves dos `.env.example`, e uma chave só do código reprovaria o gate.
   IP. Comentada no example.
 - `OPENAPI_OUTPUT_PATH` — `apps/api/scripts/export-openapi.ts:81`; caminho alternativo do
   `openapi:export`. Lida pelo **script**, não pela API em execução.
-- `TESTCONTAINERS_NA_VPS` — `apps/api/test/host-de-producao.ts`; escape (`=1`) da
+- `TESTCONTAINERS_NA_VPS` — `apps/api/test/host-de-producao.ts:23`; escape (`=1`) da
   guarda que recusa subir container de teste no host de produção (#234). Lida
   pelo **harness de teste**, não pela API em execução.
 
