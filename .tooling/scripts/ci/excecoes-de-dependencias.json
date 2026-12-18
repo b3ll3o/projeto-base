@@ -6,11 +6,17 @@
     "a exceção é reprovada. Exceção sem verificação é dívida silenciosa.",
     "",
     "O estado que motivou este gate: MEDIDO em 2026-11-03 com `pnpm audit --json`",
-    "(89 advisories: 4 críticas, 23 altas). O estado de HOJE é o medido em",
-    "2026-11-23, com o mesmo comando — `pnpm audit --json`, cujo",
+    "(89 advisories: 4 críticas, 23 altas). Em 2026-11-23, com o mesmo comando —",
+    "`pnpm audit --json`, cujo",
     "`metadata.vulnerabilities` devolve `{\"info\":0,\"low\":1,\"moderate\":14,\"high\":2,\"critical\":1}`",
     "→ 18 advisories (1 crítica, 2 altas, 14 moderadas, 1 baixa), das quais 3 na",
-    "severidade que reprova — as 3 são as exceções abaixo. Nenhuma outra.",
+    "severidade que reprova. O estado de HOJE é o medido em 2026-12-16, abaixo.",
+    "",
+    "MEDIDO em 2026-12-16 (PR #233): o `pnpm.overrides` do package.json subiu o",
+    "vite para ^6.4.6 dentro do vitest 2.1.9, o que corrigiu os advisories",
+    "1253286 (critical) e 1242658 (high, o do `launch-editor`) — a exceção do",
+    "vite saiu, e sobraram 2 exceções: vitest e zod. O audit mede agora",
+    "13 advisories (1 crítica, 1 alta, 10 moderadas, 1 baixa).",
     "",
     "MEDIDO 2026-11-09 (e reconferido em 2026-11-10): o total caiu de 41 para 31",
     "depois do PR #156 — o lockfile mudou (27 dependências subiram dentro do range",
@@ -57,7 +63,7 @@
     "advisory nova, e isso não é mudança do repo — reprovar por isso seria",
     "vermelho sem motivo). Quem atualiza o lockfile atualiza a claim no mesmo PR.",
     "",
-    "NENHUMA das 3 pode sair da lista: MEDIDO em 2026-11-23, a `verificacao` de",
+    "NENHUMA das 2 pode sair da lista: a `verificacao` de",
     "cada uma continua valendo (o gate a roda a cada preflight). O advisory é que",
     "tem de sumir do `pnpm audit` — o `id` é a chave de casamento.",
     "A severidade que REPROVA mora no CÓDIGO do gate (SEVERIDADES_QUE_REPROVAM), não neste arquivo — quem edita este arquivo não pode enfraquecer o gate.",
@@ -75,11 +81,11 @@
     "escopado no `cross-spawn` (`7.0.6` → `7.1.2`)."
   ],
   "advisoriesEsperadas": {
-    "medidoEm": "2026-11-23",
-    "total": 18,
+    "medidoEm": "2026-12-16",
+    "total": 13,
     "critical": 1,
-    "high": 2,
-    "moderate": 14,
+    "high": 1,
+    "moderate": 10,
     "low": 1,
     "info": 0
   },
@@ -100,17 +106,6 @@
           "apps/api/src",
           "apps/web/app"
         ]
-      }
-    },
-    {
-      "id": "1242658",
-      "modulo": "vite",
-      "severidade": "high",
-      "motivo": "O bypass é do `launch-editor`, que o vite só usa no servidor de DEV, e a falha é do `fs.existsSync()` no Windows. MEDIDO em 2026-11-03: o CI é Linux (ubuntu-24.04) e o build de produção roda `next build`, que não sobe servidor de dev — nenhum workflow roda `next dev`/`vite dev`. O script `dev` do `apps/web` existe para o desenvolvimento local (e roda em `localhost`, fora da exposição), então a verificação é sobre os WORKFLOWS, não sobre o manifesto. Corrigir exigiria o vite 6 (major) dentro do vitest 2, e o vitest 3.2.7 ainda aceita `vite@^5` — a major do toolchain inteiro por um advisory de dev em Windows.",
-      "verificacao": {
-        "tipo": "ausencia",
-        "padrao": "(vite|next) dev",
-        "caminhos": [".github/workflows"]
       }
     },
     {

@@ -78,11 +78,11 @@ com **37,7 HORAS**, que era o agent **PARADO**, não trabalhando.
 ele decide **não esperar**. Passado o prazo, o controller:
 
 1. **Assume que o subagent morreu** (429 é o caso comum — ver §1).
-2. **Refaz a tarefa no main thread**, se ela for pequena — **COM BYPASS
-   EXPLÍCITO do usuário**: a `evolucao-agents.md` §"Regras Inegociáveis"
-   proíbe implementar manualmente tarefa que tem agent apropriado, e o bypass
-   é do owner (a decisão é do controller: "a tarefa é pequena e eu a refaço
-   AGORA" — e ele registra o bypass no relatório).
+2. **Refaz a tarefa no main thread**, se ela for pequena — a regra 1 da
+   `evolucao-agents.md` §"Regras Inegociáveis" manda fazer direto a tarefa
+   pequena que cabe no contexto atual, sem bypass (a decisão é do controller:
+   "a tarefa é pequena e eu a refaço AGORA" — e ele registra isso no
+   relatório).
 3. **Repete com outro modelo** (`model: "sonnet"` no Agent tool), se ela for
    grande demais para o main thread. MEDIDO em 2026-11-09: 8 chunks no
    MiniMax → 3 mortes por 429; os mesmos chunks com `sonnet` → 0 falhas.
@@ -170,9 +170,9 @@ As duas fontes:
 3. **Desviar o modelo** quando a tarefa for grande demais para o main
    thread: `model: "sonnet"` (MEDIDO 2026-11-09: 8 chunks no MiniMax → 3
    mortes por 429; os mesmos chunks com `sonnet` → 0 falhas).
-4. **Refazer no main thread** quando a tarefa for pequena — com bypass
-   explícito do usuário, como no §2 (a `evolucao-agents.md` proíbe a
-   implementação manual).
+4. **Refazer no main thread** quando a tarefa for pequena — direto, como no
+   §2 (a regra 1 da `evolucao-agents.md` só obriga o despacho quando a
+   delegação paga).
 
 ### 4.3 O que a PAUSA precisa registrar
 
@@ -238,9 +238,9 @@ on_failure:
   max_retries: 0
 ```
 
-E o despacho vai ao Agent tool com `subagent_type: <to>`,
-`model: "sonnet"` (desvia da cota do MiniMax — MEDIDO 2026-11-09) e o
-`dispatch` acima renderizado como `prompt`.
+E o despacho vai ao Agent tool com `subagent_type: <to>`, `model: "sonnet"`
+(desvia da cota do MiniMax — MEDIDO 2026-11-09) e o `dispatch` acima como
+`prompt`, com `tempo` (prazo do papel, §2) no fim — schema em [`dispatch.md`](../../skills/agents-coordinate/protocolos/dispatch.md).
 
 ⚠️ **A linha "o que JÁ está medido" é a que salva.** O subagent não
 recomeça a tarefa: ele entrega só a parte que falta. Isso corta o custo de

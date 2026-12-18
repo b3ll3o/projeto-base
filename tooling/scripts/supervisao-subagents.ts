@@ -156,6 +156,14 @@ export interface AnaliseDeTranscript {
   linhaDaFala?: number | undefined;
   /** A linha do transcript onde o PRIMEIRO erro de tool aparece (1-based). */
   linhaDoErro?: number | undefined;
+  /** Uso por classe de cobrança, somado uma vez por `message.id`. */
+  uso: {
+    requisicoes: number;
+    entrada: number;
+    cacheCriacao: number;
+    cacheLeitura: number;
+    saida: number;
+  };
 }
 
 /** O tipo de uma entrada do transcript, com o texto que ela carrega. */
@@ -170,6 +178,16 @@ export interface Entrada {
   toolUseId?: string | undefined;
   /** O conteúdo de uma resposta de tool que voltou com `is_error`. */
   erroDeTool?: string | undefined;
+  /** O `usage` da entrada `assistant` — só contagem, nunca conteúdo. */
+  uso?:
+    | {
+        id: string;
+        entrada: number;
+        cacheCriacao: number;
+        cacheLeitura: number;
+        saida: number;
+      }
+    | undefined;
 }
 
 /**
@@ -241,7 +259,22 @@ export function lerEntrada(linha: string): Entrada | null {
     }
   }
 
-  return { type: tipo, timestamp, agentId, textoDoAgente, toolUseId, erroDeTool };
+  const obj =
+    typeof mensagem === 'object' && mensagem !== null ? (mensagem as Record<string, unknown>) : {};
+  const u = obj['usage'];
+  const num = (v: unknown): number => (typeof v === 'number' && Number.isFinite(v) ? v : 0);
+  const uso =
+    tipo === 'assistant' && typeof u === 'object' && u !== null
+      ? {
+          id: typeof obj['id'] === 'string' ? obj['id'] : '',
+          entrada: num((u as Record<string, unknown>)['input_tokens']),
+          cacheCriacao: num((u as Record<string, unknown>)['cache_creation_input_tokens']),
+          cacheLeitura: num((u as Record<string, unknown>)['cache_read_input_tokens']),
+          saida: num((u as Record<string, unknown>)['output_tokens']),
+        }
+      : undefined;
+
+  return { type: tipo, timestamp, agentId, textoDoAgente, toolUseId, erroDeTool, uso };
 }
 
 /** Os marcadores de credencial presentes num texto. */
@@ -343,6 +376,20 @@ export function analisarTranscript(conteudo: string, agentType = ''): AnaliseDeT
     for (const m of detectarMarcadores(entrada.textoDoAgente)) marcadores.add(m);
   }
 
+  const idsContados = new Set<string>();
+  const uso = { requisicoes: 0, entrada: 0, cacheCriacao: 0, cacheLeitura: 0, saida: 0 };
+  for (const { entrada, numero } of entradas) {
+    if (!entrada.uso) continue;
+    const chave = entrada.uso.id || `linha:${numero}`;
+    if (idsContados.has(chave)) continue;
+    idsContados.add(chave);
+    uso.requisicoes += 1;
+    uso.entrada += entrada.uso.entrada;
+    uso.cacheCriacao += entrada.uso.cacheCriacao;
+    uso.cacheLeitura += entrada.uso.cacheLeitura;
+    uso.saida += entrada.uso.saida;
+  }
+
   const papel = papelDoAgente(agentType);
   return {
     agentId,
@@ -358,6 +405,7 @@ export function analisarTranscript(conteudo: string, agentType = ''): AnaliseDeT
     marcadores: [...marcadores],
     linhaDaFala: fala?.numero,
     linhaDoErro: erros[0]?.numero,
+    uso,
   };
 }
 
@@ -603,13 +651,14 @@ export function formatarRelatorio(supervisao: Supervisao): string {
   linhas.push(`Projeto: \`${supervisao.projeto}\``);
   linhas.push('');
   linhas.push(
-    '| agent | papel | falou | entradas | trabalho | relógio | prazo | erros de tool | eco de credencial |',
+    '| agent | papel | falou | entradas | trabalho | relógio | prazo | erros de tool | eco de credencial | req | entrada | cache esc. | cache leit. | saída |',
   );
-  linhas.push('|---|---|---|---|---|---|---|---|---|');
+  linhas.push('|---|---|---|---|---|---|---|---|---|---|---|---|---|---|');
   for (const t of supervisao.transcripts) {
     linhas.push(
       `| \`${t.agentId || '(sem id)'}\` | ${t.papel} | ${t.falou ? 'sim' : '**NÃO**'} | ${t.entradas} | ` +
-        `${t.tempoAtivoSegundos}s | ${t.duracaoSegundos}s | ${t.prazoSegundos}s | ${t.errosDeTool} | ${t.marcadores.length} |`,
+        `${t.tempoAtivoSegundos}s | ${t.duracaoSegundos}s | ${t.prazoSegundos}s | ${t.errosDeTool} | ${t.marcadores.length} | ` +
+        `${t.uso.requisicoes} | ${t.uso.entrada} | ${t.uso.cacheCriacao} | ${t.uso.cacheLeitura} | ${t.uso.saida} |`,
     );
   }
   linhas.push('');

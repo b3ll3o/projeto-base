@@ -14,7 +14,7 @@ description: Use when validating that a module follows the DDD + Hexagonal archi
 
 ## Quando NÃO usar
 
-- Para revisar código genérico em busca de bugs (use `feature-dev:code-reviewer` subagent — revisão geral de qualidade).
+- Para revisar código genérico em busca de bugs (use `code-reviewer` subagent — revisão geral de qualidade).
 - Para auditoria de segurança / SAST / threat-model (use `analista-dev-sec-ops` subagent).
 - Para auditoria de testes isoladamente (use `analista-qualidade` subagent).
 

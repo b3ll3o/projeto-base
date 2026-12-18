@@ -21,6 +21,8 @@ export interface ClassifyResult {
    * O CLI usa esse flag para propagar exit code 3 (bloqueio de merge).
    */
   blocking: boolean;
+  /** True quando o diff passou de DIFF_MAX_LENGTH e o fim não foi lido. */
+  truncated: boolean;
 }
 
 export interface EvidenceItem {
@@ -117,6 +119,9 @@ export function classify(
   // matches (gap P1 #1 da matrix Seção 6). Movido para o topo do escopo para
   // ambas as fontes poderem escrever nele.
   let blocking = false;
+  // Do tamanho do diff, não do matcher: sem `diff_patterns` o fim do diff
+  // também não foi lido, e o YAML não pode dizer que foi.
+  const truncated = input.diff.length > DIFF_MAX_LENGTH;
 
   if (rules?.path_globs) {
     const pathMatches = matchPathGlobs(input.paths, rules.path_globs);
@@ -157,6 +162,7 @@ export function classify(
     reviewers: Array.from(reviewers),
     evidence,
     blocking,
+    truncated,
   };
 }
 

@@ -136,7 +136,7 @@ Comportamento completo em **3 arquivos irmãos** (split-by-responsibility, ≤ 3
 - ❌ Adicionar `@opentelemetry/instrumentation-ioredis` antes do Redis existir (atualmente sem Redis em `package.json`)
 - ❌ Adicionar `@opentelemetry/instrumentation-bullmq` antes do `@nestjs/bullmq` existir (atualmente sem BullMQ)
 - ❌ Colapsar 1 trace entre web RUM e api sem preservar `traceparent` W3C end-to-end
-- ❌ Implementar manualmente tarefa que é deste agent — SEMPRE despachar via `agents:coordinate` (regra `evolucao-agents.md`)
+- ❌ Reimplementar à mão o que este agent já descreve (regra 3 da `evolucao-agents.md`); pergunta pontual se responde direto
 
 ## Referências Canônicas
 

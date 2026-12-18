@@ -27,7 +27,7 @@ descobrir.
 
 ## Quando NÃO usar
 
-- Para bug de aplicação (use `feature-dev:code-reviewer` ou specialist).
+- Para bug de aplicação (use `code-reviewer` ou specialist).
 - Para validar arquitetura DDD/Hexagonal (use `ddd-hexagonal-validation`).
 - Para configurar/adicionar hook do harness (use
   `claude-md-management:revise-claude-md` ou settings.json).

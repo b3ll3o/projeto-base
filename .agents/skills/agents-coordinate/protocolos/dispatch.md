@@ -33,7 +33,14 @@ dispatch:
     fallback_agent: <nome> | null
     retry_policy: "none" | "once" | "until_success"
     max_retries: 0..3
+
+  tempo:                        # Opcional — o destino não tem relógio
+    prazo_segundos: 300         # o prazo da tarefa; a dona do número é a subagents.md §2
+    decorrido_segundos: 0       # relógio desde o início da tarefa, contado por quem despacha
 ```
+
+Quando `tempo` está presente, quem despacha acrescenta ao fim do `prompt` a
+linha `Prazo: 300 s. Decorrido: 40 s.` (com os valores do bloco).
 
 ## Exemplo Real
 
@@ -72,7 +79,7 @@ dispatch:
     max_retries: 1
 ```
 
-## Campos Estáveis
+## Campos Estáveis (v1.0.0)
 
 Os campos abaixo são **estáveis** desde a v1.0.0 — mudanças incompatíveis exigem major bump:
 
@@ -83,6 +90,8 @@ Os campos abaixo são **estáveis** desde a v1.0.0 — mudanças incompatíveis 
 - `dispatch.success_criteria[]`
 - `dispatch.on_failure.{fallback_agent,retry_policy,max_retries}`
 
+Opcional e aditivo, fora desta lista: `dispatch.tempo.{prazo_segundos,decorrido_segundos}`.
+
 ---
 
-**Ver também:** [Índice da skill `agents:coordinate`](../SKILL.md)
+**Ver também:** [Índice da skill `agents:coordinate`](../SKILL.md) · [subagents.md](../../../specs/conventions/subagents.md) §2

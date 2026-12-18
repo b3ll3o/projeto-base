@@ -63,6 +63,7 @@ import { checkDependencyFreshness } from './check-dependency-freshness';
 import { checkActionVersionComment } from './check-action-version-comment';
 import { checkCiPrismaClientReady } from './check-ci-prisma-client-ready';
 import { checkPastaUnica } from './check-pasta-unica';
+import { checkCiRegistryMirror } from './check-ci-registry-mirror';
 import { checkWorkflowRunContinuation } from './check-workflow-run-continuation';
 import { checkPrReviewWired } from './check-pr-review-wired';
 import {
@@ -416,6 +417,7 @@ export const RUNNERS: Record<string, () => CheckResult | Promise<CheckResult>> =
   'check-ci-prisma-client-ready': () => checkCiPrismaClientReady({ repoRoot: '.' }),
   'check-pasta-unica': () => checkPastaUnica({ repoRoot: '.' }),
   'check-workflow-run-continuation': () => checkWorkflowRunContinuation({ repoRoot: '.' }),
+  'check-ci-registry-mirror': () => checkCiRegistryMirror({ repoRoot: '.' }),
   'check-pr-review-wired': () => checkPrReviewWired({ repoRoot: '.' }),
   'check-estilizacao-email': () =>
     checkEstilizacaoEmail({ caminhoDoCss: CAMINHO_DO_CSS, caminhoDosTokens: CAMINHO_DOS_TOKENS }),

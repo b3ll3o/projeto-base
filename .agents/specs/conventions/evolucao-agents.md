@@ -12,7 +12,8 @@
        ▼
    Algum agent já cobre o pedido?
        │
-       ├─ SIM → Despachar via agents:coordinate (§1 Dispatch · §5 Outputs)
+       ├─ SIM → Delegação paga? (regra 1) → NÃO: fazer direto
+       │                                  → SIM: Despachar via agents:coordinate (§1 Dispatch · §5 Outputs)
        │
        └─ NÃO → 2. PESQUISAR referências canônicas na internet
                   │
@@ -31,7 +32,7 @@
 
 ## Regra de Bloqueio por `gap_detected`
 
-Quando `specialist-router` retorna `gap_detected: true`, controller **DEVE** bloquear planning e despachar `agent-architect` para criar o specialist ausente. **Inegociável** — alinhado com "Never implement manually when an appropriate agent exists".
+Quando `specialist-router` retorna `gap_detected: true`, controller **DEVE** bloquear planning e despachar `agent-architect` para criar o specialist ausente. **Inegociável** — sem specialist para a demanda, não há a quem despachar.
 
 **Fluxo:**
 
@@ -54,9 +55,9 @@ Quando `specialist-router` retorna `gap_detected: true`, controller **DEVE** blo
 
 ## Regras Inegociáveis
 
-1. **NUNCA implementar manualmente** tarefa que tem agent apropriado — SEMPRE despachar via `agents:coordinate`
+1. **Despachar quando a delegação paga**: contexto fresco que o principal pode descartar, trabalho paralelo independente, ou escopo que não cabe no contexto atual. Tarefa pequena, que cabe no contexto atual, ou cujo despacho custa mais que a tarefa: fazer direto, via `agents:coordinate` só quando houver handoff
 2. **NUNCA criar código sem antes** verificar se algum agent já cobre o domínio
-3. **SEMPRE usar agents** — implementação direta é anti-pattern
+3. **O agent apropriado é o dono do método** — não reimplementar à mão o que ele já descreve; implementação direta de tarefa pequena não é anti-pattern
 4. **Cada agent TEM arquivo de memória** em `.agents/memory/<agent-name>.md` com:
    - Decisões tomadas em execuções anteriores
    - Padrões descobertos no domínio

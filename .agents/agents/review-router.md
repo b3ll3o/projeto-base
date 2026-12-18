@@ -1,6 +1,6 @@
 ---
 name: review-router
-description: Orquestrador de revisão pós-task. Classifica diff (paths + commit type + diff content), consulta matriz externa (.agents/specs/conventions/review-routing.md), despacha specialists em paralelo via Agent tool, agrega findings com detecção de consensus, retorna YAML ao controller. Use sempre após implementer DONE (substitui decisão ad-hoc).
+description: Orquestrador de revisão pós-task. Classifica diff (paths + commit type + diff content), consulta matriz externa (.agents/specs/conventions/review-routing.md), despacha specialists em paralelo via Agent tool, agrega findings com detecção de consensus, retorna YAML ao controller. Use quando a revisão precisa de roteamento por diff (substitui decisão ad-hoc).
 type: specialist
 tools: Read, Glob, Grep, Bash, Agent
 ---
@@ -13,7 +13,7 @@ Orquestrador de revisão pós-task. Decide **quais reviewers** despachar baseado
 
 ## Quando me invocar
 
-- Após qualquer implementer (subagent) reportar DONE
+- Após implementer (subagent) reportar DONE, quando a delegação paga (regra 1 da `evolucao-agents.md`)
 - Antes de dispatchar fix-implementer (se houver BLOCKING/IMPORTANT)
 - Em auditoria retroativa de PR (passar `--base` para diff específico)
 
@@ -38,9 +38,11 @@ context:
 ### Passo 1: Coletar sinais
 
 ```bash
-git diff --name-only $BASE..HEAD
-git log --pretty=%s $BASE..HEAD
-git diff $BASE..HEAD | head -c 51200  # cap 50KB
+RUN="${TMPDIR:-/tmp}/review-router-$(date -u +%Y%m%dT%H%M%SZ)"  # fora do repo: o diff pode carregar segredo
+mkdir -p "$RUN"
+git diff --name-only "$BASE"...HEAD > "$RUN/paths.txt"
+git log --pretty=%s "$BASE"...HEAD > "$RUN/commits.txt"
+git diff "$BASE"...HEAD > "$RUN/diff.txt"  # diff inteiro; quem trunca e marca é o review:route
 ```
 
 ### Passo 2: Ler matriz
@@ -52,9 +54,14 @@ Read: .agents/specs/conventions/review-routing.md
 ### Passo 3: Invocar classificador headless
 
 ```bash
-pnpm review:route --paths=paths.txt --matrix=.agents/specs/conventions/review-routing.md
+(cd tooling/scripts && pnpm review:route \
+  --paths="$RUN/paths.txt" \
+  --commits="$RUN/commits.txt" \
+  --matrix=../../.agents/specs/conventions/review-routing.md \
+  < "$RUN/diff.txt")
 # stdin: diff content
 # stdout: classification YAML
+# truncated: true na raiz do YAML = o diff passou de 50k e o fim não foi lido
 ```
 
 ### Passo 4: Resolver domínios → reviewers
@@ -71,11 +78,15 @@ Para cada reviewer resolvido, chamar Agent tool **na mesma mensagem** (paralelo)
 
 ```
 Agent(
-  prompt="Você é o ${reviewer_id}. Analise o diff em ${branch.base}..${branch.head}
+  prompt="Você é o ${reviewer_id}. Analise o diff em ${branch.base}...${branch.head}
           e retorne CheckResult YAML com findings classificados por severidade.
           Contexto: ${classification_evidence}"
 )
 ```
+
+Se o Passo 3 devolveu `truncated: true`, o fim do diff não foi lido: despachar
+um reviewer extra cujo prompt aponte `tail -c 51200 "$RUN/diff.txt"` (o
+arquivo tem o diff inteiro).
 
 ### Passo 6: Agregar findings + detectar consensus
 
@@ -101,6 +112,7 @@ classification:
   scope: medium
   domains_detected: [nestjs, prisma]
   matrix_version: 1
+  truncated: false   # true = o diff passou de 50k e o fim não foi lido; despachar reviewer extra para o fim
 
 reviewers_dispatched: [...]
 
