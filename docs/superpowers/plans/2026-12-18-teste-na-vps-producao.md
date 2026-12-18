@@ -22,7 +22,7 @@ migrada/redimensionada no provedor. Fora deste plano.
 | working tree | `git status --short` | 2 untracked: este plano e o snapshot |
 | preflight | `pnpm ci:preflight` | exit 0 — 0 erro(s), 2 check(s) skipped |
 | marcador na máquina local | `ls /etc/projeto-base` | não existe |
-| quem sobe container de teste | grep `setupTestDatabase` | helper:125; chamadores: `apps/api/test/e2e/test-app.helper.ts:385` e `apps/web/e2e/global-setup.ts:105` |
+| quem sobe container de teste | `grep -rn "setupTestDatabase(" --include="*.ts" apps \| wc -l` | 30 chamadas, todas no helper (`apps/api/test/testcontainers-helper.ts:126`) ou em specs que o chamam |
 
 Snapshot: `.agents/runs/20261218T135427Z-git.txt`. **Não medidos:** cobertura,
 suíte de integração, marcador no runner do GitHub Actions e marcador na VPS
@@ -35,7 +35,7 @@ antes do push e mede os dois primeiros.
 |---|---|---|
 | Como detectar a VPS | existência de `/etc/projeto-base/docker-compose.vps.yml` | já é o marcador que o deploy e o `infra/vps/garante-no-ar.sh:10` usam por default; sobrevive a troca de hostname e **não exige instalar nada** na VPS |
 | Variável de escape | `TESTCONTAINERS_NA_VPS=1` no ambiente do processo | o menor mecanismo; vale para `pnpm`, agent e checkout em `/tmp` |
-| Onde mora a regra | `apps/api/test/host-de-producao.ts` + 1 chamada no topo de `setupTestDatabase` | os dois consumidores passam por `setupTestDatabase`; um módulo da decisão é testável sem Docker e sem importar o helper |
+| Onde mora a regra | `apps/api/test/host-de-producao.ts` + 1 chamada no topo de `setupTestDatabase` | todos os chamadores passam por `setupTestDatabase`; um módulo da decisão é testável sem Docker e sem importar o helper |
 | Falha | `throw` com mensagem apontando o runbook | recusar é o objetivo; falhar cedo e explícito |
 | Forma da chamada | `recusarHostDeProducao()` — **sem argumentos**, usando os defaults | a ligação é asseverada com `toHaveBeenCalledWith()` |
 
@@ -65,7 +65,7 @@ removido no `afterEach`.
 `recusarHostDeProducao(env = process.env, marcador = MARCADOR_DE_PRODUCAO)` —
 `existsSync(marcador)` e `env.TESTCONTAINERS_NA_VPS !== '1'` → `throw`.
 
-### T3 — ligação no helper (red → green) → commit
+### T3 — ligação no helper (red → green) → 2 commits
 
 Spec `apps/api/test/config/testcontainers-helper-guarda.spec.ts`. Mocks:
 `@testcontainers/postgresql` (`start` rejeita com `Error('start foi chamado')`)
@@ -95,7 +95,7 @@ Helper: `recusarHostDeProducao()` como primeira linha de `setupTestDatabase`.
 | Comando | O que prova |
 |---|---|
 | `pnpm --filter @projeto/api exec vitest run --project unit test/config` | T1–T3 verdes; sem Docker |
-| mutação: trocar o default do marcador / apagar a chamada no helper | a suíte **fica vermelha** |
+| mutação: trocar o default do marcador / do env, ou apagar a chamada no helper | a suíte **fica vermelha** (medido) |
 | `pnpm ci:preflight` | gates de doc/claims/roteamento |
 | `pnpm ci:local` | suíte completa, sem regressão em integração/e2e |
 
@@ -133,3 +133,24 @@ Helper: `recusarHostDeProducao()` como primeira linha de `setupTestDatabase`.
 Não aceito: caso de teste com **diretório** no lugar do marcador. `existsSync`
 aceita diretório, mas um diretório chamado `docker-compose.vps.yml` não é uma
 forma que a VPS produza; o caso só mediria o `existsSync`.
+
+## §8. Revisão do diff (2026-12-18) — o que mudou
+
+Revisores do diff: `code-reviewer`, `tdd-enforcer`, `documentation-specialist`
+(os três: aprovado-com-ressalvas).
+
+| Finding | Origem | Destino |
+|---|---|---|
+| ligação sem commit vermelho na história (major) | tdd-enforcer | T3 dividido em 2 commits (`11dbb885` vermelho, `3046d413` verde) |
+| default do marcador e do env sem dente (major) | tdd-enforcer | `test/config/host-de-producao-default.spec.ts`; mutações medidas vermelhas |
+| runbook sem ação para tornar a guarda efetiva (minor) | code-reviewer | §5.4 do runbook |
+| números do incidente repetidos fora do dono (minor) | documentation-specialist | §5.4 referencia a issue #234 |
+| escape exemplificado só com `test:integration` (minor) | documentation-specialist | §5.4 cita `test:integration` e `test:e2e` |
+| `app.module.ts:26-31` errado, pré-existente (major) | documentation-specialist | `docs/como-rodar-env.md` → `:85` e `:88` |
+| contagem "Quatro" sem comando (minor) | documentation-specialist | comando na própria linha |
+| plano enumera 2 chamadores e cita linha 125 (minor/nit) | documentation-specialist | §2 e §3 corrigidos |
+
+**Não resolvido — fora do repo:** a existência do marcador na VPS. `ssh
+root@187.77.204.108` respondeu `Permission denied (publickey,password)`; a
+issue #234 só fecha depois de `ssh <vps> test -f
+/etc/projeto-base/docker-compose.vps.yml && echo ok`.

@@ -264,6 +264,23 @@ externo só vê `/login`. A fila de email entupida (redefinição de senha inclu
 não gera alerta. O conserto é um probe de liveness próprio do worker, ou um
 alerta de profundidade da fila.
 
+### §5.4 Marcador da guarda de teste (`docker-compose.vps.yml`)
+
+`setupTestDatabase` **recusa** subir container de teste quando
+`/etc/projeto-base/docker-compose.vps.yml` existe
+(`apps/api/test/host-de-producao.ts`). Motivo e números do incidente: issue
+#234. Vale para qualquer comando que passe por ela — `pnpm test:integration`,
+`pnpm test:e2e`.
+
+- **A guarda falha aberta sem o marcador.** Sem o arquivo, ela não age:
+  garanta que `/etc/projeto-base/docker-compose.vps.yml` existe na VPS.
+  A existência **não foi medida** (2026-12-18: ssh indisponível, #229).
+  Conferir: `ssh <vps> test -f /etc/projeto-base/docker-compose.vps.yml && echo ok`
+- `GARANTE_NO_AR_OVERRIDE` não move a guarda: ela olha o caminho default.
+- Escape deliberado (manutenção, com a VPS saudável):
+  `TESTCONTAINERS_NA_VPS=1 pnpm test:integration`
+- Sem o escape, a suíte falha na hora, com erro apontando este runbook.
+
 ---
 
 ## §6. Ver Também
