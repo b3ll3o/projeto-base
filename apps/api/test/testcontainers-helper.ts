@@ -13,6 +13,7 @@ import {
   PAPEL_DE_SISTEMA,
   uriComoPapelDeSistema,
 } from '../src/shared/infrastructure/prisma/papel-de-runtime.js';
+import { recusarHostDeProducao } from './host-de-producao.js';
 
 /**
  * Senha dos papeis no container de teste.
@@ -125,6 +126,9 @@ export type SetupTestDatabaseOptions = {
 export async function setupTestDatabase(
   opcoes: SetupTestDatabaseOptions = {},
 ): Promise<TestContext> {
+  // #234: antes de qualquer container — no host de produção a suíte vaza
+  // containers com healthcheck a cada 250 ms.
+  recusarHostDeProducao();
   const construtor = new PostgreSqlContainer('postgres:16-alpine');
   if (opcoes.portaFixa !== undefined) {
     // Chamar DEPOIS do construtor é o que importa: o construtor já chamou
