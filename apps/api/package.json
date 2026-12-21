@@ -57,7 +57,7 @@
     "@prisma/client": "^6.19.3",
     "@projeto/shared-types": "workspace:*",
     "argon2": "^0.45.2",
-    "bullmq": "^6.7.12",
+    "bullmq": "^6.7.16",
     "ioredis": "^6.1.1",
     "nestjs-pino": "^5.3.1",
     "nodemailer": "^10.6.3",
